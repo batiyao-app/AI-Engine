@@ -1,0 +1,115 @@
+package protocol
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// Hardware is what an instance tells Batiyao about its machine at enrolment.
+type Hardware struct {
+	OS          string `json:"os"`   // linux, windows, darwin
+	Arch        string `json:"arch"` // amd64, arm64
+	GPUs        []GPU  `json:"gpus"`
+	CPU         string `json:"cpu,omitempty"`
+	MemoryMB    int64  `json:"memory_mb,omitempty"`
+	Attestation []byte `json:"attestation,omitempty"` // TPM quote and EK certificate, when there is a TPM
+}
+
+// GPU is one graphics card.
+type GPU struct {
+	Vendor   string `json:"vendor"` // nvidia, amd, apple
+	Model    string `json:"model"`
+	MemoryMB int64  `json:"memory_mb"`
+	UUID     string `json:"uuid,omitempty"`
+}
+
+// Tool is one tool kind an instance offers, with the model behind it.
+type Tool struct {
+	Kind  string `json:"kind"`
+	Model string `json:"model"`
+}
+
+// EnrolStart is POST /api/v1/engine/enrol: an instance asks to be named.
+type EnrolStart struct {
+	EngineVersion string    `json:"engine_version"`
+	ReleaseHash   string    `json:"release_hash"`
+	KeyStore      string    `json:"key_store"`
+	PublicKey     PublicKey `json:"public_key"`
+	Hardware      Hardware  `json:"hardware"`
+	Tools         []Tool    `json:"tools"`
+}
+
+// EnrolStartReply tells the host where to approve it, like a TV signing in.
+type EnrolStartReply struct {
+	EnrolID    string    `json:"enrol_id"`
+	UserCode   string    `json:"user_code"`
+	ApproveURL string    `json:"approve_url"`
+	Interval   int       `json:"interval_seconds"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}
+
+// EnrolPoll is POST /api/v1/engine/enrol/poll, signed with the instance's keys
+// so only the machine that started the enrolment can collect its name.
+type EnrolPoll struct {
+	EnrolID   string    `json:"enrol_id"`
+	Timestamp int64     `json:"timestamp"`
+	Signature Signature `json:"signature"`
+}
+
+// PollMessage is what an EnrolPoll signs.
+func PollMessage(enrolID string, ts int64) []byte {
+	b, _ := json.Marshal([]any{enrolID, ts})
+	return b
+}
+
+// EnrolPollReply is pending, approved (with the certificate), denied or expired.
+type EnrolPollReply struct {
+	Status      string             `json:"status"`
+	Certificate *SignedCertificate `json:"certificate,omitempty"`
+	CA          *CAPublicKey       `json:"ca,omitempty"`
+}
+
+// Frames on an instance's connection (a WebSocket at
+// /api/v1/engine/connect). Every frame is {"type": ..., ...}.
+const (
+	FrameChallenge = "challenge" // Batiyao → engine: a nonce to sign
+	FrameHello     = "hello"     // engine → Batiyao: certificate and signed nonce
+	FrameWelcome   = "welcome"   // Batiyao → engine: accepted
+	FrameTask      = "task"      // Batiyao → engine: do this request
+	FrameResult    = "result"    // engine → Batiyao: the result, signed
+	FrameFailed    = "failed"    // engine → Batiyao: could not do it
+	FramePurged    = "purged"    // engine → Batiyao: content for a task deleted
+	FrameAck       = "ack"       // Batiyao → engine: result stored; purge now
+	FramePing      = "ping"
+	FramePong      = "pong"
+)
+
+// Frame is one message on the connection.
+type Frame struct {
+	Type        string             `json:"type"`
+	Nonce       string             `json:"nonce,omitempty"`
+	Certificate *SignedCertificate `json:"certificate,omitempty"`
+	Signature   *Signature         `json:"signature,omitempty"`
+	Name        string             `json:"name,omitempty"`
+	TaskID      string             `json:"task_id,omitempty"`
+	Request     json.RawMessage    `json:"request,omitempty"` // a Tool Spec v1 request
+	Result      json.RawMessage    `json:"result,omitempty"`  // a Tool Spec v1 result
+	Files       []FileData         `json:"files,omitempty"`   // the result's files, in the order the result lists them
+	Error       json.RawMessage    `json:"error,omitempty"`   // a Tool Spec v1 error
+	Tools       []Tool             `json:"tools,omitempty"`
+	Time        int64              `json:"time,omitempty"`
+}
+
+// FileData carries one result file's bytes on the connection.
+type FileData struct {
+	Name     string `json:"name"`
+	MimeType string `json:"mime_type"`
+	Data     []byte `json:"data"`
+}
+
+// ResultMessage is what an instance signs for a result: the task, the result
+// JSON and every file's hash, so neither can be swapped.
+func ResultMessage(taskID string, result json.RawMessage, fileHashes []string) []byte {
+	b, _ := json.Marshal([]any{taskID, json.RawMessage(result), fileHashes})
+	return b
+}

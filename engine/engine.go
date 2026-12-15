@@ -1,0 +1,426 @@
+// Package engine is the Batiyao AI Engine app: it enrols with Batiyao, keeps
+// one outbound post-quantum connection, runs requests through the host's
+// adapters and purges every request's content once Batiyao has the result.
+package engine
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/batiyao-app/AI-Engine/adapters"
+	"github.com/batiyao-app/AI-Engine/protocol"
+	"github.com/batiyao-app/AI-Engine/spec"
+	"github.com/gorilla/websocket"
+)
+
+// Version is set at build time.
+var Version = "0.1.0-dev"
+
+// Config is the host's engine config (config.json in the engine's home).
+type Config struct {
+	Server   string            `json:"server"` // https://api.batiyao.com
+	Adapters []adapters.Config `json:"adapters"`
+}
+
+// Engine is one instance.
+type Engine struct {
+	home     string
+	cfg      Config
+	spec     *spec.Spec
+	signer   protocol.Signer
+	byKind   map[string]adapters.Adapter
+	tools    []protocol.Tool
+	http     *http.Client
+	mu       sync.Mutex
+	inflight map[string]context.CancelFunc
+}
+
+// Home is where the engine keeps its config, keys and certificate.
+func Home() string {
+	if h := os.Getenv("BATIYAO_ENGINE_HOME"); h != "" {
+		return h
+	}
+	d, _ := os.UserConfigDir()
+	return filepath.Join(d, "batiyao-engine")
+}
+
+// Open loads the config, keys and adapters.
+func Open(home string) (*Engine, error) {
+	raw, err := os.ReadFile(filepath.Join(home, "config.json"))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", filepath.Join(home, "config.json"), err)
+	}
+	var cfg Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return nil, fmt.Errorf("config.json: %w", err)
+	}
+	if cfg.Server == "" {
+		cfg.Server = "https://api.batiyao.com"
+	}
+	if !strings.HasPrefix(cfg.Server, "https://") {
+		return nil, errors.New("server must be an https address")
+	}
+	sp, err := spec.Load()
+	if err != nil {
+		return nil, err
+	}
+	e := &Engine{home: home, cfg: cfg, spec: sp, byKind: map[string]adapters.Adapter{}, inflight: map[string]context.CancelFunc{}}
+	if e.signer, err = loadSigner(home); err != nil {
+		return nil, err
+	}
+	for _, ac := range cfg.Adapters {
+		a, err := adapters.New(ac)
+		if err != nil {
+			return nil, err
+		}
+		for _, k := range a.Kinds() {
+			e.byKind[k] = a
+			e.tools = append(e.tools, protocol.Tool{Kind: k, Model: a.Model().Name})
+		}
+	}
+	if len(e.tools) == 0 {
+		return nil, errors.New("config.json lists no adapters, so this instance would offer nothing")
+	}
+	host := strings.TrimPrefix(strings.Split(strings.TrimPrefix(cfg.Server, "https://"), "/")[0], "")
+	e.http = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: protocol.ClientTLS(strings.Split(host, ":")[0])}}
+	return e, nil
+}
+
+// loadSigner keeps the instance's keys in its home. This first release keeps
+// them in software (marked "software": never Secure, and enrolment says so);
+// the TPM and Secure Enclave key stores replace this per platform.
+func loadSigner(home string) (protocol.Signer, error) {
+	ecPath, mlPath := filepath.Join(home, "key-ecdsa.der"), filepath.Join(home, "key-mldsa65.bin")
+	ec, err1 := os.ReadFile(ecPath)
+	ml, err2 := os.ReadFile(mlPath)
+	if err1 == nil && err2 == nil {
+		return protocol.LoadSoftwareSigner(ec, ml)
+	}
+	s, err := protocol.NewSoftwareSigner()
+	if err != nil {
+		return nil, err
+	}
+	ec, ml, err = s.Marshal()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(ecPath, ec, 0o600); err != nil {
+		return nil, err
+	}
+	return s, os.WriteFile(mlPath, ml, 0o600)
+}
+
+// ReleaseHash is the sha256 of the running executable.
+func ReleaseHash() string {
+	p, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	_, _ = io.Copy(h, f)
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// DetectHardware reads what it can about the machine. NVIDIA GPUs through
+// nvidia-smi; the rest by platform.
+func DetectHardware() protocol.Hardware {
+	hw := protocol.Hardware{OS: runtime.GOOS, Arch: runtime.GOARCH}
+	if out, err := exec.Command("nvidia-smi", "--query-gpu=name,memory.total,uuid", "--format=csv,noheader,nounits").Output(); err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			f := strings.Split(line, ", ")
+			if len(f) == 3 {
+				mb, _ := strconv.ParseInt(strings.TrimSpace(f[1]), 10, 64)
+				hw.GPUs = append(hw.GPUs, protocol.GPU{Vendor: "nvidia", Model: f[0], MemoryMB: mb, UUID: f[2]})
+			}
+		}
+	}
+	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
+		if out, err := exec.Command("sysctl", "-n", "machdep.cpu.brand_string").Output(); err == nil {
+			hw.GPUs = append(hw.GPUs, protocol.GPU{Vendor: "apple", Model: strings.TrimSpace(string(out))})
+		}
+	}
+	return hw
+}
+
+func (e *Engine) post(path string, in, out any) error {
+	body, _ := json.Marshal(in)
+	resp, err := e.http.Post(strings.TrimSuffix(e.cfg.Server, "/")+path, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("%s answered %d: %s", path, resp.StatusCode, strings.TrimSpace(string(data)))
+	}
+	return json.Unmarshal(data, out)
+}
+
+// Enrol asks Batiyao for a name, shows where the host approves it, and waits.
+func (e *Engine) Enrol(ctx context.Context, show func(protocol.EnrolStartReply)) (*protocol.SignedCertificate, error) {
+	var start protocol.EnrolStartReply
+	if err := e.post("/api/v1/engine/enrol", protocol.EnrolStart{
+		EngineVersion: Version, ReleaseHash: ReleaseHash(), KeyStore: e.signer.KeyStore(),
+		PublicKey: e.signer.PublicKey(), Hardware: DetectHardware(), Tools: e.tools,
+	}, &start); err != nil {
+		return nil, err
+	}
+	show(start)
+	interval := time.Duration(start.Interval) * time.Second
+	if interval < 2*time.Second {
+		interval = 5 * time.Second
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
+		ts := time.Now().Unix()
+		sig, err := e.signer.Sign(protocol.PurposeEnrol, protocol.PollMessage(start.EnrolID, ts))
+		if err != nil {
+			return nil, err
+		}
+		var r protocol.EnrolPollReply
+		if err := e.post("/api/v1/engine/enrol/poll", protocol.EnrolPoll{EnrolID: start.EnrolID, Timestamp: ts, Signature: sig}, &r); err != nil {
+			return nil, err
+		}
+		switch r.Status {
+		case "pending":
+			continue
+		case "approved":
+			if r.Certificate == nil || r.CA == nil {
+				return nil, errors.New("approved without a certificate")
+			}
+			if err := protocol.VerifyCertificate(*r.CA, *r.Certificate); err != nil {
+				return nil, fmt.Errorf("Batiyao's certificate does not verify: %w", err)
+			}
+			if !bytes.Equal(r.Certificate.Certificate.PublicKey.MLDSA, e.signer.PublicKey().MLDSA) {
+				return nil, errors.New("the certificate is for other keys")
+			}
+			b, _ := json.MarshalIndent(r, "", "  ")
+			if err := os.WriteFile(filepath.Join(e.home, "certificate.json"), b, 0o600); err != nil {
+				return nil, err
+			}
+			return r.Certificate, nil
+		default:
+			return nil, fmt.Errorf("enrolment %s", r.Status)
+		}
+	}
+}
+
+func (e *Engine) certificate() (*protocol.EnrolPollReply, error) {
+	raw, err := os.ReadFile(filepath.Join(e.home, "certificate.json"))
+	if err != nil {
+		return nil, errors.New("not enrolled yet: run `batiyao-engine enrol`")
+	}
+	var r protocol.EnrolPollReply
+	if err := json.Unmarshal(raw, &r); err != nil || r.Certificate == nil {
+		return nil, errors.New("certificate.json is damaged: enrol again")
+	}
+	return &r, nil
+}
+
+// Run keeps the instance connected, reconnecting after a drop, until ctx ends.
+func (e *Engine) Run(ctx context.Context) error {
+	cert, err := e.certificate()
+	if err != nil {
+		return err
+	}
+	backoff := time.Second
+	for ctx.Err() == nil {
+		start := time.Now()
+		err := e.session(ctx, cert)
+		if ctx.Err() != nil {
+			return nil
+		}
+		log.Printf("connection ended: %v", err)
+		if time.Since(start) > time.Minute {
+			backoff = time.Second
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(backoff):
+		}
+		if backoff < time.Minute {
+			backoff *= 2
+		}
+	}
+	return nil
+}
+
+func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) error {
+	u, _ := url.Parse(e.cfg.Server)
+	u.Scheme = "wss"
+	u.Path = "/api/v1/engine/connect"
+	d := websocket.Dialer{TLSClientConfig: protocol.ClientTLS(u.Hostname()), HandshakeTimeout: 20 * time.Second}
+	conn, _, err := d.DialContext(ctx, u.String(), nil)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	conn.SetReadLimit(1 << 20)
+	var wmu sync.Mutex
+	send := func(f protocol.Frame) error {
+		wmu.Lock()
+		defer wmu.Unlock()
+		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Minute))
+		return conn.WriteJSON(f)
+	}
+	var ch protocol.Frame
+	if err := conn.ReadJSON(&ch); err != nil || ch.Type != protocol.FrameChallenge || ch.Nonce == "" {
+		return fmt.Errorf("no challenge: %v", err)
+	}
+	sig, err := e.signer.Sign(protocol.PurposeHello, []byte(ch.Nonce))
+	if err != nil {
+		return err
+	}
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.tools, Time: time.Now().Unix()}); err != nil {
+		return err
+	}
+	var welcome protocol.Frame
+	if err := conn.ReadJSON(&welcome); err != nil || welcome.Type != protocol.FrameWelcome {
+		return fmt.Errorf("not welcomed: %v %s", err, welcome.Type)
+	}
+	log.Printf("connected to Batiyao as %s", welcome.Name)
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		<-sctx.Done()
+		_ = conn.Close()
+	}()
+	for {
+		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+		var f protocol.Frame
+		if err := conn.ReadJSON(&f); err != nil {
+			return err
+		}
+		switch f.Type {
+		case protocol.FramePing:
+			_ = send(protocol.Frame{Type: protocol.FramePong, Time: time.Now().Unix()})
+		case protocol.FrameTask:
+			go e.task(sctx, f, send)
+		case protocol.FrameAck:
+			e.purge(f.TaskID, send)
+		}
+	}
+}
+
+// task runs one request. Its content lives only in memory here (and in the
+// host's runtime, which the adapter cleans), and is dropped on the ack.
+func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.Frame) error) {
+	fail := func(code, msg string) {
+		b, _ := json.Marshal(map[string]string{"code": code, "message": msg})
+		_ = send(protocol.Frame{Type: protocol.FrameFailed, TaskID: f.TaskID, Error: b})
+	}
+	if err := e.spec.CheckRequest(f.Request); err != nil {
+		fail("INVALID_INPUT", "The request does not match Tool Spec v1.")
+		return
+	}
+	var req struct {
+		Kind   string          `json:"kind"`
+		Spec   string          `json:"spec"`
+		Inputs json.RawMessage `json:"inputs"`
+	}
+	_ = json.Unmarshal(f.Request, &req)
+	a, ok := e.byKind[req.Kind]
+	if !ok {
+		fail("UNSUPPORTED", "This instance does not offer "+req.Kind+".")
+		return
+	}
+	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	e.mu.Lock()
+	e.inflight[f.TaskID] = cancel
+	e.mu.Unlock()
+	started := time.Now()
+	out, err := a.Run(tctx, req.Kind, req.Inputs)
+	if err != nil {
+		var r *adapters.Refused
+		if errors.As(err, &r) {
+			fail(r.Code, r.Message)
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			fail("TIMEOUT", "The request took too long on this instance.")
+		} else {
+			log.Printf("task %s: %v", f.TaskID, err)
+			fail("INTERNAL", "This instance could not finish the request.")
+		}
+		e.purge(f.TaskID, nil)
+		return
+	}
+	type fileMeta struct {
+		Name     string `json:"name"`
+		MimeType string `json:"mime_type"`
+		Size     int    `json:"size"`
+		SHA256   string `json:"sha256"`
+		Stem     string `json:"stem,omitempty"`
+	}
+	res := map[string]any{"kind": req.Kind, "spec": "1.0", "model": out.Model, "seconds": time.Since(started).Seconds()}
+	if out.Text != "" {
+		res["text"] = out.Text
+	}
+	var metas []fileMeta
+	var hashes []string
+	var files []protocol.FileData
+	for _, fl := range out.Files {
+		h := sha256.Sum256(fl.Data)
+		hs := hex.EncodeToString(h[:])
+		metas = append(metas, fileMeta{Name: fl.Name, MimeType: fl.MimeType, Size: len(fl.Data), SHA256: hs, Stem: fl.Stem})
+		hashes = append(hashes, hs)
+		files = append(files, protocol.FileData{Name: fl.Name, MimeType: fl.MimeType, Data: fl.Data})
+	}
+	if len(metas) > 0 {
+		res["files"] = metas
+	}
+	rb, _ := json.Marshal(res)
+	if err := e.spec.CheckResult(rb); err != nil {
+		log.Printf("task %s: result breaks the spec: %v", f.TaskID, err)
+		fail("INTERNAL", "This instance made a result that does not match the spec.")
+		e.purge(f.TaskID, nil)
+		return
+	}
+	sig, err := e.signer.Sign(protocol.PurposeResult, protocol.ResultMessage(f.TaskID, rb, hashes))
+	if err != nil {
+		fail("INTERNAL", "This instance could not sign its result.")
+		return
+	}
+	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: rb, Files: files, Signature: &sig})
+}
+
+// purge forgets a task. Nothing of its content was written to disk; the
+// in-flight entry goes, and Batiyao is told.
+func (e *Engine) purge(taskID string, send func(protocol.Frame) error) {
+	e.mu.Lock()
+	if cancel, ok := e.inflight[taskID]; ok {
+		cancel()
+		delete(e.inflight, taskID)
+	}
+	e.mu.Unlock()
+	if send != nil {
+		_ = send(protocol.Frame{Type: protocol.FramePurged, TaskID: taskID, Time: time.Now().Unix()})
+	}
+}
