@@ -102,6 +102,10 @@ type Frame struct {
 	// Spec is, on hello, the newest Tool Spec version the instance reads
 	// ("1.1"). Absent means 1.0: Batiyao then sends it 1.0 requests.
 	Spec string `json:"spec,omitempty"`
+	// Capacity is, on hello, how many requests the instance takes at once.
+	// Batiyao never sends more than the lower of it and MaxConcurrent of the
+	// enrolled hardware; absent means 1.
+	Capacity int `json:"capacity,omitempty"`
 }
 
 // FileData carries one result file's bytes on the connection.

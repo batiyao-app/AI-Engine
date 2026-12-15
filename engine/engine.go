@@ -40,6 +40,10 @@ type Config struct {
 	// Features are what the host chose at setup (text, pictures, speech,
 	// songs, video); the Studio bundle installs the ones no server here runs.
 	Features []string `json:"features,omitempty"`
+	// MaxConcurrent is how many requests this instance runs at once. It is
+	// never above protocol.MaxConcurrent of this machine: consumer hardware
+	// takes 1.
+	MaxConcurrent int `json:"max_concurrent,omitempty"`
 }
 
 // Engine is one instance.
@@ -53,6 +57,7 @@ type Engine struct {
 	http     *http.Client
 	mu       sync.Mutex
 	inflight map[string]context.CancelFunc
+	slots    chan struct{} // one per request it may run at once
 }
 
 // Home is where the engine keeps its config, keys and certificate.
@@ -102,6 +107,7 @@ func Open(home string) (*Engine, error) {
 	if len(e.tools) == 0 {
 		return nil, errors.New("config.json lists no adapters, so this instance would offer nothing")
 	}
+	e.slots = make(chan struct{}, e.Capacity())
 	host := strings.TrimPrefix(strings.Split(strings.TrimPrefix(cfg.Server, "https://"), "/")[0], "")
 	e.http = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: protocol.ClientTLS(strings.Split(host, ":")[0])}}
 	return e, nil
@@ -336,7 +342,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	if err != nil {
 		return err
 	}
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.tools, Time: time.Now().Unix(), Spec: spec.Version}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.tools, Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots)}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame
@@ -386,6 +392,19 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 			e.purge(f.TaskID, send)
 		}
 	}
+}
+
+// Capacity is how many requests this instance runs at once: its config,
+// at least 1, never above what its hardware allows.
+func (e *Engine) Capacity() int {
+	n := e.cfg.MaxConcurrent
+	if n < 1 {
+		n = 1
+	}
+	if most := protocol.MaxConcurrent(DetectHardware()); n > most {
+		n = most
+	}
+	return n
 }
 
 // DrainFor is how long a stopping instance keeps working on what it has.
@@ -441,8 +460,17 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 	e.mu.Lock()
 	e.inflight[f.TaskID] = cancel
 	e.mu.Unlock()
+	// Batiyao sends no more than the capacity; if one arrives anyway it waits.
+	select {
+	case e.slots <- struct{}{}:
+	case <-tctx.Done():
+		fail("TIMEOUT", "The request waited too long on this instance.")
+		e.purge(f.TaskID, nil)
+		return
+	}
 	started := time.Now()
 	out, err := a.Run(tctx, req.Kind, req.Inputs)
+	<-e.slots
 	if err != nil {
 		var r *adapters.Refused
 		if errors.As(err, &r) {

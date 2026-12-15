@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/batiyao-app/AI-Engine/adapters"
+	"github.com/batiyao-app/AI-Engine/protocol"
 )
 
 // SetupOptions override what Setup finds on its own.
@@ -155,6 +156,13 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 			return err
 		}
 		cfg.Adapters = append(cfg.Adapters, ad)
+	}
+
+	cfg.MaxConcurrent = protocol.MaxConcurrent(DetectHardware())
+	if cfg.MaxConcurrent == 1 {
+		say("Requests at once: 1 (consumer hardware never takes more).")
+	} else {
+		say(fmt.Sprintf("Requests at once: %d (one per data centre GPU).", cfg.MaxConcurrent))
 	}
 
 	b, _ := json.MarshalIndent(cfg, "", "  ")
