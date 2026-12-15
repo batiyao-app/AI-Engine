@@ -158,6 +158,25 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 		}
 	}
 
+	// Songs with Story Studio's music engines; the lyricist is the text model.
+	if want["songs"] && sys.Studio.Music != "" && sys.FFmpeg {
+		w := firstFound(found, func(f Found) bool { return f.Kind == "wis" })
+		opts := map[string]string{"music": sys.Studio.Music, "tts": sys.Studio.TTS, "wis": w.URL, "ffmpeg": sys.FFmpegPath}
+		if t := firstFound(found, func(f Found) bool { return f.Kind == "ollama" }); t.URL != "" {
+			opts["ollama"], opts["lyric_model"] = t.URL, t.Models[0]
+		}
+		cfg.Adapters = append(cfg.Adapters, adapters.Config{Type: "studio-music", Model: "ace-step-1.5-xl", Options: opts})
+		if sys.Studio.Flash != "" {
+			f := map[string]string{}
+			for k, v := range opts {
+				f[k] = v
+			}
+			delete(f, "music")
+			f["flash"] = sys.Studio.Flash
+			cfg.Adapters = append(cfg.Adapters, adapters.Config{Type: "studio-flash", Model: "ace-music-flash", Options: f})
+		}
+	}
+
 	// Speech and transcription on this CPU: the engine fetches what it runs.
 	for _, a := range av {
 		if !want[a.Feature.ID] || a.Ready != "" || a.Lite == "" {

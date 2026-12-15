@@ -30,7 +30,7 @@ var Features = []Feature{
 	{ID: "speech", Name: "Speech (read aloud, a person's own voice)", Kinds: []string{"audio.speech", "audio.voice"},
 		Studio: &Needs{GPUMB: 8 << 10, MemoryMB: 16 << 10, DiskMB: 30 << 10}},
 	{ID: "transcription", Name: "Transcription (speech to text)", Kinds: []string{"audio.transcribe"}},
-	{ID: "songs", Name: "Songs (make, extend, restyle, separate)", Kinds: []string{"music.generate", "music.extend", "music.restyle", "audio.separate"},
+	{ID: "songs", Name: "Songs (make, extend, restyle, layer, separate)", Kinds: []string{"music.generate", "music.extend", "music.restyle", "music.repaint", "music.layer", "music.accompany", "audio.separate"},
 		Studio: &Needs{GPUMB: 16 << 10, MemoryMB: 48 << 10, DiskMB: 60 << 10}},
 	{ID: "video", Name: "Video (make, animate, speak, copy a move)", Kinds: []string{"video.generate", "video.animate", "video.speak", "video.motion"},
 		Studio: &Needs{GPUMB: 24 << 10, MemoryMB: 32 << 10, DiskMB: 80 << 10}},
@@ -145,6 +145,12 @@ func Assess(s System, found []Found) []Availability {
 		if f.Studio != nil {
 			a.Why = studioRefusal(s, *f.Studio)
 			a.Studio = a.Why == ""
+		}
+		if f.ID == "songs" && s.Studio.Music != "" {
+			a.Ready = "Story Studio music: ACE-Step 1.5 XL"
+			if s.Studio.Flash != "" {
+				a.Ready += ", ACE Music Flash"
+			}
 		}
 		if f.ID == "speech" && s.Studio.speechReady() {
 			a.Ready = "Story Studio voices: " + strings.Join(s.Studio.voiceNames(), ", ")
@@ -281,7 +287,7 @@ func wisVideoModels(w *Found) []string {
 // StudioContainers are the Story Studio model containers running here, by
 // name ("" when not running).
 type StudioContainers struct {
-	TTS, TTSMy, Higgs, Vagdhenu string
+	TTS, TTSMy, Higgs, Vagdhenu, Music, Flash string
 }
 
 func (c StudioContainers) speechReady() bool { return c.TTS != "" || c.TTSMy != "" }

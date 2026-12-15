@@ -50,6 +50,14 @@
           "minimum": 5,
           "maximum": 120
         },
+        "lyrics": {
+          "type": "string",
+          "maxLength": 3000,
+          "description": "Added in 1.3. Words for the new part; without them the song continues as instrumental."
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        },
         "model": {
           "$ref": "../common.json#/$defs/ModelChoice"
         }

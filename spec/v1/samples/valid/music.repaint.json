@@ -1,0 +1,13 @@
+{
+  "kind": "music.repaint",
+  "spec": "1.3",
+  "inputs": {
+    "track": {
+      "url": "https://api.batiyao.com/api/v1/engine/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "audio/mpeg"
+    },
+    "start_s": 10,
+    "end_s": 20,
+    "prompt": "a softer bridge"
+  }
+}

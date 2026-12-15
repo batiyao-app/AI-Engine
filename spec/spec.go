@@ -16,8 +16,9 @@ import (
 )
 
 // Version is the newest Tool Spec version this package reads. 1.1 added an
-// optional "model" to every kind; 1.2 added video.speak and video.motion.
-const Version = "1.2"
+// optional "model" to every kind; 1.2 added video.speak and video.motion;
+// 1.3 added music.repaint, music.layer, music.accompany and music details.
+const Version = "1.3"
 
 //go:embed v1
 var files embed.FS

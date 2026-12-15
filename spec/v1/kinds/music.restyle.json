@@ -49,6 +49,21 @@
           "type": "boolean",
           "default": true
         },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5,
+          "description": "Added in 1.3. How far from the original: 0.3 a big genre change, 0.8 subtle."
+        },
+        "lyrics": {
+          "type": "string",
+          "maxLength": 3000,
+          "description": "Added in 1.3. New words; without them the original's are kept."
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        },
         "model": {
           "$ref": "../common.json#/$defs/ModelChoice"
         }

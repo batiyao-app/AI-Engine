@@ -1,5 +1,5 @@
 {
-  "spec": "1.2",
+  "spec": "1.3",
   "kinds": [
     {
       "kind": "text.generate",
@@ -112,6 +112,27 @@
       "reference": true,
       "price_unit": "second",
       "schema": "kinds/video.motion.json"
+    },
+    {
+      "kind": "music.repaint",
+      "family": "music",
+      "reference": true,
+      "price_unit": "second",
+      "schema": "kinds/music.repaint.json"
+    },
+    {
+      "kind": "music.layer",
+      "family": "music",
+      "reference": true,
+      "price_unit": "second",
+      "schema": "kinds/music.layer.json"
+    },
+    {
+      "kind": "music.accompany",
+      "family": "music",
+      "reference": true,
+      "price_unit": "second",
+      "schema": "kinds/music.accompany.json"
     }
   ]
 }

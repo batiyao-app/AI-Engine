@@ -67,7 +67,8 @@ func DetectSystem(home string) System {
 			return ""
 		}
 		s.Studio = StudioContainers{TTS: running("story-studio-tts"), TTSMy: running("story-studio-tts-my"),
-			Higgs: running("story-studio-tts-higgs"), Vagdhenu: running("vagdhenu-tts")}
+			Higgs: running("story-studio-tts-higgs"), Vagdhenu: running("vagdhenu-tts"),
+			Music: running("story-studio-music"), Flash: running("story-studio-music-flash")}
 	}
 	return s
 }

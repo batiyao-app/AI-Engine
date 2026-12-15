@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/music.repaint.json",
+  "title": "music.repaint",
+  "description": "Since 1.3. Remake one stretch of the person's track (3 to 90 seconds); the rest stays identical.",
+  "x-batiyao": {
+    "family": "music",
+    "reference": true,
+    "price_unit": "second",
+    "since": "1.3",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "audio/mpeg"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "music.repaint"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "track",
+        "start_s",
+        "end_s"
+      ],
+      "properties": {
+        "track": {
+          "$ref": "../common.json#/$defs/AudioRef"
+        },
+        "start_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "lyrics": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
+        }
+      }
+    }
+  }
+}

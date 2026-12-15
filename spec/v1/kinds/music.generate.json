@@ -40,12 +40,13 @@
       ],
       "properties": {
         "prompt": {
-          "$ref": "../common.json#/$defs/Prompt"
+          "$ref": "../common.json#/$defs/Prompt",
+          "description": "Without lyrics: a description of the song, and the engine writes the words. With lyrics: the style (genre, instruments, mood, voice)."
         },
         "duration_s": {
           "type": "integer",
           "minimum": 5,
-          "maximum": 120
+          "maximum": 360
         },
         "lyrics": {
           "type": "string",
@@ -57,6 +58,29 @@
         },
         "seed": {
           "$ref": "../common.json#/$defs/Seed"
+        },
+        "language": {
+          "$ref": "../common.json#/$defs/MusicLanguage"
+        },
+        "bpm": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 300,
+          "description": "Added in 1.3."
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Added in 1.3, e.g. \"C major\"."
+        },
+        "time_signature": {
+          "enum": [
+            "2",
+            "3",
+            "4",
+            "6"
+          ],
+          "description": "Added in 1.3."
         },
         "model": {
           "$ref": "../common.json#/$defs/ModelChoice"

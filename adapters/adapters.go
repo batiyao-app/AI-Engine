@@ -62,6 +62,10 @@ func New(c Config) (Adapter, error) {
 		return newWIS(c)
 	case "studio-speech":
 		return newStudioSpeech(c)
+	case "studio-music":
+		return newStudioMusic(c, false)
+	case "studio-flash":
+		return newStudioMusic(c, true)
 	case "sherpa-tts":
 		return newSherpa(c, true)
 	case "sherpa-asr":

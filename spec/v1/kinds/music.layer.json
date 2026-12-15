@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/music.layer.json",
+  "title": "music.layer",
+  "description": "Since 1.3. Add one new part to the person's track (a bass line, strings, a backing vocal...).",
+  "x-batiyao": {
+    "family": "music",
+    "reference": true,
+    "price_unit": "second",
+    "since": "1.3",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "audio/mpeg"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "music.layer"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "track",
+        "part",
+        "prompt"
+      ],
+      "properties": {
+        "track": {
+          "$ref": "../common.json#/$defs/AudioRef"
+        },
+        "part": {
+          "$ref": "../common.json#/$defs/MusicPart"
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt",
+          "description": "What the new part sounds like."
+        },
+        "lyrics": {
+          "type": "string",
+          "maxLength": 3000,
+          "description": "Only for a vocal part."
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
+        }
+      }
+    }
+  }
+}

@@ -11,8 +11,8 @@ func TestEveryKindHasAValidSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Kinds()) != 16 {
-		t.Fatalf("%d kinds, want 16", len(s.Kinds()))
+	if len(s.Kinds()) != 19 {
+		t.Fatalf("%d kinds, want 19", len(s.Kinds()))
 	}
 	families := map[string]map[bool]bool{}
 	for _, k := range s.Kinds() {
