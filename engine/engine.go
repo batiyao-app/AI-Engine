@@ -367,6 +367,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	// and doesn't count the close as a failure.
 	sctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	defer e.forgetUnacked()
 	go func() {
 		select {
 		case <-sctx.Done():
@@ -423,10 +424,19 @@ func (e *Engine) Capacity() int {
 // the installers are set just above it.
 const DrainFor = 20 * time.Minute
 
-func (e *Engine) inFlight() int {
+// inFlight is how many calls are running now. A result already sent and
+// waiting for Batiyao's ack isn't work in hand: a stop doesn't wait for it.
+func (e *Engine) inFlight() int { return len(e.slots) }
+
+// forgetUnacked drops what a lost connection leaves: results Batiyao never
+// acknowledged are gone with it (Batiyao fails and refunds those tasks).
+func (e *Engine) forgetUnacked() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return len(e.inflight)
+	for id, cancel := range e.inflight {
+		cancel()
+		delete(e.inflight, id)
+	}
 }
 
 // client is the connected MCP session for a server, dialled on first use
