@@ -74,3 +74,18 @@ func TestUnknownKindAndResults(t *testing.T) {
 		t.Fatalf("good error: %v", err)
 	}
 }
+
+func TestModelChoice(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{"minimax-h3-image", "qwen2.5:1.5b", "qwen4-35b-128k:latest", "gemma-4-E4B", "org/model"} {
+		if err := s.CheckRequest([]byte(`{"kind":"text.generate","spec":"1.1","inputs":{"prompt":"hi","model":"` + m + `"}}`)); err != nil {
+			t.Errorf("%s refused: %v", m, err)
+		}
+	}
+	if err := s.CheckRequest([]byte(`{"kind":"text.generate","spec":"1.1","inputs":{"prompt":"hi","model":"bad model!"}}`)); err == nil {
+		t.Error("a model with spaces accepted")
+	}
+}
