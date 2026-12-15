@@ -114,10 +114,14 @@ func TestWISAdapters(t *testing.T) {
 		{ID: "minimax-h3-i2v", Capabilities: []string{"image_to_video", "text_to_video"}},
 		{ID: "wan2.2-s2v", Capabilities: []string{"speech_to_video", "image_to_video"}},
 	}}
+	w.WIS = append(w.WIS, WISModel{ID: "viggle-remake-swap", Capabilities: []string{"video_to_video", "multi_reference"}})
 	pics := wisAdapters(w, "pictures")
-	if len(pics) != 3 || pics[0].Model != "minimax-h3-image" || strings.Join(pics[0].Kinds, ",") != "image.generate,image.edit" ||
+	if len(pics) != 2 || pics[0].Model != "minimax-h3-image" || strings.Join(pics[0].Kinds, ",") != "image.generate,image.edit" ||
 		pics[1].Model != "nemotron-image" || strings.Join(pics[1].Kinds, ",") != "image.generate" {
-		t.Fatalf("pictures: %+v", pics)
+		t.Fatalf("pictures (flux-2-dev skipped, no video model editing pictures): %+v", pics)
+	}
+	if ids := WISModelsFor(&w, "image.edit"); strings.Join(ids, ",") != "minimax-h3-image" {
+		t.Fatalf("image.edit: %v", ids)
 	}
 	vids := wisAdapters(w, "video")
 	if len(vids) != 2 || vids[0].Model != "minimax-h3-i2v" || strings.Join(vids[0].Kinds, ",") != "video.generate,video.animate" ||

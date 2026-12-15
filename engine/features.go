@@ -46,19 +46,30 @@ type Availability struct {
 	Hint    string // what would make more of it ready
 }
 
+// wisSkip are WIS models the engine never offers: FLUX.2 dev is
+// permanently CPU-offloaded and slow (the Studio dropped FLUX.2), the
+// klein comfy build duplicates the diffusers one, and WIS itself says
+// ideogram-4 and flux-1-dev are not for this use.
+var wisSkip = map[string]bool{"flux-2-dev": true, "flux-2-klein-9b-comfy": true, "ideogram-4": true, "flux-1-dev": true}
+
 // WISModelsFor is the WIS models that can run a kind, in WIS's order.
 func WISModelsFor(w *Found, kind string) []string {
 	if w == nil {
 		return nil
 	}
 	var ids []string
-	for _, m := range w.WIS {
+	for _, m := range preferredWIS(w.WIS) {
+		if wisSkip[m.ID] {
+			continue
+		}
 		ok := false
 		switch kind {
 		case "image.generate":
 			ok = m.can("text_to_image")
 		case "image.edit":
-			ok = m.can("image_to_image") || m.can("multi_reference")
+			// A picture model that takes pictures; video models take
+			// references too and must not edit pictures.
+			ok = m.can("text_to_image") && (m.can("image_to_image") || m.can("multi_reference"))
 		case "video.generate":
 			ok = m.can("text_to_video")
 		case "video.animate":
