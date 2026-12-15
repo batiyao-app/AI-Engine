@@ -4,11 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/batiyao-app/AI-Engine/adapters"
 )
@@ -25,9 +23,10 @@ type SetupOptions struct {
 	Force         bool
 }
 
-// Setup writes config.json by looking for the AI servers a host usually
-// runs: Ollama (11434) or llama.cpp (8080) for text, ComfyUI (8188) for
-// pictures. It never overwrites a config unless Force is set.
+// Setup writes config.json from the AI servers Discover finds on this
+// machine (Ollama or an OpenAI-compatible server for text, ComfyUI for
+// pictures), whatever ports they use. It never overwrites a config unless
+// Force is set.
 func Setup(home string, o SetupOptions, say func(string)) error {
 	path := filepath.Join(home, "config.json")
 	if _, err := os.Stat(path); err == nil && !o.Force {
@@ -41,42 +40,25 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 	if cfg.Server == "" {
 		cfg.Server = "https://api.batiyao.com"
 	}
-	client := &http.Client{Timeout: 3 * time.Second}
-	getJSON := func(u string, out any) bool {
-		resp, err := client.Get(u)
-		if err != nil {
-			return false
-		}
-		defer resp.Body.Close()
-		return resp.StatusCode == 200 && json.NewDecoder(resp.Body).Decode(out) == nil
-	}
+	found := Discover()
 
-	// Text.
+	// Text: the first Ollama or OpenAI-compatible server, unless given.
 	text := adapters.Config{Type: "openai", URL: o.TextURL, Model: o.TextModel, APIKeyEnv: o.TextKeyEnv}
 	if text.URL == "" {
-		var tags struct {
-			Models []struct {
-				Name string `json:"name"`
-			} `json:"models"`
-		}
-		var models struct {
-			Data []struct {
-				ID string `json:"id"`
-			} `json:"data"`
-		}
-		switch {
-		case getJSON("http://127.0.0.1:11434/api/tags", &tags) && len(tags.Models) > 0:
-			text.URL = "http://127.0.0.1:11434"
-			if text.Model == "" {
-				text.Model = tags.Models[0].Name
+		for _, f := range found {
+			if f.Kind == "comfyui" {
+				continue
 			}
-			say("Found Ollama with " + text.Model + " for text.")
-		case getJSON("http://127.0.0.1:8080/v1/models", &models) && len(models.Data) > 0:
-			text.URL = "http://127.0.0.1:8080"
+			text.URL = f.URL
 			if text.Model == "" {
-				text.Model = models.Data[0].ID
+				text.Model = f.Models[0]
 			}
-			say("Found a llama.cpp server with " + text.Model + " for text.")
+			name := "an OpenAI-compatible server (llama.cpp or similar)"
+			if f.Kind == "ollama" {
+				name = "Ollama"
+			}
+			say(fmt.Sprintf("Found %s at %s with %s for text.", name, f.URL, text.Model))
+			break
 		}
 	}
 	if text.URL != "" && text.Model != "" {
@@ -86,10 +68,12 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 	// Pictures.
 	comfy := adapters.Config{Type: "comfyui", URL: o.ComfyURL, Workflow: o.ComfyWorkflow, Model: o.ComfyModel}
 	if comfy.URL == "" {
-		var stats map[string]any
-		if getJSON("http://127.0.0.1:8188/system_stats", &stats) {
-			comfy.URL = "http://127.0.0.1:8188"
-			say("Found ComfyUI for pictures.")
+		for _, f := range found {
+			if f.Kind == "comfyui" {
+				comfy.URL = f.URL
+				say("Found ComfyUI at " + f.URL + " for pictures.")
+				break
+			}
 		}
 	}
 	if comfy.URL != "" {
@@ -107,7 +91,7 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 	}
 
 	if len(cfg.Adapters) == 0 {
-		return errors.New("no AI server found on this machine. Start Ollama, a llama.cpp server or ComfyUI, or give one with --text-url and --text-model")
+		return errors.New("no AI server found on this machine. Start Ollama, a llama.cpp server or ComfyUI and run setup again")
 	}
 	b, _ := json.MarshalIndent(cfg, "", "  ")
 	if err := os.WriteFile(path, b, 0o600); err != nil {

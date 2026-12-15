@@ -7,7 +7,7 @@
 #   curl -fsSL https://batiyao.com/engine/install.sh | sh -s -- --text-url http://127.0.0.1:8080 --text-model gemma
 #
 # Downloads the latest release, checks its checksum, finds this machine's AI
-# servers (Ollama, llama.cpp, ComfyUI), enrols the engine with Batiyao (you
+# servers (Ollama, llama.cpp, ComfyUI, on whatever port they use), enrols the engine with Batiyao (you
 # approve it in your browser) and runs it in the background.
 set -eu
 
