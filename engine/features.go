@@ -133,7 +133,7 @@ func studioRefusal(s System, n Needs) string {
 		return "the Studio bundle runs on Linux with an NVIDIA card"
 	case s.GPUMB == 0:
 		return "needs an NVIDIA card (none found)"
-	case s.GPUMB < n.GPUMB:
+	case s.GPUMB < n.GPUMB*97/100: // a "24 GB" card reports 24564 MiB, not 24576
 		return fmt.Sprintf("needs an NVIDIA card with %s (this one has %s)", gb(n.GPUMB), gb(s.GPUMB))
 	case s.MemoryMB > 0 && s.MemoryMB < n.MemoryMB:
 		return fmt.Sprintf("needs %s of memory (this machine has %s)", gb(n.MemoryMB), gb(s.MemoryMB))

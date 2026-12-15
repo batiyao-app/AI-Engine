@@ -68,6 +68,13 @@ func TestAssess(t *testing.T) {
 		t.Errorf("12 GB card: %+v", m)
 	}
 
+	// An RTX 4090 reports 24564 MiB; that is a 24 GB card.
+	rtx := gpuBox
+	rtx.GPUMB = 24564
+	if a := byID(Assess(rtx, nil))["video"]; !a.Studio {
+		t.Errorf("4090 refused video: %s", a.Why)
+	}
+
 	noToolkit := gpuBox
 	noToolkit.DockerGPU = false
 	if a := byID(Assess(noToolkit, nil))["video"]; a.Studio || !strings.Contains(a.Why, "container toolkit") {
