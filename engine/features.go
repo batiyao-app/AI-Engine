@@ -146,6 +146,9 @@ func Assess(s System, found []Found) []Availability {
 			a.Why = studioRefusal(s, *f.Studio)
 			a.Studio = a.Why == ""
 		}
+		if f.ID == "speech" && s.Studio.speechReady() {
+			a.Ready = "Story Studio voices: " + strings.Join(s.Studio.voiceNames(), ", ")
+		}
 		var liteWhy string
 		switch f.ID {
 		case "speech":
@@ -273,4 +276,22 @@ func wisVideoModels(w *Found) []string {
 		}
 	}
 	return ids
+}
+
+// StudioContainers are the Story Studio model containers running here, by
+// name ("" when not running).
+type StudioContainers struct {
+	TTS, TTSMy, Higgs, Vagdhenu string
+}
+
+func (c StudioContainers) speechReady() bool { return c.TTS != "" || c.TTSMy != "" }
+
+func (c StudioContainers) voiceNames() []string {
+	var n []string
+	for _, x := range []struct{ name, label string }{{c.TTS, "Qwen3-TTS"}, {c.TTSMy, "VoxCPM2"}, {c.Higgs, "Higgs"}, {c.Vagdhenu, "Vagdhenu chant"}} {
+		if x.name != "" {
+			n = append(n, x.label)
+		}
+	}
+	return n
 }

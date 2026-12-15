@@ -60,6 +60,8 @@ func New(c Config) (Adapter, error) {
 		return newComfyUI(c)
 	case "wis":
 		return newWIS(c)
+	case "studio-speech":
+		return newStudioSpeech(c)
 	case "sherpa-tts":
 		return newSherpa(c, true)
 	case "sherpa-asr":

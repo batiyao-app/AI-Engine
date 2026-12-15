@@ -146,6 +146,18 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 		}
 	}
 
+	// Speech with Story Studio's voice models, when they run here and WIS
+	// can lend the card.
+	if want["speech"] && sys.Studio.speechReady() && sys.FFmpeg {
+		w := firstFound(found, func(f Found) bool { return f.Kind == "wis" })
+		cfg.Adapters = append(cfg.Adapters, adapters.Config{Type: "studio-speech", Model: "studio-voices", Options: map[string]string{
+			"tts": sys.Studio.TTS, "tts_my": sys.Studio.TTSMy, "higgs": sys.Studio.Higgs, "vagdhenu": sys.Studio.Vagdhenu,
+			"wis": w.URL, "ffmpeg": sys.FFmpegPath}})
+		if sys.Studio.Vagdhenu != "" && os.Getenv("VAGDHENU_KEY") == "" {
+			say("Sanskrit chant needs Vagdhenu's key in the env file as VAGDHENU_KEY.")
+		}
+	}
+
 	// Speech and transcription on this CPU: the engine fetches what it runs.
 	for _, a := range av {
 		if !want[a.Feature.ID] || a.Ready != "" || a.Lite == "" {

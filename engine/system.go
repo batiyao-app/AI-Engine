@@ -21,6 +21,10 @@ type System struct {
 	Docker       bool  // this user can run Docker
 	DockerGPU    bool  // and Docker can give containers the NVIDIA card
 	FFmpeg       bool  // ffmpeg is on the PATH (reading recordings)
+	FFmpegPath   string
+	// Studio is the Story Studio model containers running here, when
+	// Docker can be used; their speech needs WIS (for the GPU lease) too.
+	Studio StudioContainers
 }
 
 // DetectSystem looks at this machine; anything it can't read stays zero.
@@ -49,11 +53,21 @@ func DetectSystem(home string) System {
 		dir = parent
 	}
 	s.DiskFreeMB = diskFreeMB(dir)
-	_, err := exec.LookPath("ffmpeg")
-	s.FFmpeg = err == nil
+	if p, err := exec.LookPath("ffmpeg"); err == nil {
+		s.FFmpeg, s.FFmpegPath = true, p
+	}
 	if out, err := exec.Command("docker", "info", "--format", "{{json .Runtimes}}").Output(); err == nil {
 		s.Docker = true
 		s.DockerGPU = strings.Contains(string(out), "nvidia")
+		running := func(name string) string {
+			out, err := exec.Command("docker", "inspect", "-f", "{{.State.Running}}", name).Output()
+			if err == nil && strings.TrimSpace(string(out)) == "true" {
+				return name
+			}
+			return ""
+		}
+		s.Studio = StudioContainers{TTS: running("story-studio-tts"), TTSMy: running("story-studio-tts-my"),
+			Higgs: running("story-studio-tts-higgs"), Vagdhenu: running("vagdhenu-tts")}
 	}
 	return s
 }
