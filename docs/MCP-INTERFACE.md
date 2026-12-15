@@ -73,6 +73,9 @@ re-encoded), at most 50 MB each. Your server needs no internet access and
 never sees Batiyao's links or who the person is.
 
 A call may take as long as the work takes; Batiyao waits up to 15 minutes.
+If the person cancels, the engine stops waiting for your answer (a stdio
+call's reply is dropped; an HTTP call's request is closed): stop the work if
+you can, and keep nothing.
 
 ## 4. Results
 
