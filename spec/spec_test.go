@@ -110,3 +110,22 @@ func TestMCPKind(t *testing.T) {
 		t.Errorf("image.edit files are not inline: %s", d.InputSchema)
 	}
 }
+
+func TestFromMCP(t *testing.T) {
+	_, _, err := FromMCP("image.generate", "m", []byte(`{"isError":true,"content":[{"type":"text","text":"no"}],"structuredContent":{"code":"UNSUPPORTED","message":"no masks"}}`))
+	if te, ok := err.(*ToolError); !ok || te.Code != "UNSUPPORTED" || te.Message != "no masks" {
+		t.Fatalf("error: %v", err)
+	}
+	_, _, err = FromMCP("image.generate", "m", []byte(`{"isError":true,"content":[{"type":"text","text":"boom"}]}`))
+	if te, ok := err.(*ToolError); !ok || te.Code != "INTERNAL" || te.Message != "boom" {
+		t.Fatalf("plain error: %v", err)
+	}
+	res, fs, err := FromMCP("video.generate", "vid-1", []byte(`{"content":[{"type":"resource","resource":{"uri":"batiyao:result/1","mimeType":"video/mp4","blob":"AAAAIGZ0eXBpc29t"}}],"_meta":{"batiyao/model":{"name":"wan","version":"2.2"}}}`))
+	if err != nil || len(fs) != 1 || fs[0].MimeType != "video/mp4" || !strings.Contains(string(res), `"name":"wan"`) {
+		t.Fatalf("video: %v %s %+v", err, res, fs)
+	}
+	_, fs, _ = FromMCP("audio.separate", "m", []byte(`{"content":[{"type":"audio","data":"SUQz","mimeType":"audio/mpeg","_meta":{"batiyao/stem":"vocals"}}]}`))
+	if len(fs) != 1 || fs[0].Stem != "vocals" {
+		t.Fatalf("stem: %+v", fs)
+	}
+}

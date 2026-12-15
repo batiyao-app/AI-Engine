@@ -1,6 +1,8 @@
 package spec
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -153,4 +155,9 @@ func inlineFile(name string, defs map[string]any) map[string]any {
 			"name":      map[string]any{"type": "string", "maxLength": 120},
 		},
 	}
+}
+
+func sha256hex(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
 }

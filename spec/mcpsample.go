@@ -1,0 +1,156 @@
+package spec
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+)
+
+// sampleMedia are small files the self-check sends in place of a person's.
+var sampleMedia = map[string]string{
+	"image/png": "picture.png", "image/jpeg": "picture.png", "image/webp": "picture.png",
+	"audio/wav": "sound.wav", "audio/mpeg": "sound.mp3", "audio/mp4": "sound.m4a",
+	"video/mp4": "clip.mp4",
+}
+
+// SampleArguments is a kind's sample request as the MCP arguments a tool
+// receives: files inline (small samples of the right type), no "model".
+func (s *Spec) SampleArguments(kind string) (json.RawMessage, error) {
+	raw, err := files.ReadFile("v1/samples/valid/" + kind + ".json")
+	if err != nil {
+		return nil, fmt.Errorf("no sample for %s", kind)
+	}
+	var sample struct {
+		Inputs map[string]any `json:"inputs"`
+	}
+	if err := json.Unmarshal(raw, &sample); err != nil {
+		return nil, err
+	}
+	delete(sample.Inputs, "model")
+	var walk func(any) (any, error)
+	walk = func(x any) (any, error) {
+		switch t := x.(type) {
+		case map[string]any:
+			if _, isFile := t["url"]; isFile {
+				mt, _ := t["mime_type"].(string)
+				name, ok := sampleMedia[mt]
+				if !ok {
+					name, mt = "picture.png", "image/png"
+				}
+				if mt == "image/jpeg" || mt == "image/webp" {
+					mt = "image/png"
+				}
+				data, err := files.ReadFile("v1/samples/media/" + name)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"data": base64.StdEncoding.EncodeToString(data), "mime_type": mt, "name": name}, nil
+			}
+			for k, v := range t {
+				w, err := walk(v)
+				if err != nil {
+					return nil, err
+				}
+				t[k] = w
+			}
+			return t, nil
+		case []any:
+			for i := range t {
+				w, err := walk(t[i])
+				if err != nil {
+					return nil, err
+				}
+				t[i] = w
+			}
+			return t, nil
+		}
+		return x, nil
+	}
+	args, err := walk(sample.Inputs)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(args)
+}
+
+// CheckOutput says whether a converted result is what the kind returns:
+// the result schema, text when text is due, the right number of files, and
+// each file's bytes really of its type.
+func (s *Spec) CheckOutput(kind string, result json.RawMessage, fs []ResultFile, inputs json.RawMessage) error {
+	if err := s.CheckResult(result); err != nil {
+		return fmt.Errorf("result: %v", err)
+	}
+	d, err := s.MCPKind(kind)
+	if err != nil {
+		return err
+	}
+	var r struct {
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(result, &r)
+	if d.Output.Text && r.Text == "" {
+		return fmt.Errorf("%s returns text, and there is none", kind)
+	}
+	want := -1
+	switch n := d.Output.Files.(type) {
+	case float64:
+		want = int(n)
+	case string:
+		if n == "count" {
+			var in struct {
+				Count int `json:"count"`
+			}
+			_ = json.Unmarshal(inputs, &in)
+			want = max(1, in.Count)
+		}
+		if n == "stems" {
+			var in struct {
+				Stems []string `json:"stems"`
+			}
+			_ = json.Unmarshal(inputs, &in)
+			want = len(in.Stems)
+		}
+	}
+	if !d.Output.Text && want >= 0 && len(fs) != want {
+		return fmt.Errorf("%s returns %d file(s); got %d", kind, want, len(fs))
+	}
+	for i, f := range fs {
+		ok := false
+		for _, m := range d.Output.MimeTypes {
+			ok = ok || m == f.MimeType
+		}
+		if !ok {
+			return fmt.Errorf("file %d is %s; %s returns %v", i+1, f.MimeType, kind, d.Output.MimeTypes)
+		}
+		if err := CheckFileType(f.MimeType, f.Data); err != nil {
+			return fmt.Errorf("file %d: %v", i+1, err)
+		}
+		if d.Output.Files == "stems" && f.Stem == "" {
+			return fmt.Errorf("file %d doesn't say which stem it is (_meta batiyao/stem)", i+1)
+		}
+	}
+	return nil
+}
+
+// CheckFileType says whether the bytes really are of the declared type.
+func CheckFileType(declared string, data []byte) error {
+	sniffed := http.DetectContentType(data)
+	ok := false
+	switch declared {
+	case "image/png", "image/jpeg", "image/webp":
+		ok = sniffed == declared
+	case "video/mp4":
+		ok = sniffed == "video/mp4"
+	case "audio/mpeg":
+		ok = sniffed == "audio/mpeg" || sniffed == "application/octet-stream"
+	case "audio/wav":
+		ok = sniffed == "audio/wave"
+	case "audio/mp4":
+		ok = sniffed == "video/mp4" || sniffed == "audio/mp4"
+	}
+	if !ok {
+		return fmt.Errorf("declared %s, but the bytes are %s", declared, sniffed)
+	}
+	return nil
+}

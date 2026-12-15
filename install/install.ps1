@@ -2,9 +2,9 @@
 #
 #   irm https://batiyao.com/engine/install.ps1 | iex
 #
-# Downloads the latest release, checks its checksum, finds this machine's AI
-# servers, enrols the engine with Batiyao (you approve it in your browser)
-# and runs it in the background at every logon.
+# Downloads the latest release, checks its checksum, gives this machine its
+# Batiyao identity (you approve it in your browser), enrols your MCP server's
+# tools if $env:BATIYAO_MCP names it, and runs the engine at every logon.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
@@ -30,10 +30,15 @@ Start-Sleep -Seconds 1
 Move-Item -Force $tmp $exe
 $env:BATIYAO_ENGINE_HOME = Join-Path $env:APPDATA 'batiyao-engine'
 & $exe version
-& $exe setup
-if ($LASTEXITCODE -ne 0) { throw 'Setup did not finish.' }
 & $exe enrol
 if ($LASTEXITCODE -ne 0) { throw 'Enrolment did not finish.' }
+if ($env:BATIYAO_MCP) { & $exe add $env:BATIYAO_MCP }
+if (-not ((& $exe list) -match '^  ')) {
+  Write-Host ''
+  Write-Host 'No tools enrolled yet. Add your MCP server, then run this installer again:'
+  Write-Host "  $exe add http://127.0.0.1:<port>/mcp"
+  return
+}
 $action = New-ScheduledTaskAction -Execute $exe -Argument 'run'
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries

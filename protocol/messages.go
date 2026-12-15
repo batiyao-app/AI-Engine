@@ -27,6 +27,11 @@ type GPU struct {
 type Tool struct {
 	Kind  string `json:"kind"`
 	Model string `json:"model"`
+	// Name is the tool's id on this instance ("<server>/<MCP tool name>"),
+	// what a task names; InputSchema is its MCP inputSchema, which Batiyao
+	// checks against the kind.
+	Name        string          `json:"name,omitempty"`
+	InputSchema json.RawMessage `json:"input_schema,omitempty"`
 }
 
 // EnrolStart is POST /api/v1/engine/enrol: an instance asks to be named.
@@ -106,6 +111,9 @@ type Frame struct {
 	// Batiyao never sends more than the lower of it and MaxConcurrent of the
 	// enrolled hardware; absent means 1.
 	Capacity int `json:"capacity,omitempty"`
+	// Protocol is, on hello, how the instance runs tasks: "mcp" (a task is
+	// an MCP tools/call, a result the MCP CallToolResult).
+	Protocol string `json:"protocol,omitempty"`
 }
 
 // FileData carries one result file's bytes on the connection.

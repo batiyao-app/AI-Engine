@@ -1,6 +1,9 @@
-// Package engine is the Batiyao AI Engine app: it enrols with Batiyao, keeps
-// one outbound post-quantum connection, runs requests through the host's
-// adapters and purges every request's content once Batiyao has the result.
+// Package engine is the Batiyao AI Engine: a small local tool that gives a
+// supplier's machine its Batiyao identity (post-quantum keys, approved by
+// its owner), enrols the supplier's own MCP tools after checking them
+// against Batiyao's published spec, and keeps one outbound connection over
+// which Batiyao's calls reach those tools unchanged. Batiyao's server does
+// the rest: choosing, checking, delivering and deleting.
 package engine
 
 import (
@@ -24,7 +27,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/batiyao-app/AI-Engine/adapters"
 	"github.com/batiyao-app/AI-Engine/protocol"
 	"github.com/batiyao-app/AI-Engine/spec"
 	"github.com/gorilla/websocket"
@@ -35,16 +37,28 @@ var Version = "0.1.0-dev"
 
 // Config is the host's engine config (config.json in the engine's home).
 type Config struct {
-	Server   string            `json:"server"` // https://api.batiyao.com
-	Adapters []adapters.Config `json:"adapters"`
-	// Features are what the host chose at setup (text, pictures, speech,
-	// songs, video); the Studio bundle installs the ones no server here runs.
-	Features []string `json:"features,omitempty"`
+	Server string `json:"server"` // https://api.batiyao.com
+	// Servers are the supplier's MCP servers; Tools the tools enrolled from
+	// them (by `batiyao-engine add`).
+	Servers []MCPServer    `json:"servers,omitempty"`
+	Tools   []EnrolledTool `json:"tools,omitempty"`
 	// MaxConcurrent is how many requests this instance runs at once. It is
 	// never above protocol.MaxConcurrent of this machine: consumer hardware
 	// takes 1.
 	MaxConcurrent int `json:"max_concurrent,omitempty"`
 }
+
+// EnrolledTool is one of the supplier's MCP tools that passed the checks.
+type EnrolledTool struct {
+	Server      string          `json:"server"` // MCPServer.Name
+	Name        string          `json:"name"`   // the MCP tool's name
+	Kind        string          `json:"kind"`
+	Model       string          `json:"model"`
+	InputSchema json.RawMessage `json:"input_schema"`
+}
+
+// ID is how Batiyao names the tool in a task.
+func (t EnrolledTool) ID() string { return t.Server + "/" + t.Name }
 
 // Engine is one instance.
 type Engine struct {
@@ -52,8 +66,9 @@ type Engine struct {
 	cfg      Config
 	spec     *spec.Spec
 	signer   protocol.Signer
-	byKind   map[string][]adapters.Adapter // in config order; the first is the default
 	tools    []protocol.Tool
+	byID     map[string]EnrolledTool
+	clients  map[string]*mcpClient // by server name, connected on first use
 	http     *http.Client
 	mu       sync.Mutex
 	inflight map[string]context.CancelFunc
@@ -69,16 +84,17 @@ func Home() string {
 	return filepath.Join(d, "batiyao-engine")
 }
 
-// Open loads the config, keys and adapters.
+// Open loads the config (an empty one on first use) and the keys.
 func Open(home string) (*Engine, error) {
 	loadEnv(filepath.Join(home, "env"))
-	raw, err := os.ReadFile(filepath.Join(home, "config.json"))
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", filepath.Join(home, "config.json"), err)
-	}
 	var cfg Config
-	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return nil, fmt.Errorf("config.json: %w", err)
+	raw, err := os.ReadFile(filepath.Join(home, "config.json"))
+	if err == nil {
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			return nil, fmt.Errorf("config.json: %w", err)
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, err
 	}
 	if cfg.Server == "" {
 		cfg.Server = "https://api.batiyao.com"
@@ -90,22 +106,13 @@ func Open(home string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{home: home, cfg: cfg, spec: sp, byKind: map[string][]adapters.Adapter{}, inflight: map[string]context.CancelFunc{}}
+	e := &Engine{home: home, cfg: cfg, spec: sp, byID: map[string]EnrolledTool{}, clients: map[string]*mcpClient{}, inflight: map[string]context.CancelFunc{}}
 	if e.signer, err = loadSigner(home); err != nil {
 		return nil, err
 	}
-	for _, ac := range cfg.Adapters {
-		a, err := adapters.New(ac)
-		if err != nil {
-			return nil, err
-		}
-		for _, k := range a.Kinds() {
-			e.byKind[k] = append(e.byKind[k], a)
-			e.tools = append(e.tools, protocol.Tool{Kind: k, Model: a.Model().Name})
-		}
-	}
-	if len(e.tools) == 0 {
-		return nil, errors.New("config.json lists no adapters, so this instance would offer nothing")
+	for _, t := range cfg.Tools {
+		e.byID[t.ID()] = t
+		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema})
 	}
 	e.slots = make(chan struct{}, e.Capacity())
 	host := strings.TrimPrefix(strings.Split(strings.TrimPrefix(cfg.Server, "https://"), "/")[0], "")
@@ -294,6 +301,9 @@ func (e *Engine) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if len(e.tools) == 0 {
+		return errors.New("no tools enrolled yet: add your MCP server with `batiyao-engine add <url>` or `batiyao-engine add -- <command>`")
+	}
 	backoff := time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
@@ -326,7 +336,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return err
 	}
 	defer conn.Close()
-	conn.SetReadLimit(1 << 20)
+	conn.SetReadLimit(320 << 20) // a task carries the person's files inline
 	var wmu sync.Mutex
 	send := func(f protocol.Frame) error {
 		wmu.Lock()
@@ -342,7 +352,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	if err != nil {
 		return err
 	}
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.tools, Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots)}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.tools, Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp"}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame
@@ -418,42 +428,58 @@ func (e *Engine) inFlight() int {
 	return len(e.inflight)
 }
 
-// adapterFor is the adapter for a kind: the one running the request's
-// "model" (spec 1.1) when it names one, else the first configured.
-func (e *Engine) adapterFor(kind string, inputs json.RawMessage) (adapters.Adapter, bool) {
-	list := e.byKind[kind]
-	var in struct {
-		Model string `json:"model"`
+// client is the connected MCP session for a server, dialled on first use
+// and again after it fails.
+func (e *Engine) client(ctx context.Context, server string) (*mcpClient, error) {
+	e.mu.Lock()
+	c := e.clients[server]
+	e.mu.Unlock()
+	if c != nil {
+		return c, nil
 	}
-	_ = json.Unmarshal(inputs, &in)
-	for _, a := range list {
-		if in.Model == "" || a.Model().Name == in.Model {
-			return a, true
+	for _, s := range e.cfg.Servers {
+		if s.Name == server {
+			c, err := dialMCP(ctx, s)
+			if err != nil {
+				return nil, err
+			}
+			e.mu.Lock()
+			e.clients[server] = c
+			e.mu.Unlock()
+			return c, nil
 		}
 	}
-	return nil, false
+	return nil, fmt.Errorf("no MCP server %q", server)
 }
 
-// task runs one request. Its content lives only in memory here (and in the
-// host's runtime, which the adapter cleans), and is dropped on the ack.
+func (e *Engine) dropClient(server string) {
+	e.mu.Lock()
+	c := e.clients[server]
+	delete(e.clients, server)
+	e.mu.Unlock()
+	if c != nil {
+		c.Close()
+	}
+}
+
+// task passes one call to the supplier's MCP tool and signs its answer. The
+// content lives only in memory here, and is dropped on the ack.
 func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.Frame) error) {
 	fail := func(code, msg string) {
 		b, _ := json.Marshal(map[string]string{"code": code, "message": msg})
 		_ = send(protocol.Frame{Type: protocol.FrameFailed, TaskID: f.TaskID, Error: b})
 	}
-	if err := e.spec.CheckRequest(f.Request); err != nil {
-		fail("INVALID_INPUT", "The request does not match Tool Spec v1.")
+	var call struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(f.Request, &call); err != nil {
+		fail("INVALID_INPUT", "The call could not be read.")
 		return
 	}
-	var req struct {
-		Kind   string          `json:"kind"`
-		Spec   string          `json:"spec"`
-		Inputs json.RawMessage `json:"inputs"`
-	}
-	_ = json.Unmarshal(f.Request, &req)
-	a, ok := e.adapterFor(req.Kind, req.Inputs)
+	t, ok := e.byID[call.Name]
 	if !ok {
-		fail("UNSUPPORTED", "This instance does not offer "+req.Kind+" with that model.")
+		fail("UNSUPPORTED", "This instance has no tool "+call.Name+".")
 		return
 	}
 	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
@@ -468,59 +494,41 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		e.purge(f.TaskID, nil)
 		return
 	}
-	started := time.Now()
-	out, err := a.Run(tctx, req.Kind, req.Inputs)
+	res, err := e.runTool(tctx, t, call.Arguments)
 	<-e.slots
 	if err != nil {
-		var r *adapters.Refused
-		if errors.As(err, &r) {
-			fail(r.Code, r.Message)
-		} else if errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, context.DeadlineExceeded) {
 			fail("TIMEOUT", "The request took too long on this instance.")
 		} else {
 			log.Printf("task %s: %v", f.TaskID, err)
-			fail("INTERNAL", "This instance could not finish the request.")
+			fail("INTERNAL", "The supplier's MCP server could not be reached.")
 		}
 		e.purge(f.TaskID, nil)
 		return
 	}
-	type fileMeta struct {
-		Name     string `json:"name"`
-		MimeType string `json:"mime_type"`
-		Size     int    `json:"size"`
-		SHA256   string `json:"sha256"`
-		Stem     string `json:"stem,omitempty"`
-	}
-	res := map[string]any{"kind": req.Kind, "spec": "1.0", "model": out.Model, "seconds": time.Since(started).Seconds()}
-	if out.Text != "" {
-		res["text"] = out.Text
-	}
-	var metas []fileMeta
-	var hashes []string
-	var files []protocol.FileData
-	for _, fl := range out.Files {
-		h := sha256.Sum256(fl.Data)
-		hs := hex.EncodeToString(h[:])
-		metas = append(metas, fileMeta{Name: fl.Name, MimeType: fl.MimeType, Size: len(fl.Data), SHA256: hs, Stem: fl.Stem})
-		hashes = append(hashes, hs)
-		files = append(files, protocol.FileData{Name: fl.Name, MimeType: fl.MimeType, Data: fl.Data})
-	}
-	if len(metas) > 0 {
-		res["files"] = metas
-	}
-	rb, _ := json.Marshal(res)
-	if err := e.spec.CheckResult(rb); err != nil {
-		log.Printf("task %s: result breaks the spec: %v", f.TaskID, err)
-		fail("INTERNAL", "This instance made a result that does not match the spec.")
-		e.purge(f.TaskID, nil)
-		return
-	}
-	sig, err := e.signer.Sign(protocol.PurposeResult, protocol.ResultMessage(f.TaskID, rb, hashes))
+	sig, err := e.signer.Sign(protocol.PurposeResult, protocol.ResultMessage(f.TaskID, res, nil))
 	if err != nil {
 		fail("INTERNAL", "This instance could not sign its result.")
 		return
 	}
-	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: rb, Files: files, Signature: &sig})
+	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: res, Signature: &sig})
+}
+
+// runTool calls the tool, reconnecting once if its server went away.
+func (e *Engine) runTool(ctx context.Context, t EnrolledTool, args json.RawMessage) (json.RawMessage, error) {
+	for attempt := 0; ; attempt++ {
+		c, err := e.client(ctx, t.Server)
+		if err == nil {
+			var res json.RawMessage
+			if res, err = c.callTool(ctx, t.Name, args); err == nil {
+				return res, nil
+			}
+		}
+		if attempt > 0 || ctx.Err() != nil {
+			return nil, err
+		}
+		e.dropClient(t.Server)
+	}
 }
 
 // purge forgets a task. Nothing of its content was written to disk; the

@@ -2,16 +2,14 @@
 # Batiyao AI Engine installer for Linux and macOS:
 #
 #   curl -fsSL https://batiyao.com/engine/install.sh | sh
+#   curl -fsSL https://batiyao.com/engine/install.sh | sh -s -- http://127.0.0.1:9100/mcp
+#   curl -fsSL https://batiyao.com/engine/install.sh | sh -s -- -- python3 my_server.py
 #
-# Setup shows what this machine can run (text, pictures, speech, songs,
-# video) and asks which to offer. Anything after "sh -s --" goes to
-# "batiyao-engine setup": --features text,pictures or --yes to skip the
-# question, --force to choose again on a machine already set up, e.g.
-#   curl -fsSL https://batiyao.com/engine/install.sh | sh -s -- --text-url http://127.0.0.1:8080 --text-model gemma
-#
-# Downloads the latest release, checks its checksum, finds this machine's AI
-# servers (Ollama, llama.cpp, ComfyUI, on whatever port they use), enrols the engine with Batiyao (you
-# approve it in your browser) and runs it in the background.
+# Downloads the latest release and checks its checksum, gives this machine
+# its Batiyao identity (you approve it in your browser), enrols the tools of
+# your MCP server if you name one (checked against Batiyao's published spec),
+# and runs the engine in the background. See
+# https://developer.batiyao.com/ai-engine for the MCP interface.
 set -eu
 
 REPO="batiyao-app/AI-Engine"
@@ -47,17 +45,17 @@ if [ "$os" = "darwin" ]; then home="$HOME/Library/Application Support/batiyao-en
 export BATIYAO_ENGINE_HOME="$home"
 say "Installed $("$engine" version)"
 
-# The CPU text model (llama.cpp) needs the GNU OpenMP runtime.
-if [ "$os" = "linux" ] && ! ldconfig -p 2>/dev/null | grep -q libgomp.so.1; then
-  if [ "$(id -u)" = "0" ] && command -v apt-get >/dev/null 2>&1; then
-    apt-get install -y -qq libgomp1 >/dev/null 2>&1 || apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq libgomp1 >/dev/null 2>&1 || true
-  else
-    say "Note: the built-in text model needs libgomp1 (on Ubuntu: sudo apt install libgomp1)."
-  fi
-fi
-
-"$engine" setup "$@"
 "$engine" enrol
+if [ "$#" -gt 0 ]; then
+  "$engine" add "$@" || say "Your MCP server's tools did not all pass; fix them and run: $engine add $*"
+fi
+if ! "$engine" list 2>/dev/null | grep -q '^  '; then
+  say ""
+  say "No tools enrolled yet. Add your MCP server, then start the engine:"
+  say "  BATIYAO_ENGINE_HOME=\"$home\" $engine add http://127.0.0.1:<port>/mcp      (or: add -- <command>)"
+  say "  then run this installer again, or: BATIYAO_ENGINE_HOME=\"$home\" $engine run"
+  exit 0
+fi
 
 if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1; then
   if [ "$(id -u)" = "0" ]; then unit=/etc/systemd/system/batiyao-engine.service; ctl="systemctl"; want_by=multi-user.target

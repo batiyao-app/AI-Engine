@@ -1,0 +1,303 @@
+package engine
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+)
+
+// MCPServer is a supplier's MCP server as the engine reaches it: a command
+// it starts (stdio) or a URL on this machine (Streamable HTTP).
+type MCPServer struct {
+	Name    string   `json:"name"`
+	Command []string `json:"command,omitempty"`
+	URL     string   `json:"url,omitempty"`
+}
+
+func (s MCPServer) String() string {
+	if s.URL != "" {
+		return s.URL
+	}
+	return strings.Join(s.Command, " ")
+}
+
+// MCPTool is one tool as tools/list answers it.
+type MCPTool struct {
+	Name        string                     `json:"name"`
+	Description string                     `json:"description"`
+	InputSchema json.RawMessage            `json:"inputSchema"`
+	Meta        map[string]json.RawMessage `json:"_meta"`
+}
+
+func (t MCPTool) metaString(key string) string {
+	var s string
+	_ = json.Unmarshal(t.Meta[key], &s)
+	return s
+}
+
+const mcpVersion = "2025-06-18"
+
+// mcpClient is an MCP client session to one server.
+type mcpClient struct {
+	srv  MCPServer
+	mu   sync.Mutex
+	next int
+
+	// stdio
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	pending map[int]chan json.RawMessage
+	pmu     sync.Mutex
+	dead    chan struct{}
+
+	// Streamable HTTP
+	http    *http.Client
+	session string
+}
+
+type rpcReply struct {
+	ID     *int            `json:"id"`
+	Result json.RawMessage `json:"result"`
+	Error  *struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+// dialMCP connects and initializes a session.
+func dialMCP(ctx context.Context, srv MCPServer) (*mcpClient, error) {
+	c := &mcpClient{srv: srv, pending: map[int]chan json.RawMessage{}}
+	if srv.URL != "" {
+		c.http = &http.Client{Timeout: 16 * time.Minute}
+	} else if len(srv.Command) > 0 {
+		if err := c.startStdio(); err != nil {
+			return nil, err
+		}
+	} else {
+		return nil, errors.New("an MCP server needs a command or a URL")
+	}
+	var init struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if err := c.call(ctx, "initialize", map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{},
+		"clientInfo": map[string]any{"name": "batiyao-engine", "version": Version}}, &init); err != nil {
+		c.Close()
+		return nil, fmt.Errorf("initialize: %w", err)
+	}
+	_ = c.notify(ctx, "notifications/initialized")
+	return c, nil
+}
+
+func (c *mcpClient) startStdio() error {
+	cmd := exec.Command(c.srv.Command[0], c.srv.Command[1:]...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	cmd.Stderr = io.Discard
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start %s: %w", c.srv, err)
+	}
+	c.cmd, c.stdin, c.dead = cmd, in, make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(out)
+		sc.Buffer(make([]byte, 1<<20), 700<<20)
+		for sc.Scan() {
+			var r rpcReply
+			if json.Unmarshal(sc.Bytes(), &r) != nil || r.ID == nil {
+				continue // a notification or log line
+			}
+			c.pmu.Lock()
+			ch := c.pending[*r.ID]
+			delete(c.pending, *r.ID)
+			c.pmu.Unlock()
+			if ch != nil {
+				ch <- append([]byte(nil), sc.Bytes()...)
+			}
+		}
+		close(c.dead)
+		_ = cmd.Wait()
+	}()
+	return nil
+}
+
+func (c *mcpClient) Close() {
+	if c.cmd != nil && c.cmd.Process != nil {
+		_ = c.stdin.Close()
+		_ = c.cmd.Process.Kill()
+	}
+	if c.http != nil && c.session != "" {
+		req, _ := http.NewRequest(http.MethodDelete, c.srv.URL, nil)
+		req.Header.Set("Mcp-Session-Id", c.session)
+		if resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req); err == nil {
+			resp.Body.Close()
+		}
+	}
+}
+
+func (c *mcpClient) notify(ctx context.Context, method string) error {
+	msg, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method})
+	if c.http != nil {
+		_, err := c.post(ctx, msg, -1)
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, err := c.stdin.Write(append(msg, '\n'))
+	return err
+}
+
+// call sends one request and decodes its result.
+func (c *mcpClient) call(ctx context.Context, method string, params, out any) error {
+	c.mu.Lock()
+	c.next++
+	id := c.next
+	c.mu.Unlock()
+	msg, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	var raw []byte
+	var err error
+	if c.http != nil {
+		raw, err = c.post(ctx, msg, id)
+	} else {
+		raw, err = c.stdioCall(ctx, msg, id)
+	}
+	if err != nil {
+		return err
+	}
+	var r rpcReply
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return fmt.Errorf("bad reply: %v", err)
+	}
+	if r.Error != nil {
+		return fmt.Errorf("%s: error %d: %s", method, r.Error.Code, r.Error.Message)
+	}
+	if out == nil {
+		return nil
+	}
+	if p, ok := out.(*json.RawMessage); ok {
+		*p = r.Result
+		return nil
+	}
+	return json.Unmarshal(r.Result, out)
+}
+
+func (c *mcpClient) stdioCall(ctx context.Context, msg []byte, id int) ([]byte, error) {
+	ch := make(chan json.RawMessage, 1)
+	c.pmu.Lock()
+	c.pending[id] = ch
+	c.pmu.Unlock()
+	c.mu.Lock()
+	_, err := c.stdin.Write(append(msg, '\n'))
+	c.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	select {
+	case r := <-ch:
+		return r, nil
+	case <-c.dead:
+		return nil, errors.New("the MCP server stopped")
+	case <-ctx.Done():
+		c.pmu.Lock()
+		delete(c.pending, id)
+		c.pmu.Unlock()
+		return nil, ctx.Err()
+	}
+}
+
+// post sends one message over Streamable HTTP and returns the reply with
+// this id, from a JSON body or an event stream.
+func (c *mcpClient) post(ctx context.Context, msg []byte, id int) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.srv.URL, bytes.NewReader(msg))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("MCP-Protocol-Version", mcpVersion)
+	if c.session != "" {
+		req.Header.Set("Mcp-Session-Id", c.session)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if s := resp.Header.Get("Mcp-Session-Id"); s != "" {
+		c.session = s
+	}
+	if id < 0 {
+		return nil, nil // a notification: 202
+	}
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return nil, fmt.Errorf("MCP server answered %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(make([]byte, 1<<20), 700<<20)
+		var data bytes.Buffer
+		for sc.Scan() {
+			line := sc.Text()
+			switch {
+			case strings.HasPrefix(line, "data:"):
+				data.WriteString(strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
+			case line == "" && data.Len() > 0:
+				var r rpcReply
+				if json.Unmarshal(data.Bytes(), &r) == nil && r.ID != nil && *r.ID == id {
+					return data.Bytes(), nil
+				}
+				data.Reset()
+			}
+		}
+		if data.Len() > 0 {
+			return data.Bytes(), nil
+		}
+		return nil, errors.New("the event stream ended without a reply")
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 700<<20))
+}
+
+// listTools pages through tools/list.
+func (c *mcpClient) listTools(ctx context.Context) ([]MCPTool, error) {
+	var all []MCPTool
+	cursor := ""
+	for {
+		params := map[string]any{}
+		if cursor != "" {
+			params["cursor"] = cursor
+		}
+		var page struct {
+			Tools      []MCPTool `json:"tools"`
+			NextCursor string    `json:"nextCursor"`
+		}
+		if err := c.call(ctx, "tools/list", params, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Tools...)
+		if page.NextCursor == "" {
+			return all, nil
+		}
+		cursor = page.NextCursor
+	}
+}
+
+// callTool runs one tool and returns its raw CallToolResult.
+func (c *mcpClient) callTool(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
+	var res json.RawMessage
+	err := c.call(ctx, "tools/call", map[string]any{"name": name, "arguments": args}, &res)
+	return res, err
+}

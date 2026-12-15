@@ -1,0 +1,204 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/batiyao-app/AI-Engine/spec"
+)
+
+var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{1,79}$`)
+
+// ToolReport is what `add` and `check` found about one tool.
+type ToolReport struct {
+	Tool    string
+	Kind    string
+	Model   string
+	OK      bool
+	Problem string
+	Seconds float64
+}
+
+// Add connects to a supplier's MCP server, checks every tool tagged with a
+// Batiyao capability (its tag, its inputSchema against the published spec,
+// and, with live, a real sample call whose answer is checked the way
+// Batiyao checks results), and enrols the ones that pass. It replaces what
+// was enrolled from that server before.
+func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(string)) ([]ToolReport, error) {
+	if srv.Name == "" {
+		srv.Name = serverName(srv)
+	}
+	c, err := dialMCP(ctx, srv)
+	if err != nil {
+		return nil, fmt.Errorf("could not connect to %s: %w", srv, err)
+	}
+	defer c.Close()
+	tools, err := c.listTools(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("tools/list: %w", err)
+	}
+	var reports []ToolReport
+	var enrolled []EnrolledTool
+	for _, t := range tools {
+		kind, model := t.metaString("batiyao/kind"), t.metaString("batiyao/model")
+		if kind == "" {
+			continue
+		}
+		r := ToolReport{Tool: t.Name, Kind: kind, Model: model}
+		switch {
+		case !e.knownKind(kind):
+			r.Problem = "unknown capability " + kind + " (see docs/capabilities)"
+		case !modelName.MatchString(model):
+			r.Problem = "_meta batiyao/model must name the model: letters, digits, . _ : / -, 2 to 80 characters"
+		default:
+			if err := e.spec.CheckToolSchema(kind, t.InputSchema); err != nil {
+				r.Problem = err.Error()
+			}
+		}
+		if r.Problem == "" && live {
+			say(fmt.Sprintf("Trying %s (%s with %s) with a sample request...", t.Name, kind, model))
+			r.Seconds, r.Problem = e.tryTool(ctx, c, t.Name, kind, model)
+		}
+		r.OK = r.Problem == ""
+		if r.OK {
+			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema})
+		}
+		reports = append(reports, r)
+	}
+	if len(reports) == 0 {
+		return nil, errors.New("none of this server's tools is tagged with _meta batiyao/kind; see MCP-INTERFACE.md")
+	}
+	// Replace this server and its tools in the config.
+	var servers []MCPServer
+	for _, s := range e.cfg.Servers {
+		if s.Name != srv.Name {
+			servers = append(servers, s)
+		}
+	}
+	var kept []EnrolledTool
+	for _, t := range e.cfg.Tools {
+		if t.Server != srv.Name {
+			kept = append(kept, t)
+		}
+	}
+	if len(enrolled) > 0 {
+		servers = append(servers, srv)
+	}
+	e.cfg.Servers, e.cfg.Tools = servers, append(kept, enrolled...)
+	return reports, e.save()
+}
+
+// Check runs every enrolled tool once with a sample request, checked the
+// way Batiyao checks results.
+func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, error) {
+	if len(e.cfg.Tools) == 0 {
+		return nil, errors.New("no tools enrolled yet")
+	}
+	var reports []ToolReport
+	for _, t := range e.cfg.Tools {
+		r := ToolReport{Tool: t.ID(), Kind: t.Kind, Model: t.Model}
+		c, err := e.client(ctx, t.Server)
+		if err != nil {
+			r.Problem = err.Error()
+		} else {
+			say(fmt.Sprintf("Trying %s (%s with %s)...", t.ID(), t.Kind, t.Model))
+			r.Seconds, r.Problem = e.tryTool(ctx, c, t.Name, t.Kind, t.Model)
+		}
+		r.OK = r.Problem == ""
+		reports = append(reports, r)
+	}
+	return reports, nil
+}
+
+func (e *Engine) tryTool(ctx context.Context, c *mcpClient, name, kind, model string) (float64, string) {
+	args, err := e.spec.SampleArguments(kind)
+	if err != nil {
+		return 0, err.Error()
+	}
+	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	start := time.Now()
+	raw, err := c.callTool(tctx, name, args)
+	secs := time.Since(start).Seconds()
+	if err != nil {
+		return secs, "the call failed: " + err.Error()
+	}
+	result, files, err := spec.FromMCP(kind, model, raw)
+	var te *spec.ToolError
+	if errors.As(err, &te) {
+		return secs, fmt.Sprintf("it answered the standard sample request with %s (%s)", te.Code, te.Message)
+	} else if err != nil {
+		return secs, err.Error()
+	}
+	if err := e.spec.CheckOutput(kind, result, files, args); err != nil {
+		return secs, err.Error()
+	}
+	return secs, ""
+}
+
+// Remove forgets a server and its tools.
+func (e *Engine) Remove(name string) error {
+	found := false
+	var servers []MCPServer
+	for _, s := range e.cfg.Servers {
+		if s.Name == name {
+			found = true
+			continue
+		}
+		servers = append(servers, s)
+	}
+	if !found {
+		return fmt.Errorf("no server named %q", name)
+	}
+	var tools []EnrolledTool
+	for _, t := range e.cfg.Tools {
+		if t.Server != name {
+			tools = append(tools, t)
+		}
+	}
+	e.cfg.Servers, e.cfg.Tools = servers, tools
+	return e.save()
+}
+
+// Config is the engine's current config.
+func (e *Engine) Config() Config { return e.cfg }
+
+func (e *Engine) knownKind(kind string) bool {
+	for _, k := range e.spec.Kinds() {
+		if k.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) save() error {
+	b, _ := json.MarshalIndent(e.cfg, "", "  ")
+	if err := os.MkdirAll(e.home, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(e.home, "config.json"), b, 0o600)
+}
+
+// serverName is a short name for a server from its URL or command.
+func serverName(s MCPServer) string {
+	n := ""
+	if u, err := url.Parse(s.URL); err == nil && s.URL != "" {
+		n = u.Hostname() + "-" + u.Port()
+	} else if len(s.Command) > 0 {
+		n = filepath.Base(s.Command[len(s.Command)-1])
+	}
+	n = strings.Trim(regexp.MustCompile(`[^A-Za-z0-9]+`).ReplaceAllString(strings.ToLower(n), "-"), "-")
+	if n == "" {
+		n = "mcp"
+	}
+	return n
+}
