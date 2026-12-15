@@ -40,6 +40,8 @@ func main() {
 		fs.StringVar(&o.ComfyURL, "comfyui-url", "", "ComfyUI server, e.g. http://127.0.0.1:8188")
 		fs.StringVar(&o.ComfyWorkflow, "comfyui-workflow", "", "API-format workflow with placeholders")
 		fs.StringVar(&o.ComfyModel, "comfyui-model", "", "name of the picture model the workflow runs")
+		fs.StringVar(&o.Features, "features", "", "what to offer, e.g. text,pictures (default: ask, or all that can run here)")
+		fs.BoolVar(&o.Yes, "yes", false, "don't ask; offer every feature that can run here")
 		fs.BoolVar(&o.Force, "force", false, "replace an existing config.json")
 		_ = fs.Parse(os.Args[2:])
 		if err := engine.Setup(engine.Home(), o, func(s string) { fmt.Println(s) }); err != nil {

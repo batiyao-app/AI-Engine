@@ -1,0 +1,173 @@
+package engine
+
+import (
+	"fmt"
+	"strings"
+)
+
+// A Feature is a group of tool kinds a host chooses to offer as one.
+type Feature struct {
+	ID    string
+	Name  string
+	Kinds []string
+	// Studio is what the Batiyao Studio bundle needs to run this feature on
+	// this machine; nil when only a server already running here can serve it.
+	Studio *Needs
+}
+
+// Needs is what a machine must have for the Studio bundle to run a feature.
+// The figures were measured on the Studio server (one 24 GB card) and are
+// a floor, not a promise.
+type Needs struct {
+	GPUMB, MemoryMB, DiskMB int64
+}
+
+// Features is every feature, in the order setup lists them.
+var Features = []Feature{
+	{ID: "text", Name: "Text (write, rewrite)", Kinds: []string{"text.generate", "text.transform"}},
+	{ID: "pictures", Name: "Pictures (make, edit)", Kinds: []string{"image.generate", "image.edit"},
+		Studio: &Needs{GPUMB: 16 << 10, MemoryMB: 32 << 10, DiskMB: 40 << 10}},
+	{ID: "speech", Name: "Speech (read aloud, a person's own voice)", Kinds: []string{"audio.speech", "audio.voice"},
+		Studio: &Needs{GPUMB: 8 << 10, MemoryMB: 16 << 10, DiskMB: 30 << 10}},
+	{ID: "songs", Name: "Songs (make, extend, restyle, separate)", Kinds: []string{"music.generate", "music.extend", "music.restyle", "audio.separate"},
+		Studio: &Needs{GPUMB: 16 << 10, MemoryMB: 48 << 10, DiskMB: 60 << 10}},
+	{ID: "video", Name: "Video (make, animate a picture)", Kinds: []string{"video.generate", "video.animate"},
+		Studio: &Needs{GPUMB: 24 << 10, MemoryMB: 32 << 10, DiskMB: 80 << 10}},
+}
+
+// Availability says whether a feature can run here, and how.
+type Availability struct {
+	Feature Feature
+	Ready   string // a server already running here serves it ("Ollama, qwen2.5")
+	Studio  bool   // the Studio bundle can run it on this machine
+	Why     string // why it can't, when neither
+}
+
+// Usable is whether the host may choose this feature.
+func (a Availability) Usable() bool { return a.Ready != "" || a.Studio }
+
+// Assess says, for each feature, whether it can run on this machine.
+func Assess(s System, found []Found) []Availability {
+	var text, comfy *Found
+	for i := range found {
+		switch {
+		case found[i].Kind == "comfyui" && comfy == nil:
+			comfy = &found[i]
+		case found[i].Kind != "comfyui" && text == nil:
+			text = &found[i]
+		}
+	}
+	out := make([]Availability, 0, len(Features))
+	for _, f := range Features {
+		a := Availability{Feature: f}
+		switch f.ID {
+		case "text":
+			if text != nil {
+				name := "an OpenAI-compatible server"
+				if text.Kind == "ollama" {
+					name = "Ollama"
+				}
+				a.Ready = fmt.Sprintf("%s, %s", name, text.Models[0])
+			}
+		case "pictures":
+			if comfy != nil {
+				a.Ready = "ComfyUI at " + comfy.URL
+			}
+		}
+		if f.Studio != nil {
+			a.Why = studioRefusal(s, *f.Studio)
+			a.Studio = a.Why == ""
+		}
+		if a.Ready != "" {
+			a.Why = ""
+		} else if f.Studio == nil {
+			a.Why = "no Ollama or llama.cpp server is running here; start one and run setup again"
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// studioRefusal is why the Studio bundle can't run with these needs here,
+// or "" when it can.
+func studioRefusal(s System, n Needs) string {
+	gb := func(mb int64) string { return fmt.Sprintf("%d GB", (mb+512)>>10) }
+	switch {
+	case s.OS != "linux":
+		return "the Studio bundle runs on Linux with an NVIDIA card"
+	case s.GPUMB == 0:
+		return "needs an NVIDIA card (none found)"
+	case s.GPUMB < n.GPUMB:
+		return fmt.Sprintf("needs an NVIDIA card with %s (this one has %s)", gb(n.GPUMB), gb(s.GPUMB))
+	case s.MemoryMB > 0 && s.MemoryMB < n.MemoryMB:
+		return fmt.Sprintf("needs %s of memory (this machine has %s)", gb(n.MemoryMB), gb(s.MemoryMB))
+	case s.DiskFreeMB > 0 && s.DiskFreeMB < n.DiskMB:
+		return fmt.Sprintf("needs %s of free disk (%s free)", gb(n.DiskMB), gb(s.DiskFreeMB))
+	case !s.Docker:
+		return "needs Docker, usable by this user"
+	case !s.DockerGPU:
+		return "needs the NVIDIA container toolkit, so Docker can use the card"
+	}
+	return ""
+}
+
+// Describe is one line about this machine.
+func (s System) Describe() string {
+	parts := []string{s.OS + " " + s.Arch}
+	switch {
+	case s.GPUMB > 0:
+		parts = append(parts, fmt.Sprintf("%s %d GB", s.GPUName, (s.GPUMB+512)>>10))
+	case s.AppleSilicon:
+		parts = append(parts, "Apple silicon")
+	default:
+		parts = append(parts, "no NVIDIA card")
+	}
+	if s.MemoryMB > 0 {
+		parts = append(parts, fmt.Sprintf("%d GB memory", (s.MemoryMB+512)>>10))
+	}
+	if s.DiskFreeMB > 0 {
+		parts = append(parts, fmt.Sprintf("%d GB free", s.DiskFreeMB>>10))
+	}
+	switch {
+	case s.DockerGPU:
+		parts = append(parts, "Docker with the card")
+	case s.Docker:
+		parts = append(parts, "Docker")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// Choose reads the host's choice ("1,3", "text,songs", or empty for every
+// usable feature) and refuses one that can't run here.
+func Choose(av []Availability, answer string) ([]string, error) {
+	answer = strings.TrimSpace(answer)
+	var chosen []string
+	if answer == "" || strings.EqualFold(answer, "all") {
+		for _, a := range av {
+			if a.Usable() {
+				chosen = append(chosen, a.Feature.ID)
+			}
+		}
+		return chosen, nil
+	}
+	seen := map[string]bool{}
+	for _, w := range strings.FieldsFunc(answer, func(r rune) bool { return r == ',' || r == ' ' }) {
+		var a *Availability
+		for i := range av {
+			if w == fmt.Sprint(i+1) || strings.EqualFold(w, av[i].Feature.ID) {
+				a = &av[i]
+			}
+		}
+		if a == nil {
+			return nil, fmt.Errorf("%q is not one of the features", w)
+		}
+		if !a.Usable() {
+			return nil, fmt.Errorf("%s can't run here: %s", a.Feature.Name, a.Why)
+		}
+		if !seen[a.Feature.ID] {
+			seen[a.Feature.ID] = true
+			chosen = append(chosen, a.Feature.ID)
+		}
+	}
+	return chosen, nil
+}

@@ -3,7 +3,10 @@
 #
 #   curl -fsSL https://batiyao.com/engine/install.sh | sh
 #
-# Anything after "sh -s --" goes to "batiyao-engine setup", e.g.
+# Setup shows what this machine can run (text, pictures, speech, songs,
+# video) and asks which to offer. Anything after "sh -s --" goes to
+# "batiyao-engine setup": --features text,pictures or --yes to skip the
+# question, --force to choose again on a machine already set up, e.g.
 #   curl -fsSL https://batiyao.com/engine/install.sh | sh -s -- --text-url http://127.0.0.1:8080 --text-model gemma
 #
 # Downloads the latest release, checks its checksum, finds this machine's AI

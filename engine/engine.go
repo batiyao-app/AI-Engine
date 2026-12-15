@@ -37,6 +37,9 @@ var Version = "0.1.0-dev"
 type Config struct {
 	Server   string            `json:"server"` // https://api.batiyao.com
 	Adapters []adapters.Config `json:"adapters"`
+	// Features are what the host chose at setup (text, pictures, speech,
+	// songs, video); the Studio bundle installs the ones no server here runs.
+	Features []string `json:"features,omitempty"`
 }
 
 // Engine is one instance.
