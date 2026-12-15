@@ -63,6 +63,7 @@ func Home() string {
 
 // Open loads the config, keys and adapters.
 func Open(home string) (*Engine, error) {
+	loadEnv(filepath.Join(home, "env"))
 	raw, err := os.ReadFile(filepath.Join(home, "config.json"))
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", filepath.Join(home, "config.json"), err)
@@ -230,6 +231,29 @@ func (e *Engine) Enrol(ctx context.Context, show func(protocol.EnrolStartReply))
 			return r.Certificate, nil
 		default:
 			return nil, fmt.Errorf("enrolment %s", r.Status)
+		}
+	}
+}
+
+// loadEnv sets NAME=value lines from the env file beside config.json (API
+// keys for the AI servers), leaving anything already set alone.
+func loadEnv(path string) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		if _, set := os.LookupEnv(k); !set {
+			os.Setenv(k, strings.Trim(strings.TrimSpace(v), `"'`))
 		}
 	}
 }
