@@ -89,3 +89,24 @@ func TestModelChoice(t *testing.T) {
 		t.Error("a model with spaces accepted")
 	}
 }
+
+func TestMCPKind(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range s.Kinds() {
+		d, err := s.MCPKind(k.Kind)
+		if err != nil {
+			t.Fatalf("%s: %v", k.Kind, err)
+		}
+		in := string(d.InputSchema)
+		if strings.Contains(in, "$ref") || strings.Contains(in, `"model"`) {
+			t.Errorf("%s: schema not resolved: %s", k.Kind, in)
+		}
+	}
+	d, _ := s.MCPKind("image.edit")
+	if !strings.Contains(string(d.InputSchema), `"contentEncoding":"base64"`) || strings.Contains(string(d.InputSchema), `"url"`) {
+		t.Errorf("image.edit files are not inline: %s", d.InputSchema)
+	}
+}

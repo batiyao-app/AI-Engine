@@ -1,0 +1,117 @@
+# video.restyle
+
+Restyle the person's own clip (at most 30 seconds) by a prompt.
+
+**Family:** video · **Priced per:** second
+
+## What good work is
+
+Redraw the person's video in the style the prompt describes, keeping its motion. Return one MP4.
+
+## Your MCP tool
+
+Tag it with `"_meta": {"batiyao/kind": "video.restyle", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "prompt": {
+      "description": "What the person asked for, in their own words.",
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "seed": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "video": {
+      "additionalProperties": false,
+      "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 50 MB.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4"
+          ]
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "video",
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+## What to return
+
+1 `resource` content item(s), of type video/mp4. Batiyao checks the file's actual bytes against its type.
+
+## Example
+
+The call:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "arguments": {
+      "prompt": "As a pencil sketch",
+      "video": {
+        "data": "\u003cbase64\u003e",
+        "mime_type": "video/mp4",
+        "name": "clip.mp4"
+      }
+    },
+    "name": "\u003cyour tool\u003e"
+  }
+}
+```
+
+A result:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "result": {
+    "_meta": {
+      "batiyao/model": {
+        "name": "\u003cyour model\u003e",
+        "version": "\u003cversion\u003e"
+      }
+    },
+    "content": [
+      {
+        "resource": {
+          "blob": "\u003cbase64\u003e",
+          "mimeType": "video/mp4",
+          "uri": "batiyao:result/1"
+        },
+        "type": "resource"
+      }
+    ]
+  }
+}
+```
+
+Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.

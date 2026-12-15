@@ -1,0 +1,160 @@
+# video.motion
+
+Since 1.2. The person in the picture performs the movements of the video (motion copy).
+
+**Family:** video · **Priced per:** second · **Since spec:** 1.2
+
+## What good work is
+
+Make the person in `image` perform the movements of `video` (motion copy). Return one MP4.
+
+## Your MCP tool
+
+Tag it with `"_meta": {"batiyao/kind": "video.motion", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "aspect_ratio": {
+      "enum": [
+        "1:1",
+        "4:5",
+        "9:16",
+        "16:9"
+      ]
+    },
+    "duration_s": {
+      "exclusiveMinimum": 0,
+      "maximum": 15,
+      "type": "number"
+    },
+    "image": {
+      "additionalProperties": false,
+      "description": "The person who performs.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ]
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object"
+    },
+    "prompt": {
+      "description": "What the person asked for, in their own words.",
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "seed": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "video": {
+      "additionalProperties": false,
+      "description": "The video whose movements are copied.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4"
+          ]
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "image",
+    "video",
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+## What to return
+
+1 `resource` content item(s), of type video/mp4. Batiyao checks the file's actual bytes against its type.
+
+## Example
+
+The call:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "arguments": {
+      "image": {
+        "data": "\u003cbase64\u003e",
+        "mime_type": "image/png"
+      },
+      "prompt": "She dances in a sunny park",
+      "video": {
+        "data": "\u003cbase64\u003e",
+        "mime_type": "video/mp4"
+      }
+    },
+    "name": "\u003cyour tool\u003e"
+  }
+}
+```
+
+A result:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "result": {
+    "_meta": {
+      "batiyao/model": {
+        "name": "\u003cyour model\u003e",
+        "version": "\u003cversion\u003e"
+      }
+    },
+    "content": [
+      {
+        "resource": {
+          "blob": "\u003cbase64\u003e",
+          "mimeType": "video/mp4",
+          "uri": "batiyao:result/1"
+        },
+        "type": "resource"
+      }
+    ]
+  }
+}
+```
+
+Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.

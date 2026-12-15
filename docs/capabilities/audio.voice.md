@@ -1,0 +1,117 @@
+# audio.voice
+
+Read text aloud in the person's own voice. The sample is recorded live in the Batiyao app; never an uploaded clip of someone else.
+
+**Family:** audio · **Priced per:** 100 characters
+
+## What good work is
+
+Read `text` aloud in the voice of `voice_sample`, which the person recorded live of themselves in the Batiyao app. Never use a sample for anything else, and keep nothing. Return one MP3.
+
+## Your MCP tool
+
+Tag it with `"_meta": {"batiyao/kind": "audio.voice", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "language": {
+      "description": "A BCP 47 language tag, such as en, hi or pt-BR.",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+      "type": "string"
+    },
+    "text": {
+      "maxLength": 1200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "voice_sample": {
+      "additionalProperties": false,
+      "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 50 MB.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "audio/mpeg",
+            "audio/mp4",
+            "audio/wav"
+          ]
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "text",
+    "voice_sample",
+    "language"
+  ],
+  "type": "object"
+}
+```
+
+## What to return
+
+1 `audio` content item(s), of type audio/mpeg. Batiyao checks the file's actual bytes against its type.
+
+## Example
+
+The call:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "arguments": {
+      "language": "en",
+      "text": "Happy birthday!",
+      "voice_sample": {
+        "data": "\u003cbase64\u003e",
+        "mime_type": "audio/mp4",
+        "name": "my-voice.m4a"
+      }
+    },
+    "name": "\u003cyour tool\u003e"
+  }
+}
+```
+
+A result:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "result": {
+    "_meta": {
+      "batiyao/model": {
+        "name": "\u003cyour model\u003e",
+        "version": "\u003cversion\u003e"
+      }
+    },
+    "content": [
+      {
+        "data": "\u003cbase64\u003e",
+        "mimeType": "audio/mpeg",
+        "type": "audio"
+      }
+    ]
+  }
+}
+```
+
+Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.

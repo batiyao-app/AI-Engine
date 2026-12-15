@@ -1,0 +1,194 @@
+// Command capdocs writes docs/capabilities/: one page per capability, from
+// the spec itself, for suppliers (and their coding assistants) building an
+// MCP tool that works with Batiyao. Run it after any spec change:
+//
+//	go run ./cmd/capdocs
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/batiyao-app/AI-Engine/spec"
+)
+
+// notes are what each capability expects beyond its schema: what good work
+// is, and the rules that apply.
+var notes = map[string]string{
+	"text.generate":    "Write text from the prompt. Answer in the prompt's language unless `language` says otherwise. Return only the answer: no thinking, no preamble. Respect `max_tokens`.",
+	"text.transform":   "Change the given `text` as `instruction` says (rewrite, translate, summarise, fix). Keep the meaning and any names. `files` (documents or pictures) are context to read.",
+	"image.generate":   "Draw `count` pictures (1 to 4) at `aspect_ratio`. Return them as PNG or JPEG, about a megapixel or more. `seed` must make the same picture again. `negative_prompt` and `style` are hints you may follow.",
+	"image.edit":       "Change the person's picture(s) as `prompt` says. `images[0]` is the one to change; the others are references (\"picture 2\"...). `operation`: `change` (default), `restyle`, `extend`, `upscale`, `remove_background` (return a PNG with transparency). Keep the framing unless asked. Edits of real people pass Batiyao's moderation before anyone sees them. Answer `UNSUPPORTED` for an operation or `mask` you don't do.",
+	"video.generate":   "Make a `duration_s` second video (5, 10 or 15) at `aspect_ratio` from the prompt. Return one MP4 (H.264, with sound if your model makes it).",
+	"video.animate":    "Animate the person's picture into a `duration_s` second MP4, the picture as its `frame` (first or last). Keep the person's look.",
+	"video.speak":      "Make the person in `image` speak or sing `audio`, lip-synced; the audio is the soundtrack. With `second_audio`, two people side by side (`layout`), speaking in `sequence` or `together`. Return one MP4. Answer `UNSUPPORTED` for two speakers if your model takes one, and `INVALID_INPUT` if the audio is longer than your model allows.",
+	"video.motion":     "Make the person in `image` perform the movements of `video` (motion copy). Return one MP4.",
+	"video.restyle":    "Redraw the person's video in the style the prompt describes, keeping its motion. Return one MP4.",
+	"audio.speech":     "Read `text` aloud in `language` with the `voice` from Batiyao's voice list: `female-1`...`female-5`, `male-1`...`male-5` ([voices.json](https://github.com/batiyao-app/AI-Engine/blob/main/spec/v1/voices.json)). Map each id to a voice of yours; answer `UNSUPPORTED` for a voice or language you don't have. `speed` 0.5 to 2. Return one MP3.",
+	"audio.voice":      "Read `text` aloud in the voice of `voice_sample`, which the person recorded live of themselves in the Batiyao app. Never use a sample for anything else, and keep nothing. Return one MP3.",
+	"audio.transcribe": "Write down what is said in `audio`, in its own language and script (`language` is a hint). Return the words as text; no files.",
+	"audio.separate":   "Split `audio` into the asked `stems` (vocals, drums, bass, other). Return one MP3 per stem, each audio item marked `\"_meta\": {\"batiyao/stem\": \"vocals\"}`.",
+	"music.generate":   "Make a `duration_s` second song. With `lyrics`, `prompt` is the style (genre, instruments, mood, voice). Without them and not `instrumental`, `prompt` describes the song and you write family-safe words for it in `language`. Respect `bpm`, `key`, `time_signature` when given. Return one MP3.",
+	"music.extend":     "Continue the person's `track` by `duration_s` seconds in its style, with `lyrics` for the new part if given. Return the whole extended song as one MP3.",
+	"music.restyle":    "Re-perform the person's `track` in the style `prompt` describes (a cover). `strength` near 0.3 is a big change, 0.8 subtle. Keep its words unless `lyrics` replaces them. Return one MP3.",
+	"music.repaint":    "Remake only the stretch from `start_s` to `end_s` (3 to 90 seconds) of the person's `track`; everything else stays identical. Return the whole song as one MP3.",
+	"music.layer":      "Add one new `part` to the person's `track`, sounding as `prompt` says; `lyrics` only for a vocal part. Return the mixed song as one MP3.",
+	"music.accompany":  "Build a band of `instruments` around the person's single part (an a-cappella vocal, a guitar) in the style `prompt` says. Return the song as one MP3.",
+}
+
+func main() {
+	s, err := spec.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	dir := filepath.Join("docs", "capabilities")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		log.Fatal(err)
+	}
+	var index []string
+	kinds := s.Kinds()
+	sort.Slice(kinds, func(i, j int) bool { return kinds[i].Kind < kinds[j].Kind })
+	for _, k := range kinds {
+		d, err := s.MCPKind(k.Kind)
+		if err != nil {
+			log.Fatal(err)
+		}
+		page := render(d)
+		if err := os.WriteFile(filepath.Join(dir, k.Kind+".md"), []byte(page), 0o644); err != nil {
+			log.Fatal(err)
+		}
+		index = append(index, fmt.Sprintf("| [`%s`](%s.md) | %s | %s |", k.Kind, k.Kind, strings.TrimPrefix(firstSentence(d.Description), "Since 1.2. "), outputLine(d.Output)))
+	}
+	readme := "# Capabilities\n\nEach page is everything a supplier's MCP tool needs for one capability: the exact `inputSchema`, what to return, and an example. Read [MCP-INTERFACE.md](../MCP-INTERFACE.md) first.\n\nThese pages are generated from the Tool Spec (`go run ./cmd/capdocs`); don't edit them by hand.\n\n| Capability | What it does | Returns |\n|---|---|---|\n" + strings.Join(index, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(readme), 0o644); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func firstSentence(s string) string {
+	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(s, "Since 1.2. "), "Since 1.3. "))
+	if i := strings.Index(s, ". "); i > 0 {
+		return s[:i+1]
+	}
+	return s
+}
+
+func outputLine(o spec.Output) string {
+	switch {
+	case o.Text:
+		return "text"
+	case o.Files == "stems":
+		return "one file per stem (" + strings.Join(o.MimeTypes, ", ") + ")"
+	case o.Files == "count":
+		return "`count` files, 1 to 4 (" + strings.Join(o.MimeTypes, ", ") + ")"
+	}
+	return fmt.Sprintf("%v file (%s)", o.Files, strings.Join(o.MimeTypes, ", "))
+}
+
+func render(d *spec.KindDoc) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s\n\n%s\n\n", d.Kind, d.Description)
+	fmt.Fprintf(&b, "**Family:** %s · **Priced per:** %s", d.Family, strings.ReplaceAll(d.PriceUnit, "_", " "))
+	if d.Since != "" {
+		fmt.Fprintf(&b, " · **Since spec:** %s", d.Since)
+	}
+	fmt.Fprintf(&b, "\n\n## What good work is\n\n%s\n\n", notes[d.Kind])
+	fmt.Fprintf(&b, "## Your MCP tool\n\nTag it with `\"_meta\": {\"batiyao/kind\": \"%s\", \"batiyao/model\": \"<your model>\"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):\n\n```json\n", d.Kind)
+	var pretty any
+	_ = json.Unmarshal(d.InputSchema, &pretty)
+	ib, _ := json.MarshalIndent(pretty, "", "  ")
+	b.Write(ib)
+	b.WriteString("\n```\n\n## What to return\n\n")
+	switch {
+	case d.Output.Text:
+		b.WriteString("One `text` content item with the answer. No files.\n\n")
+	case d.Output.Files == "stems":
+		fmt.Fprintf(&b, "One `audio` content item per stem asked for (%s), each with `\"_meta\": {\"batiyao/stem\": \"<stem>\"}`.\n\n", strings.Join(d.Output.MimeTypes, ", "))
+	default:
+		item := map[string]string{"image": "image", "audio": "audio", "video": "resource"}
+		t := strings.SplitN(d.Output.MimeTypes[0], "/", 2)[0]
+		n := fmt.Sprint(d.Output.Files)
+		if n == "count" {
+			n = "As many as `count` asks (1 to 4)"
+		}
+		fmt.Fprintf(&b, "%s `%s` content item(s), of type %s. Batiyao checks the file's actual bytes against its type.\n\n", n, item[t], strings.Join(d.Output.MimeTypes, " or "))
+	}
+	b.WriteString("## Example\n\n")
+	example := exampleCall(d)
+	fmt.Fprintf(&b, "The call:\n\n```json\n%s\n```\n\nA result:\n\n```json\n%s\n```\n\n", example, exampleResult(d))
+	b.WriteString("Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.\n")
+	return b.String()
+}
+
+func exampleCall(d *spec.KindDoc) string {
+	raw, err := os.ReadFile(filepath.Join("spec", "v1", "samples", "valid", d.Kind+".json"))
+	args := map[string]any{}
+	if err == nil {
+		var sample struct {
+			Inputs map[string]any `json:"inputs"`
+		}
+		_ = json.Unmarshal(raw, &sample)
+		args = sample.Inputs
+		inline(args)
+		delete(args, "model")
+	}
+	call := map[string]any{"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": map[string]any{"name": "<your tool>", "arguments": args}}
+	out, _ := json.MarshalIndent(call, "", "  ")
+	return string(out)
+}
+
+func inline(x any) {
+	switch t := x.(type) {
+	case map[string]any:
+		for k, v := range t {
+			if m, ok := v.(map[string]any); ok {
+				if _, isFile := m["url"]; isFile {
+					delete(m, "url")
+					m["data"] = "<base64>"
+					continue
+				}
+			}
+			inline(v)
+			_ = k
+		}
+	case []any:
+		for _, v := range t {
+			if m, ok := v.(map[string]any); ok {
+				if _, isFile := m["url"]; isFile {
+					delete(m, "url")
+					m["data"] = "<base64>"
+					continue
+				}
+			}
+			inline(v)
+		}
+	}
+}
+
+func exampleResult(d *spec.KindDoc) string {
+	var content []any
+	switch {
+	case d.Output.Text:
+		content = []any{map[string]any{"type": "text", "text": "..."}}
+	case d.Output.Files == "stems":
+		content = []any{map[string]any{"type": "audio", "data": "<base64>", "mimeType": "audio/mpeg", "_meta": map[string]any{"batiyao/stem": "vocals"}}}
+	default:
+		mt := d.Output.MimeTypes[0]
+		switch strings.SplitN(mt, "/", 2)[0] {
+		case "image":
+			content = []any{map[string]any{"type": "image", "data": "<base64>", "mimeType": mt}}
+		case "audio":
+			content = []any{map[string]any{"type": "audio", "data": "<base64>", "mimeType": mt}}
+		default:
+			content = []any{map[string]any{"type": "resource", "resource": map[string]any{"uri": "batiyao:result/1", "mimeType": mt, "blob": "<base64>"}}}
+		}
+	}
+	res := map[string]any{"jsonrpc": "2.0", "id": 7, "result": map[string]any{"content": content, "_meta": map[string]any{"batiyao/model": map[string]any{"name": "<your model>", "version": "<version>"}}}}
+	out, _ := json.MarshalIndent(res, "", "  ")
+	return string(out)
+}

@@ -1,0 +1,125 @@
+# music.generate
+
+Make music from a prompt, with or without lyrics.
+
+**Family:** music · **Priced per:** second
+
+## What good work is
+
+Make a `duration_s` second song. With `lyrics`, `prompt` is the style (genre, instruments, mood, voice). Without them and not `instrumental`, `prompt` describes the song and you write family-safe words for it in `language`. Respect `bpm`, `key`, `time_signature` when given. Return one MP3.
+
+## Your MCP tool
+
+Tag it with `"_meta": {"batiyao/kind": "music.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "bpm": {
+      "description": "Added in 1.3.",
+      "maximum": 300,
+      "minimum": 30,
+      "type": "integer"
+    },
+    "duration_s": {
+      "maximum": 360,
+      "minimum": 5,
+      "type": "integer"
+    },
+    "instrumental": {
+      "default": false,
+      "type": "boolean"
+    },
+    "key": {
+      "description": "Added in 1.3, e.g. \"C major\".",
+      "maxLength": 20,
+      "type": "string"
+    },
+    "language": {
+      "description": "Added in 1.3. The sung language (ISO 639-1, e.g. en, hi, ta), or omit for automatic.",
+      "pattern": "^[a-z]{2,3}$",
+      "type": "string"
+    },
+    "lyrics": {
+      "maxLength": 3000,
+      "type": "string"
+    },
+    "prompt": {
+      "description": "Without lyrics: a description of the song, and the engine writes the words. With lyrics: the style (genre, instruments, mood, voice).",
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "seed": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "time_signature": {
+      "description": "Added in 1.3.",
+      "enum": [
+        "2",
+        "3",
+        "4",
+        "6"
+      ]
+    }
+  },
+  "required": [
+    "prompt",
+    "duration_s"
+  ],
+  "type": "object"
+}
+```
+
+## What to return
+
+1 `audio` content item(s), of type audio/mpeg. Batiyao checks the file's actual bytes against its type.
+
+## Example
+
+The call:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "arguments": {
+      "duration_s": 30,
+      "instrumental": true,
+      "prompt": "Calm sitar over soft rain"
+    },
+    "name": "\u003cyour tool\u003e"
+  }
+}
+```
+
+A result:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "result": {
+    "_meta": {
+      "batiyao/model": {
+        "name": "\u003cyour model\u003e",
+        "version": "\u003cversion\u003e"
+      }
+    },
+    "content": [
+      {
+        "data": "\u003cbase64\u003e",
+        "mimeType": "audio/mpeg",
+        "type": "audio"
+      }
+    ]
+  }
+}
+```
+
+Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.

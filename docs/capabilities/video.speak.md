@@ -1,0 +1,206 @@
+# video.speak
+
+Since 1.2. A person in the picture speaks or sings the recording, lip-synced; the recording is the soundtrack. One or two speakers.
+
+**Family:** video · **Priced per:** second · **Since spec:** 1.2
+
+## What good work is
+
+Make the person in `image` speak or sing `audio`, lip-synced; the audio is the soundtrack. With `second_audio`, two people side by side (`layout`), speaking in `sequence` or `together`. Return one MP4. Answer `UNSUPPORTED` for two speakers if your model takes one, and `INVALID_INPUT` if the audio is longer than your model allows.
+
+## Your MCP tool
+
+Tag it with `"_meta": {"batiyao/kind": "video.speak", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "aspect_ratio": {
+      "enum": [
+        "1:1",
+        "4:5",
+        "9:16",
+        "16:9"
+      ]
+    },
+    "audio": {
+      "additionalProperties": false,
+      "description": "The speech or singing that drives the lips and becomes the soundtrack (speaker 1).",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "audio/mpeg",
+            "audio/mp4",
+            "audio/wav"
+          ]
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object"
+    },
+    "duration_s": {
+      "description": "At most the audio's length; default the whole audio. An engine says its own limit (30 s or 60 s) by refusing longer.",
+      "exclusiveMinimum": 0,
+      "maximum": 60,
+      "type": "number"
+    },
+    "image": {
+      "additionalProperties": false,
+      "description": "The person who speaks or sings (both people, side by side, for two speakers). Framed at the output's shape, face inside the frame.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ]
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "default": "left_right",
+      "description": "With two speakers: which side speaker 1 is on.",
+      "enum": [
+        "left_right",
+        "right_left"
+      ]
+    },
+    "prompt": {
+      "description": "The person, their manner and the scene; the words come from the audio.",
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "second_audio": {
+      "additionalProperties": false,
+      "description": "A second speaker's track, for two people in one picture.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "audio/mpeg",
+            "audio/mp4",
+            "audio/wav"
+          ]
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object"
+    },
+    "seed": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "speakers": {
+      "default": "sequence",
+      "description": "With two tracks: one after the other, or both on one timeline (a conversation).",
+      "enum": [
+        "sequence",
+        "together"
+      ]
+    }
+  },
+  "required": [
+    "image",
+    "audio",
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+## What to return
+
+1 `resource` content item(s), of type video/mp4. Batiyao checks the file's actual bytes against its type.
+
+## Example
+
+The call:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "arguments": {
+      "audio": {
+        "data": "\u003cbase64\u003e",
+        "mime_type": "audio/wav"
+      },
+      "duration_s": 7,
+      "image": {
+        "data": "\u003cbase64\u003e",
+        "mime_type": "image/png"
+      },
+      "prompt": "A woman speaks warmly to the camera"
+    },
+    "name": "\u003cyour tool\u003e"
+  }
+}
+```
+
+A result:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "result": {
+    "_meta": {
+      "batiyao/model": {
+        "name": "\u003cyour model\u003e",
+        "version": "\u003cversion\u003e"
+      }
+    },
+    "content": [
+      {
+        "resource": {
+          "blob": "\u003cbase64\u003e",
+          "mimeType": "video/mp4",
+          "uri": "batiyao:result/1"
+        },
+        "type": "resource"
+      }
+    ]
+  }
+}
+```
+
+Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.

@@ -1,0 +1,108 @@
+# audio.transcribe
+
+Turn speech in the person's recording into text.
+
+**Family:** audio · **Priced per:** minute
+
+## What good work is
+
+Write down what is said in `audio`, in its own language and script (`language` is a hint). Return the words as text; no files.
+
+## Your MCP tool
+
+Tag it with `"_meta": {"batiyao/kind": "audio.transcribe", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "audio": {
+      "additionalProperties": false,
+      "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 50 MB.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "audio/mpeg",
+            "audio/mp4",
+            "audio/wav"
+          ]
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object"
+    },
+    "language": {
+      "description": "A BCP 47 language tag, such as en, hi or pt-BR.",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "audio"
+  ],
+  "type": "object"
+}
+```
+
+## What to return
+
+One `text` content item with the answer. No files.
+
+## Example
+
+The call:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "arguments": {
+      "audio": {
+        "data": "\u003cbase64\u003e",
+        "mime_type": "audio/mpeg",
+        "name": "talk.mp3"
+      },
+      "language": "hi"
+    },
+    "name": "\u003cyour tool\u003e"
+  }
+}
+```
+
+A result:
+
+```json
+{
+  "id": 7,
+  "jsonrpc": "2.0",
+  "result": {
+    "_meta": {
+      "batiyao/model": {
+        "name": "\u003cyour model\u003e",
+        "version": "\u003cversion\u003e"
+      }
+    },
+    "content": [
+      {
+        "text": "...",
+        "type": "text"
+      }
+    ]
+  }
+}
+```
+
+Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.
