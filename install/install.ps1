@@ -23,6 +23,10 @@ if (-not $line) { throw "No checksum for $bin in the release." }
 $want = ($line -split '\s+')[0].ToLower()
 $got = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
 if ($got -ne $want) { Remove-Item $tmp; throw 'Checksum does not match; not installing.' }
+# A running engine holds its .exe open: stop it before replacing it.
+if (Get-ScheduledTask -TaskName 'Batiyao AI Engine' -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName 'Batiyao AI Engine' }
+Get-Process batiyao-engine -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 1
 Move-Item -Force $tmp $exe
 $env:BATIYAO_ENGINE_HOME = Join-Path $env:APPDATA 'batiyao-engine'
 & $exe version

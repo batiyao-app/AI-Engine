@@ -70,7 +70,8 @@ RestartSec=5
 WantedBy=$want_by
 UNIT
   $ctl daemon-reload
-  $ctl enable --now batiyao-engine
+  $ctl enable batiyao-engine
+  $ctl restart batiyao-engine
   say "Running in the background (systemd: batiyao-engine)."
   [ "$(id -u)" = "0" ] || say "To keep it running after you log out: loginctl enable-linger $(id -un)"
 elif [ "$os" = "darwin" ]; then
