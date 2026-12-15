@@ -87,3 +87,10 @@ func TestNames(t *testing.T) {
 		}
 	}
 }
+
+func TestResultMessageWithoutFiles(t *testing.T) {
+	r := []byte(`{"kind":"text.generate"}`)
+	if !bytes.Equal(ResultMessage("t1", r, nil), ResultMessage("t1", r, []string{})) {
+		t.Fatal("no files signs differently from an empty list")
+	}
+}

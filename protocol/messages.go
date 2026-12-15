@@ -110,6 +110,10 @@ type FileData struct {
 // ResultMessage is what an instance signs for a result: the task, the result
 // JSON and every file's hash, so neither can be swapped.
 func ResultMessage(taskID string, result json.RawMessage, fileHashes []string) []byte {
+	// No files is an empty list on both sides, never null on one of them.
+	if fileHashes == nil {
+		fileHashes = []string{}
+	}
 	b, _ := json.Marshal([]any{taskID, json.RawMessage(result), fileHashes})
 	return b
 }
