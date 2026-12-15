@@ -83,6 +83,7 @@ const (
 	FrameChallenge = "challenge" // Batiyao → engine: a nonce to sign
 	FrameHello     = "hello"     // engine → Batiyao: certificate and signed nonce
 	FrameDrain     = "drain"     // engine → Batiyao: stopping; send nothing new, it finishes what it has
+	FrameCancel    = "cancel"    // Batiyao → engine: the person cancelled this task; stop it
 	FrameWelcome   = "welcome"   // Batiyao → engine: accepted
 	FrameTask      = "task"      // Batiyao → engine: do this request
 	FrameResult    = "result"    // engine → Batiyao: the result, signed

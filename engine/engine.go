@@ -402,6 +402,14 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 			go e.task(sctx, f, send)
 		case protocol.FrameAck:
 			e.purge(f.TaskID, send)
+		case protocol.FrameCancel:
+			// The person cancelled it: stop the call (Batiyao has already
+			// ended the task, so its answer is not sent).
+			e.mu.Lock()
+			if cancel, ok := e.inflight[f.TaskID]; ok {
+				cancel()
+			}
+			e.mu.Unlock()
 		}
 	}
 }
