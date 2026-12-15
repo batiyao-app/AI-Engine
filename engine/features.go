@@ -29,6 +29,7 @@ var Features = []Feature{
 		Studio: &Needs{GPUMB: 16 << 10, MemoryMB: 32 << 10, DiskMB: 40 << 10}},
 	{ID: "speech", Name: "Speech (read aloud, a person's own voice)", Kinds: []string{"audio.speech", "audio.voice"},
 		Studio: &Needs{GPUMB: 8 << 10, MemoryMB: 16 << 10, DiskMB: 30 << 10}},
+	{ID: "transcription", Name: "Transcription (speech to text)", Kinds: []string{"audio.transcribe"}},
 	{ID: "songs", Name: "Songs (make, extend, restyle, separate)", Kinds: []string{"music.generate", "music.extend", "music.restyle", "audio.separate"},
 		Studio: &Needs{GPUMB: 16 << 10, MemoryMB: 48 << 10, DiskMB: 60 << 10}},
 	{ID: "video", Name: "Video (make, animate a picture)", Kinds: []string{"video.generate", "video.animate"},
@@ -39,12 +40,27 @@ var Features = []Feature{
 type Availability struct {
 	Feature Feature
 	Ready   string // a server already running here serves it ("Ollama, qwen2.5")
+	Lite    string // the engine can run it on this CPU itself, after this download
 	Studio  bool   // the Studio bundle can run it on this machine
 	Why     string // why it can't, when neither
 }
 
 // Usable is whether the host may choose this feature.
-func (a Availability) Usable() bool { return a.Ready != "" || a.Studio }
+func (a Availability) Usable() bool { return a.Ready != "" || a.Lite != "" || a.Studio }
+
+// liteNeeds is what the engine's own CPU speech and transcription need.
+func liteRefusal(s System, memMB, diskMB int64) string {
+	if _, ok := SherpaRuntime(); !ok {
+		return "no CPU build for " + s.OS + "/" + s.Arch
+	}
+	if s.MemoryMB > 0 && s.MemoryMB < memMB {
+		return fmt.Sprintf("needs %d GB of memory", memMB>>10)
+	}
+	if s.DiskFreeMB > 0 && s.DiskFreeMB < diskMB {
+		return fmt.Sprintf("needs %.1f GB of free disk", float64(diskMB)/1024)
+	}
+	return ""
+}
 
 // Assess says, for each feature, whether it can run on this machine.
 func Assess(s System, found []Found) []Availability {
@@ -78,10 +94,30 @@ func Assess(s System, found []Found) []Availability {
 			a.Why = studioRefusal(s, *f.Studio)
 			a.Studio = a.Why == ""
 		}
-		if a.Ready != "" {
+		var liteWhy string
+		switch f.ID {
+		case "speech":
+			if liteWhy = liteRefusal(s, 2<<10, 600); liteWhy == "" {
+				a.Lite = "on this computer's processor, read aloud only (downloads about 170 MB)"
+			}
+		case "transcription":
+			liteWhy = liteRefusal(s, 3<<10, 1200)
+			if liteWhy == "" && !s.FFmpeg {
+				liteWhy = "needs ffmpeg (on Ubuntu: sudo apt install ffmpeg)"
+			}
+			if liteWhy == "" {
+				a.Lite = "on this computer's processor (downloads about 660 MB)"
+			}
+		}
+		switch {
+		case a.Ready != "" || a.Lite != "":
 			a.Why = ""
-		} else if f.Studio == nil {
+		case f.ID == "text":
 			a.Why = "no Ollama or llama.cpp server is running here; start one and run setup again"
+		case f.Studio == nil:
+			a.Why = liteWhy
+		case liteWhy != "" && a.Why != "":
+			a.Why = liteWhy + "; the Studio bundle " + strings.TrimPrefix(a.Why, "the Studio bundle ")
 		}
 		out = append(out, a)
 	}

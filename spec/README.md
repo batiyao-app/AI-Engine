@@ -209,6 +209,12 @@ Give the person's own track, or one from Batiyao's music library, a new style or
 
 Returns: 1 file (audio/mpeg).
 
+## Voices
+
+`audio.speech` names one voice from [`voices.json`](v1/voices.json): `female-1` to `female-5` and `male-1` to `male-5`. Each engine maps the id to a voice of its own; one that doesn't have it answers `UNSUPPORTED`. Ids are only ever added.
+
+The engine's own CPU speech (Supertonic 3) has all ten and speaks 31 languages: ar, bg, cs, da, de, el, en, es, et, fi, fr, hi, hr, hu, id, it, ja, ko, lt, lv, nl, pl, pt, ro, ru, sk, sl, sv, tr, uk, vi.
+
 ## Results, offers and errors
 
 - [`result.json`](v1/result.json): the text and files an instance returns, each file with its SHA-256, and the model that made it (name, version and hash).

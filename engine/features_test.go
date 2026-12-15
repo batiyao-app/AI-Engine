@@ -5,66 +5,88 @@ import (
 	"testing"
 )
 
-var gpuBox = System{OS: "linux", Arch: "amd64", GPUMB: 24 << 10, GPUName: "RTX 4090", MemoryMB: 64 << 10, DiskFreeMB: 500 << 10, Docker: true, DockerGPU: true}
+var gpuBox = System{OS: "linux", Arch: "amd64", GPUMB: 24 << 10, GPUName: "RTX 4090", MemoryMB: 64 << 10, DiskFreeMB: 500 << 10, Docker: true, DockerGPU: true, FFmpeg: true}
+
+func byID(av []Availability) map[string]Availability {
+	m := map[string]Availability{}
+	for _, a := range av {
+		m[a.Feature.ID] = a
+	}
+	return m
+}
 
 func TestAssess(t *testing.T) {
 	ollama := []Found{{Kind: "ollama", URL: "http://127.0.0.1:11434", Models: []string{"qwen2.5:1.5b"}}}
 
-	// A small machine with Ollama: text only, and each Studio feature says why not.
-	small := System{OS: "linux", Arch: "amd64", MemoryMB: 8 << 10, DiskFreeMB: 20 << 10}
-	av := Assess(small, ollama)
-	if av[0].Ready == "" || !av[0].Usable() {
-		t.Fatalf("text not ready: %+v", av[0])
+	// The limited machine: text from Ollama, speech and transcription on the
+	// CPU, nothing that needs a card.
+	small := System{OS: "linux", Arch: "amd64", MemoryMB: 8 << 10, DiskFreeMB: 26 << 10, FFmpeg: true}
+	m := byID(Assess(small, ollama))
+	if m["text"].Ready == "" {
+		t.Errorf("text not ready: %+v", m["text"])
 	}
-	for _, a := range av[1:] {
-		if a.Usable() || !strings.Contains(a.Why, "NVIDIA") {
-			t.Errorf("%s on a small machine: %+v", a.Feature.ID, a)
+	for _, id := range []string{"speech", "transcription"} {
+		if m[id].Lite == "" || !m[id].Usable() {
+			t.Errorf("%s not offered on the CPU: %+v", id, m[id])
+		}
+	}
+	for _, id := range []string{"pictures", "songs", "video"} {
+		if m[id].Usable() || !strings.Contains(m[id].Why, "NVIDIA") {
+			t.Errorf("%s on a small machine: %+v", id, m[id])
 		}
 	}
 
-	// The GPU box can run every Studio feature; without Ollama, text says why.
-	av = Assess(gpuBox, nil)
-	if av[0].Usable() || av[0].Why == "" {
-		t.Errorf("text without a server: %+v", av[0])
+	// Without ffmpeg, transcription says how to get it.
+	noFF := small
+	noFF.FFmpeg = false
+	if a := byID(Assess(noFF, ollama))["transcription"]; a.Usable() || !strings.Contains(a.Why, "ffmpeg") {
+		t.Errorf("transcription without ffmpeg: %+v", a)
 	}
-	for _, a := range av[1:] {
-		if !a.Studio {
-			t.Errorf("%s on the GPU box: %s", a.Feature.ID, a.Why)
+	// Too little memory for Whisper.
+	tiny := small
+	tiny.MemoryMB = 2 << 10
+	if a := byID(Assess(tiny, ollama))["transcription"]; a.Usable() {
+		t.Errorf("transcription with 2 GB: %+v", a)
+	}
+
+	// The GPU box can run every Studio feature; without Ollama, text says why.
+	m = byID(Assess(gpuBox, nil))
+	if m["text"].Usable() || m["text"].Why == "" {
+		t.Errorf("text without a server: %+v", m["text"])
+	}
+	for _, id := range []string{"pictures", "speech", "songs", "video"} {
+		if !m[id].Studio {
+			t.Errorf("%s on the GPU box: %s", id, m[id].Why)
 		}
 	}
 
 	// A 12 GB card: speech fits, pictures, songs and video don't.
 	mid := gpuBox
 	mid.GPUMB = 12 << 10
-	got := map[string]bool{}
-	for _, a := range Assess(mid, nil) {
-		got[a.Feature.ID] = a.Studio
-	}
-	if !got["speech"] || got["pictures"] || got["songs"] || got["video"] {
-		t.Errorf("12 GB card: %v", got)
+	m = byID(Assess(mid, nil))
+	if !m["speech"].Studio || m["pictures"].Studio || m["songs"].Studio || m["video"].Studio {
+		t.Errorf("12 GB card: %+v", m)
 	}
 
-	// Docker that can't reach the card is said plainly.
 	noToolkit := gpuBox
 	noToolkit.DockerGPU = false
-	if a := Assess(noToolkit, nil)[4]; a.Studio || !strings.Contains(a.Why, "container toolkit") {
+	if a := byID(Assess(noToolkit, nil))["video"]; a.Studio || !strings.Contains(a.Why, "container toolkit") {
 		t.Errorf("no toolkit: %+v", a)
 	}
-	// So is too little memory.
 	lowRAM := gpuBox
 	lowRAM.MemoryMB = 32 << 10
-	if a := Assess(lowRAM, nil)[3]; a.Studio || !strings.Contains(a.Why, "48 GB of memory") {
+	if a := byID(Assess(lowRAM, nil))["songs"]; a.Studio || !strings.Contains(a.Why, "48 GB of memory") {
 		t.Errorf("songs with 32 GB: %+v", a)
 	}
 }
 
 func TestChoose(t *testing.T) {
-	small := System{OS: "linux", Arch: "amd64"}
+	small := System{OS: "linux", Arch: "amd64", MemoryMB: 8 << 10}
 	av := Assess(small, []Found{{Kind: "ollama", URL: "u", Models: []string{"m"}}})
-	if c, err := Choose(av, ""); err != nil || strings.Join(c, ",") != "text" {
+	if c, err := Choose(av, ""); err != nil || strings.Join(c, ",") != "text,speech" {
 		t.Fatalf("default = %v, %v", c, err)
 	}
-	if _, err := Choose(av, "1,4"); err == nil || !strings.Contains(err.Error(), "can't run here") {
+	if _, err := Choose(av, "text,songs"); err == nil || !strings.Contains(err.Error(), "can't run here") {
 		t.Fatalf("songs on a small machine accepted: %v", err)
 	}
 	if _, err := Choose(av, "9"); err == nil {

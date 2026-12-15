@@ -1,0 +1,16 @@
+{
+  "$comment": "Batiyao's voice list for audio.speech: the ids a request may name. An engine maps each id to a voice of its own and refuses (UNSUPPORTED) an id it doesn't have. Ids are only added, never renamed.",
+  "version": "1.0",
+  "voices": [
+    {"id": "female-1", "gender": "female", "description": "Warm and clear"},
+    {"id": "female-2", "gender": "female", "description": "Bright and friendly"},
+    {"id": "female-3", "gender": "female", "description": "Calm and gentle"},
+    {"id": "female-4", "gender": "female", "description": "Lively"},
+    {"id": "female-5", "gender": "female", "description": "Soft and low"},
+    {"id": "male-1", "gender": "male", "description": "Warm and clear"},
+    {"id": "male-2", "gender": "male", "description": "Bright and friendly"},
+    {"id": "male-3", "gender": "male", "description": "Calm and deep"},
+    {"id": "male-4", "gender": "male", "description": "Lively"},
+    {"id": "male-5", "gender": "male", "description": "Low and steady"}
+  ]
+}

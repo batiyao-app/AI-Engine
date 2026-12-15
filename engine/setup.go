@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -62,6 +63,8 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 		switch {
 		case a.Ready != "":
 			state = "ready: " + a.Ready
+		case a.Lite != "":
+			state = "can run " + a.Lite
 		case a.Studio:
 			state = "can run here with the Studio bundle (installed separately)"
 		}
@@ -130,6 +133,18 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 		}
 	}
 
+	// Speech and transcription on this CPU: the engine fetches what it runs.
+	for _, a := range av {
+		if !want[a.Feature.ID] || a.Ready != "" || a.Lite == "" {
+			continue
+		}
+		ad, err := installLite(home, a.Feature.ID, say)
+		if err != nil {
+			return err
+		}
+		cfg.Adapters = append(cfg.Adapters, ad)
+	}
+
 	b, _ := json.MarshalIndent(cfg, "", "  ")
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		return err
@@ -142,7 +157,7 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 	}
 	var later []string
 	for _, a := range av {
-		if want[a.Feature.ID] && a.Ready == "" {
+		if want[a.Feature.ID] && a.Ready == "" && a.Lite == "" {
 			later = append(later, a.Feature.ID)
 		}
 	}
@@ -181,4 +196,42 @@ func ask(question string) string {
 	fmt.Fprint(tty, question)
 	line, _ := bufio.NewReader(tty).ReadString('\n')
 	return strings.TrimSpace(line)
+}
+
+// installLite downloads what the engine needs to run a feature on this CPU
+// and returns its adapter.
+func installLite(home, feature string, say func(string)) (adapters.Config, error) {
+	rt, ok := SherpaRuntime()
+	if !ok {
+		return adapters.Config{}, errors.New("no CPU build for this system")
+	}
+	rtDir, err := Ensure(home, rt, say)
+	if err != nil {
+		return adapters.Config{}, err
+	}
+	switch feature {
+	case "speech":
+		m, err := Ensure(home, SpeechModel, say)
+		if err != nil {
+			return adapters.Config{}, err
+		}
+		return adapters.Config{Type: "sherpa-tts", Model: SpeechModel.Name, ModelHash: SpeechModel.SHA256,
+			Options: map[string]string{"runtime": rtDir, "model": m}}, nil
+	case "transcription":
+		m, err := Ensure(home, TranscribeModel, say)
+		if err != nil {
+			return adapters.Config{}, err
+		}
+		vad, err := Ensure(home, VADModel, say)
+		if err != nil {
+			return adapters.Config{}, err
+		}
+		ff, err := exec.LookPath("ffmpeg")
+		if err != nil {
+			return adapters.Config{}, errors.New("transcription needs ffmpeg")
+		}
+		return adapters.Config{Type: "sherpa-asr", Model: TranscribeModel.Name, ModelHash: TranscribeModel.SHA256,
+			Options: map[string]string{"runtime": rtDir, "model": m, "vad": filepath.Join(vad, VADModel.File), "ffmpeg": ff}}, nil
+	}
+	return adapters.Config{}, fmt.Errorf("no CPU version of %s", feature)
 }

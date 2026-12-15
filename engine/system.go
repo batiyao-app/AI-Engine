@@ -20,6 +20,7 @@ type System struct {
 	DiskFreeMB   int64 // free space where the engine keeps its files
 	Docker       bool  // this user can run Docker
 	DockerGPU    bool  // and Docker can give containers the NVIDIA card
+	FFmpeg       bool  // ffmpeg is on the PATH (reading recordings)
 }
 
 // DetectSystem looks at this machine; anything it can't read stays zero.
@@ -48,6 +49,8 @@ func DetectSystem(home string) System {
 		dir = parent
 	}
 	s.DiskFreeMB = diskFreeMB(dir)
+	_, err := exec.LookPath("ffmpeg")
+	s.FFmpeg = err == nil
 	if out, err := exec.Command("docker", "info", "--format", "{{json .Runtimes}}").Output(); err == nil {
 		s.Docker = true
 		s.DockerGPU = strings.Contains(string(out), "nvidia")

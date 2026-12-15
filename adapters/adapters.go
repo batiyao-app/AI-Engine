@@ -1,6 +1,7 @@
 // Package adapters turns a Tool Spec v1 request into a call to software the
-// host already runs (an OpenAI-compatible text server, ComfyUI) and its answer
-// into a result. The engine never ships models itself.
+// host already runs (an OpenAI-compatible text server, ComfyUI) or that the
+// engine downloaded itself (sherpa-onnx speech and transcription on the CPU),
+// and its answer into a result.
 package adapters
 
 import (
@@ -40,7 +41,7 @@ type Adapter interface {
 
 // Config is one adapter as the host configures it.
 type Config struct {
-	Type      string            `json:"type"` // "openai" or "comfyui"
+	Type      string            `json:"type"` // "openai", "comfyui", "sherpa-tts" or "sherpa-asr"
 	URL       string            `json:"url"`
 	APIKeyEnv string            `json:"api_key_env,omitempty"`
 	Model     string            `json:"model"`
@@ -57,6 +58,10 @@ func New(c Config) (Adapter, error) {
 		return newOpenAI(c)
 	case "comfyui":
 		return newComfyUI(c)
+	case "sherpa-tts":
+		return newSherpa(c, true)
+	case "sherpa-asr":
+		return newSherpa(c, false)
 	}
 	return nil, fmt.Errorf("unknown adapter type %q", c.Type)
 }
