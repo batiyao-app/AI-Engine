@@ -344,10 +344,31 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return fmt.Errorf("not welcomed: %v %s", err, welcome.Type)
 	}
 	log.Printf("connected to Batiyao as %s", welcome.Name)
-	sctx, cancel := context.WithCancel(ctx)
+	// Tasks don't stop with the process's stop signal: on it the instance
+	// tells Batiyao it is draining, finishes what it has (up to DrainFor),
+	// and only then closes. Batiyao sends a draining instance nothing new
+	// and doesn't count the close as a failure.
+	sctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
-		<-sctx.Done()
+		select {
+		case <-sctx.Done():
+		case <-ctx.Done():
+			_ = send(protocol.Frame{Type: protocol.FrameDrain, Time: time.Now().Unix()})
+			if n := e.inFlight(); n > 0 {
+				log.Printf("stopping: finishing %d request(s) first (up to %s)", n, DrainFor)
+			}
+			deadline := time.Now().Add(DrainFor)
+			for e.inFlight() > 0 && time.Now().Before(deadline) {
+				select {
+				case <-sctx.Done():
+					return
+				case <-time.After(time.Second):
+				}
+			}
+			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "stopping"), time.Now().Add(5*time.Second))
+			cancel()
+		}
 		_ = conn.Close()
 	}()
 	for {
@@ -365,6 +386,17 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 			e.purge(f.TaskID, send)
 		}
 	}
+}
+
+// DrainFor is how long a stopping instance keeps working on what it has.
+// A video can take several minutes; the service managers' stop timeouts in
+// the installers are set just above it.
+const DrainFor = 20 * time.Minute
+
+func (e *Engine) inFlight() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.inflight)
 }
 
 // adapterFor is the adapter for a kind: the one running the request's

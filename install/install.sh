@@ -65,12 +65,15 @@ EnvironmentFile=-$home/env
 ExecStart=$engine run
 Restart=always
 RestartSec=5
+# A stopping engine finishes the requests it has (up to 20 minutes) first.
+TimeoutStopSec=1260
 
 [Install]
 WantedBy=$want_by
 UNIT
   $ctl daemon-reload
   $ctl enable batiyao-engine
+  if $ctl is-active --quiet batiyao-engine; then say "Restarting the engine; it finishes any request it is working on first."; fi
   $ctl restart batiyao-engine
   say "Running in the background (systemd: batiyao-engine)."
   [ "$(id -u)" = "0" ] || say "To keep it running after you log out: loginctl enable-linger $(id -un)"
@@ -86,6 +89,7 @@ elif [ "$os" = "darwin" ]; then
   <key>EnvironmentVariables</key><dict><key>BATIYAO_ENGINE_HOME</key><string>$home</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <key>ExitTimeOut</key><integer>1260</integer>
 </dict></plist>
 PLIST
   launchctl unload "$plist" 2>/dev/null || true

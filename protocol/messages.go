@@ -74,6 +74,7 @@ type EnrolPollReply struct {
 const (
 	FrameChallenge = "challenge" // Batiyao → engine: a nonce to sign
 	FrameHello     = "hello"     // engine → Batiyao: certificate and signed nonce
+	FrameDrain     = "drain"     // engine → Batiyao: stopping; send nothing new, it finishes what it has
 	FrameWelcome   = "welcome"   // Batiyao → engine: accepted
 	FrameTask      = "task"      // Batiyao → engine: do this request
 	FrameResult    = "result"    // engine → Batiyao: the result, signed
