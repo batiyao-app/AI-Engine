@@ -141,3 +141,17 @@ func TestSampleArgumentsIn(t *testing.T) {
 		t.Fatalf("language added where the kind has none: %s", raw)
 	}
 }
+
+func TestAppKind(t *testing.T) {
+	s, _ := Load()
+	for _, k := range s.Kinds() {
+		d, err := s.AppKind(k.Kind)
+		if err != nil || strings.Contains(string(d.InputSchema), "$ref") {
+			t.Fatalf("%s: %v %s", k.Kind, err, d.InputSchema)
+		}
+	}
+	d, _ := s.AppKind("image.edit")
+	if !strings.Contains(string(d.InputSchema), `"url"`) || strings.Contains(string(d.InputSchema), "contentEncoding") || !strings.Contains(string(d.InputSchema), `"model"`) {
+		t.Fatalf("app schema: %s", d.InputSchema)
+	}
+}

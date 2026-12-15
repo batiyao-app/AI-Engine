@@ -36,7 +36,14 @@ var fileKinds = map[string]bool{"FileRef": true, "ImageRef": true, "AudioRef": t
 // MCPKind is a kind's supplier-facing description: its MCP inputSchema
 // (every $ref resolved, files inline, no "model": the tool's own tag says
 // which model it is) and its output.
-func (s *Spec) MCPKind(kind string) (*KindDoc, error) {
+func (s *Spec) MCPKind(kind string) (*KindDoc, error) { return s.kindDoc(kind, true) }
+
+// AppKind is a kind as Batiyao's apps send it: the same inputSchema with
+// every $ref resolved, but files are links to the person's uploads
+// ({url, mime_type, name}), and "model" stays (an app may pick one).
+func (s *Spec) AppKind(kind string) (*KindDoc, error) { return s.kindDoc(kind, false) }
+
+func (s *Spec) kindDoc(kind string, mcp bool) (*KindDoc, error) {
 	k, ok := s.kinds[kind]
 	if !ok {
 		return nil, fmt.Errorf("unknown kind %q", kind)
@@ -62,8 +69,8 @@ func (s *Spec) MCPKind(kind string) (*KindDoc, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := resolve(doc.Properties.Inputs, common)
-	if m, ok := in.(map[string]any); ok {
+	in := resolve(doc.Properties.Inputs, common, mcp)
+	if m, ok := in.(map[string]any); ok && mcp {
 		if props, ok := m["properties"].(map[string]any); ok {
 			delete(props, "model")
 		}
@@ -87,12 +94,12 @@ func commonDefs() (map[string]any, error) {
 
 // resolve inlines $refs into common.json, turning file references into the
 // inline form a supplier receives: {data (base64), mime_type, name}.
-func resolve(x any, defs map[string]any) any {
+func resolve(x any, defs map[string]any, inline bool) any {
 	switch t := x.(type) {
 	case map[string]any:
 		if ref, ok := t["$ref"].(string); ok {
 			name := ref[strings.LastIndex(ref, "/")+1:]
-			if fileKinds[name] {
+			if fileKinds[name] && inline {
 				f := inlineFile(name, defs)
 				for k, v := range t {
 					if k != "$ref" {
@@ -103,26 +110,26 @@ func resolve(x any, defs map[string]any) any {
 			}
 			out := map[string]any{}
 			if d, ok := defs[name].(map[string]any); ok {
-				for k, v := range resolve(d, defs).(map[string]any) {
+				for k, v := range resolve(d, defs, inline).(map[string]any) {
 					out[k] = v
 				}
 			}
 			for k, v := range t {
 				if k != "$ref" {
-					out[k] = resolve(v, defs)
+					out[k] = resolve(v, defs, inline)
 				}
 			}
 			return out
 		}
 		out := map[string]any{}
 		for k, v := range t {
-			out[k] = resolve(v, defs)
+			out[k] = resolve(v, defs, inline)
 		}
 		return out
 	case []any:
 		out := make([]any, len(t))
 		for i := range t {
-			out[i] = resolve(t[i], defs)
+			out[i] = resolve(t[i], defs, inline)
 		}
 		return out
 	}
