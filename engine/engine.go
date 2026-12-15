@@ -234,6 +234,15 @@ func (e *Engine) Enrol(ctx context.Context, show func(protocol.EnrolStartReply))
 	}
 }
 
+// Enrolled is this instance's name, if it has one already.
+func (e *Engine) Enrolled() (string, bool) {
+	r, err := e.certificate()
+	if err != nil {
+		return "", false
+	}
+	return r.Certificate.Certificate.Name, true
+}
+
 func (e *Engine) certificate() (*protocol.EnrolPollReply, error) {
 	raw, err := os.ReadFile(filepath.Join(e.home, "certificate.json"))
 	if err != nil {

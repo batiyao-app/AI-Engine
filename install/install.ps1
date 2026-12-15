@@ -1,0 +1,39 @@
+# Batiyao AI Engine installer for Windows:
+#
+#   irm https://batiyao.com/engine/install.ps1 | iex
+#
+# Downloads the latest release, checks its checksum, finds this machine's AI
+# servers, enrols the engine with Batiyao (you approve it in your browser)
+# and runs it in the background at every logon.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+$bin = "batiyao-engine-windows-$arch.exe"
+$base = 'https://github.com/batiyao-app/AI-Engine/releases/latest/download'
+$dir = Join-Path $env:LOCALAPPDATA 'BatiyaoEngine'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$exe = Join-Path $dir 'batiyao-engine.exe'
+Write-Host "Downloading $bin..."
+$tmp = "$exe.download"
+Invoke-WebRequest "$base/$bin" -OutFile $tmp -UseBasicParsing
+$sums = (Invoke-WebRequest "$base/SHA256SUMS" -UseBasicParsing).Content
+if ($sums -is [byte[]]) { $sums = [System.Text.Encoding]::UTF8.GetString($sums) }
+$line = ($sums -split "`n") | Where-Object { $_ -match " $([regex]::Escape($bin))\s*$" } | Select-Object -First 1
+if (-not $line) { throw "No checksum for $bin in the release." }
+$want = ($line -split '\s+')[0].ToLower()
+$got = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
+if ($got -ne $want) { Remove-Item $tmp; throw 'Checksum does not match; not installing.' }
+Move-Item -Force $tmp $exe
+$env:BATIYAO_ENGINE_HOME = Join-Path $env:APPDATA 'batiyao-engine'
+& $exe version
+& $exe setup
+if ($LASTEXITCODE -ne 0) { throw 'Setup did not finish.' }
+& $exe enrol
+if ($LASTEXITCODE -ne 0) { throw 'Enrolment did not finish.' }
+$action = New-ScheduledTaskAction -Execute $exe -Argument 'run'
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName 'Batiyao AI Engine' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+[Environment]::SetEnvironmentVariable('BATIYAO_ENGINE_HOME', $env:BATIYAO_ENGINE_HOME, 'User')
+Start-ScheduledTask -TaskName 'Batiyao AI Engine'
+Write-Host 'Running in the background (Task Scheduler: Batiyao AI Engine).'
