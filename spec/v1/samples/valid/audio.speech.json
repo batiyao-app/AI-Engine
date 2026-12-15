@@ -1,0 +1,9 @@
+{
+  "kind": "audio.speech",
+  "spec": "1.0",
+  "inputs": {
+    "text": "Hello from Batiyao.",
+    "voice": "asha",
+    "language": "en"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "text.transform",
+  "spec": "1.0",
+  "inputs": {
+    "instruction": "Translate into Hindi.",
+    "text": "Good morning, everyone."
+  }
+}

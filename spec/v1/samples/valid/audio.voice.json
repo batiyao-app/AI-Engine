@@ -1,0 +1,13 @@
+{
+  "kind": "audio.voice",
+  "spec": "1.0",
+  "inputs": {
+    "text": "Happy birthday!",
+    "voice_sample": {
+      "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "audio/mp4",
+      "name": "my-voice.m4a"
+    },
+    "language": "en"
+  }
+}

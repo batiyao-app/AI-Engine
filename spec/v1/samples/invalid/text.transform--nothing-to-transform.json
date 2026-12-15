@@ -1,0 +1,7 @@
+{
+  "kind": "text.transform",
+  "spec": "1.0",
+  "inputs": {
+    "instruction": "Summarise"
+  }
+}

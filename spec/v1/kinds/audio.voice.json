@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/audio.voice.json",
+  "title": "audio.voice",
+  "description": "Read text aloud in the person's own voice. The sample is recorded live in the Batiyao app; never an uploaded clip of someone else.",
+  "x-batiyao": {
+    "family": "audio",
+    "reference": true,
+    "price_unit": "100_characters",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "audio/mpeg"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "audio.voice"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "voice_sample",
+        "language"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "voice_sample": {
+          "$ref": "../common.json#/$defs/AudioRef"
+        },
+        "language": {
+          "$ref": "../common.json#/$defs/Language"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.generate.json",
+  "title": "video.generate",
+  "description": "Make a short video from a prompt.",
+  "x-batiyao": {
+    "family": "video",
+    "reference": false,
+    "price_unit": "second",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "video/mp4"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "video.generate"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prompt",
+        "duration_s",
+        "aspect_ratio"
+      ],
+      "properties": {
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "duration_s": {
+          "enum": [
+            5,
+            10,
+            15
+          ]
+        },
+        "aspect_ratio": {
+          "$ref": "../common.json#/$defs/AspectRatio"
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        }
+      }
+    }
+  }
+}

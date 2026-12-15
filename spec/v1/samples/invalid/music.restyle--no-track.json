@@ -1,0 +1,7 @@
+{
+  "kind": "music.restyle",
+  "spec": "1.0",
+  "inputs": {
+    "prompt": "x"
+  }
+}

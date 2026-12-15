@@ -1,0 +1,8 @@
+{
+  "kind": "text.generate",
+  "spec": "1.0",
+  "inputs": {
+    "prompt": "Write a two-line poem about the monsoon.",
+    "language": "en"
+  }
+}

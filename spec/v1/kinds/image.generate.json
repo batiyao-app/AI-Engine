@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/image.generate.json",
+  "title": "image.generate",
+  "description": "Make pictures from a prompt.",
+  "x-batiyao": {
+    "family": "image",
+    "reference": false,
+    "price_unit": "image",
+    "output": {
+      "text": false,
+      "files": "count",
+      "mime_types": [
+        "image/png",
+        "image/jpeg"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "image.generate"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prompt",
+        "aspect_ratio"
+      ],
+      "properties": {
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "negative_prompt": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "aspect_ratio": {
+          "$ref": "../common.json#/$defs/AspectRatio"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        },
+        "style": {
+          "type": "string",
+          "maxLength": 60
+        }
+      }
+    }
+  }
+}

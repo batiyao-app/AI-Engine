@@ -1,0 +1,12 @@
+{
+  "kind": "audio.transcribe",
+  "spec": "1.0",
+  "inputs": {
+    "audio": {
+      "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "audio/mpeg",
+      "name": "talk.mp3"
+    },
+    "language": "hi"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/error.json",
+  "title": "Why an instance could not complete a request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "code",
+    "message"
+  ],
+  "properties": {
+    "code": {
+      "enum": [
+        "INVALID_INPUT",
+        "UNSUPPORTED",
+        "REFUSED_CONTENT",
+        "TOO_LARGE",
+        "TIMEOUT",
+        "INTERNAL"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 500
+    }
+  }
+}

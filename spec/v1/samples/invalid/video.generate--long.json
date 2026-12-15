@@ -1,0 +1,9 @@
+{
+  "kind": "video.generate",
+  "spec": "1.0",
+  "inputs": {
+    "prompt": "x",
+    "duration_s": 60,
+    "aspect_ratio": "16:9"
+  }
+}

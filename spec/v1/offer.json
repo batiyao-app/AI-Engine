@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/offer.json",
+  "title": "What an instance offers for one tool kind",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "model",
+    "price_millis",
+    "typical_seconds",
+    "deterministic"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string"
+    },
+    "model": {
+      "$ref": "result.json#/properties/model"
+    },
+    "price_millis": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Price per price unit, in thousandths of a BuckBuck."
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_duration_s": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_input_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_concurrent": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "typical_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "deterministic": {
+      "type": "boolean",
+      "description": "The same request with the same seed gives the same output."
+    }
+  }
+}

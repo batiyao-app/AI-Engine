@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/music.generate.json",
+  "title": "music.generate",
+  "description": "Make music from a prompt, with or without lyrics.",
+  "x-batiyao": {
+    "family": "music",
+    "reference": false,
+    "price_unit": "second",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "audio/mpeg"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "music.generate"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prompt",
+        "duration_s"
+      ],
+      "properties": {
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "duration_s": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120
+        },
+        "lyrics": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "instrumental": {
+          "type": "boolean",
+          "default": false
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        }
+      }
+    }
+  }
+}

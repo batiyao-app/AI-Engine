@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/audio.separate.json",
+  "title": "audio.separate",
+  "description": "Split the person's own track into vocals, drums, bass and other.",
+  "x-batiyao": {
+    "family": "audio",
+    "reference": true,
+    "price_unit": "minute",
+    "output": {
+      "text": false,
+      "files": "stems",
+      "mime_types": [
+        "audio/mpeg"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "audio.separate"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "audio",
+        "stems"
+      ],
+      "properties": {
+        "audio": {
+          "$ref": "../common.json#/$defs/AudioRef"
+        },
+        "stems": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "vocals",
+              "drums",
+              "bass",
+              "other"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

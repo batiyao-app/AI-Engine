@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.restyle.json",
+  "title": "video.restyle",
+  "description": "Restyle the person's own clip (at most 30 seconds) by a prompt.",
+  "x-batiyao": {
+    "family": "video",
+    "reference": true,
+    "price_unit": "second",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "video/mp4"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "video.restyle"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "video",
+        "prompt"
+      ],
+      "properties": {
+        "video": {
+          "$ref": "../common.json#/$defs/VideoRef"
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        }
+      }
+    }
+  }
+}

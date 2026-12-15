@@ -1,0 +1,9 @@
+{
+  "kind": "video.generate",
+  "spec": "1.0",
+  "inputs": {
+    "prompt": "Waves at sunset",
+    "duration_s": 5,
+    "aspect_ratio": "9:16"
+  }
+}

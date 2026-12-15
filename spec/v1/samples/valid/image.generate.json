@@ -1,0 +1,10 @@
+{
+  "kind": "image.generate",
+  "spec": "1.0",
+  "inputs": {
+    "prompt": "A small red kite over green hills",
+    "aspect_ratio": "1:1",
+    "count": 2,
+    "seed": 42
+  }
+}

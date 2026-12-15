@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/music.restyle.json",
+  "title": "music.restyle",
+  "description": "Give the person's own track, or one from Batiyao's music library, a new style or new vocals.",
+  "x-batiyao": {
+    "family": "music",
+    "reference": true,
+    "price_unit": "second",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "audio/mpeg"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "music.restyle"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "track",
+        "prompt"
+      ],
+      "properties": {
+        "track": {
+          "$ref": "../common.json#/$defs/AudioRef"
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "keep_vocals": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  }
+}

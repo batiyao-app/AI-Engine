@@ -1,0 +1,8 @@
+{
+  "kind": "audio.voice",
+  "spec": "1.0",
+  "inputs": {
+    "text": "hi",
+    "language": "en"
+  }
+}

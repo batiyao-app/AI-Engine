@@ -1,0 +1,76 @@
+package spec
+
+import (
+	"io/fs"
+	"strings"
+	"testing"
+)
+
+func TestEveryKindHasAValidSample(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Kinds()) != 14 {
+		t.Fatalf("%d kinds, want 14", len(s.Kinds()))
+	}
+	families := map[string]map[bool]bool{}
+	for _, k := range s.Kinds() {
+		raw, err := files.ReadFile("v1/samples/valid/" + k.Kind + ".json")
+		if err != nil {
+			t.Errorf("%s: no valid sample", k.Kind)
+			continue
+		}
+		if err := s.CheckRequest(raw); err != nil {
+			t.Errorf("%s: valid sample refused: %v", k.Kind, err)
+		}
+		if families[k.Family] == nil {
+			families[k.Family] = map[bool]bool{}
+		}
+		families[k.Family][k.Reference] = true
+	}
+	// Owner, 2026-12-15: text, image, video, audio and music, each with and
+	// without a reference.
+	for _, f := range []string{"text", "image", "video", "audio", "music"} {
+		if !families[f][true] || !families[f][false] {
+			t.Errorf("family %s lacks a kind with and without a reference: %v", f, families[f])
+		}
+	}
+}
+
+func TestInvalidSamplesAreRefused(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := fs.ReadDir(files, "v1/samples/invalid")
+	if len(entries) == 0 {
+		t.Fatal("no invalid samples")
+	}
+	for _, e := range entries {
+		raw, _ := files.ReadFile("v1/samples/invalid/" + e.Name())
+		if err := s.CheckRequest(raw); err == nil {
+			t.Errorf("%s: accepted, should be refused", e.Name())
+		}
+	}
+}
+
+func TestUnknownKindAndResults(t *testing.T) {
+	s, _ := Load()
+	if err := s.CheckRequest([]byte(`{"kind":"image.teleport","spec":"1.0","inputs":{}}`)); err == nil || !strings.Contains(err.Error(), "unknown tool kind") {
+		t.Fatalf("unknown kind: %v", err)
+	}
+	good := `{"kind":"image.generate","spec":"1.0","files":[{"name":"a.png","mime_type":"image/png","size":10,"sha256":"` + strings.Repeat("a", 64) + `"}],"model":{"name":"flux","version":"1","hash":"sha256:` + strings.Repeat("b", 64) + `"}}`
+	if err := s.CheckResult([]byte(good)); err != nil {
+		t.Fatalf("good result: %v", err)
+	}
+	if err := s.CheckResult([]byte(`{"kind":"image.generate","spec":"1.0"}`)); err == nil {
+		t.Fatal("a result without its model was accepted")
+	}
+	if err := s.CheckOffer([]byte(`{"kind":"image.generate","model":{"name":"flux","version":"1","hash":"sha256:` + strings.Repeat("b", 64) + `"},"price_millis":10,"typical_seconds":40,"deterministic":true}`)); err != nil {
+		t.Fatalf("good offer: %v", err)
+	}
+	if err := s.CheckError([]byte(`{"code":"REFUSED_CONTENT","message":"Not allowed."}`)); err != nil {
+		t.Fatalf("good error: %v", err)
+	}
+}

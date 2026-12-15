@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/audio.transcribe.json",
+  "title": "audio.transcribe",
+  "description": "Turn speech in the person's recording into text.",
+  "x-batiyao": {
+    "family": "audio",
+    "reference": true,
+    "price_unit": "minute",
+    "output": {
+      "text": true,
+      "files": 0
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "audio.transcribe"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "audio"
+      ],
+      "properties": {
+        "audio": {
+          "$ref": "../common.json#/$defs/AudioRef"
+        },
+        "language": {
+          "$ref": "../common.json#/$defs/Language"
+        }
+      }
+    }
+  }
+}

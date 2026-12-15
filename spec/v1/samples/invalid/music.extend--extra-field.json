@@ -1,0 +1,13 @@
+{
+  "kind": "music.extend",
+  "spec": "1.0",
+  "inputs": {
+    "track": {
+      "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "audio/mpeg",
+      "name": "input"
+    },
+    "duration_s": 10,
+    "volume": 11
+  }
+}

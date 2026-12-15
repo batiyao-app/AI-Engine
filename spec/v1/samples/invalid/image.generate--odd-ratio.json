@@ -1,0 +1,8 @@
+{
+  "kind": "image.generate",
+  "spec": "1.0",
+  "inputs": {
+    "prompt": "x",
+    "aspect_ratio": "3:2"
+  }
+}

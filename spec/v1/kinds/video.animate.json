@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.animate.json",
+  "title": "video.animate",
+  "description": "Animate the person's picture into a short video, the picture as its first or last frame.",
+  "x-batiyao": {
+    "family": "video",
+    "reference": true,
+    "price_unit": "second",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "video/mp4"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "video.animate"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image",
+        "prompt",
+        "duration_s"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "../common.json#/$defs/ImageRef"
+        },
+        "frame": {
+          "enum": [
+            "first",
+            "last"
+          ],
+          "default": "first"
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "duration_s": {
+          "enum": [
+            5,
+            10,
+            15
+          ]
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        }
+      }
+    }
+  }
+}

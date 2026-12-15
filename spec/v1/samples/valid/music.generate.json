@@ -1,0 +1,9 @@
+{
+  "kind": "music.generate",
+  "spec": "1.0",
+  "inputs": {
+    "prompt": "Calm sitar over soft rain",
+    "duration_s": 30,
+    "instrumental": true
+  }
+}

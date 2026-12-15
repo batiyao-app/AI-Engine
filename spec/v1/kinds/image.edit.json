@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/image.edit.json",
+  "title": "image.edit",
+  "description": "Change the person's picture by a prompt: restyle, change, extend, upscale or remove the background.",
+  "x-batiyao": {
+    "family": "image",
+    "reference": true,
+    "price_unit": "image",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "image/png",
+        "image/jpeg"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "image.edit"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "images",
+        "prompt"
+      ],
+      "properties": {
+        "images": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "../common.json#/$defs/ImageRef"
+          }
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "operation": {
+          "enum": [
+            "change",
+            "restyle",
+            "extend",
+            "upscale",
+            "remove_background"
+          ],
+          "default": "change"
+        },
+        "mask": {
+          "$ref": "../common.json#/$defs/ImageRef"
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.6
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        }
+      }
+    }
+  }
+}

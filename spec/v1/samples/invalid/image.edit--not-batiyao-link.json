@@ -1,0 +1,13 @@
+{
+  "kind": "image.edit",
+  "spec": "1.0",
+  "inputs": {
+    "images": [
+      {
+        "url": "https://evil.example/x.jpg",
+        "mime_type": "image/jpeg"
+      }
+    ],
+    "prompt": "x"
+  }
+}
