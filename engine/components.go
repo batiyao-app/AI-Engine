@@ -2,7 +2,9 @@ package engine
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"compress/bzip2"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -136,8 +138,15 @@ func Ensure(home string, c Component, say func(string)) (string, error) {
 				f.Close()
 			}
 		}
+	} else if strings.HasSuffix(c.URL, ".zip") {
+		err = unzipTo(tmp, staging, c.Keep)
+	} else if strings.HasSuffix(c.URL, ".tar.gz") || strings.HasSuffix(c.URL, ".tgz") {
+		var gz *gzip.Reader
+		if gz, err = gzip.NewReader(tmp); err == nil {
+			err = untar(gz, staging, c.Keep)
+		}
 	} else {
-		err = untarBzip2(tmp, staging, c.Keep)
+		err = untar(bzip2.NewReader(tmp), staging, c.Keep)
 	}
 	if err != nil {
 		os.RemoveAll(staging)
@@ -153,10 +162,10 @@ func Ensure(home string, c Component, say func(string)) (string, error) {
 	return dir, nil
 }
 
-// untarBzip2 unpacks a .tar.bz2 into dir, dropping the archive's top folder.
+// untar unpacks a tar stream into dir, dropping the archive's top folder.
 // Paths that would leave dir are refused; links must stay inside it.
-func untarBzip2(r io.Reader, dir string, keep func(string) bool) error {
-	tr := tar.NewReader(bzip2.NewReader(r))
+func untar(r io.Reader, dir string, keep func(string) bool) error {
+	tr := tar.NewReader(r)
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -214,4 +223,98 @@ func untarBzip2(r io.Reader, dir string, keep func(string) bool) error {
 			}
 		}
 	}
+}
+
+// unzipTo unpacks a zip into dir, dropping a single top folder if there is
+// one, with the same path checks as untar.
+func unzipTo(f *os.File, dir string, keep func(string) bool) error {
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	zr, err := zip.NewReader(f, st.Size())
+	if err != nil {
+		return err
+	}
+	top := ""
+	for _, z := range zr.File {
+		first := strings.SplitN(filepath.ToSlash(z.Name), "/", 2)[0]
+		if top == "" {
+			top = first
+		} else if top != first || !strings.Contains(z.Name, "/") {
+			top = "\x00"
+		}
+	}
+	for _, z := range zr.File {
+		name := filepath.ToSlash(z.Name)
+		if top != "\x00" {
+			name = strings.TrimPrefix(strings.TrimPrefix(name, top), "/")
+		}
+		if name == "" || z.FileInfo().IsDir() || (keep != nil && !keep(name)) {
+			continue
+		}
+		clean := filepath.Clean(filepath.FromSlash(name))
+		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("unsafe path %q in archive", z.Name)
+		}
+		target := filepath.Join(dir, clean)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		rc, err := z.Open()
+		if err != nil {
+			return err
+		}
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+		if err == nil {
+			_, err = io.Copy(out, io.LimitReader(rc, 4<<30))
+			out.Close()
+		}
+		rc.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// llamaBuilds are llama.cpp's CPU builds (MIT), pinned.
+const llamaVersion = "b12814"
+
+var llamaBuilds = map[string][2]string{
+	"linux/amd64":   {"ubuntu-x64.tar.gz", "c1d9820582e612c48b7842b6f85c1fec44000d012eab98d8b7afcc391768432b"},
+	"linux/arm64":   {"ubuntu-arm64.tar.gz", "8cdd76c27c9d89d80d30dd7059c23718f2c6432df0ea540adb2acf22c6f38446"},
+	"darwin/arm64":  {"macos-arm64.tar.gz", "14102b92ecea4d8216970d6d1422f9a74b33168b5a3dbe5746e05cb58e9702de"},
+	"darwin/amd64":  {"macos-x64.tar.gz", "1cfa4ec6a209c4e67c04ff31034e371a5558b1ee76be41c13aa2795072942ba9"},
+	"windows/amd64": {"win-cpu-x64.zip", "96ad6aa09e6549694509748b279e77f009153015f40e9bd502b4564030bbc9af"},
+	"windows/arm64": {"win-cpu-arm64.zip", "c9de0aa578fc5d8811059f1ff27b4a78685e4f17ab1636a8ae3d85e7526da9ed"},
+}
+
+// LlamaRuntime is llama.cpp's server for this machine, or false.
+func LlamaRuntime() (Component, bool) {
+	b, ok := llamaBuilds[runtime.GOOS+"/"+runtime.GOARCH]
+	if !ok {
+		return Component{}, false
+	}
+	return Component{
+		Name:   "llama.cpp-" + llamaVersion,
+		URL:    fmt.Sprintf("https://github.com/ggml-org/llama.cpp/releases/download/%s/llama-%s-bin-%s", llamaVersion, llamaVersion, b[0]),
+		SHA256: b[1],
+		MB:     25,
+		Keep: func(p string) bool {
+			base := strings.TrimSuffix(filepath.Base(p), ".exe")
+			return base == "llama-server" || strings.HasSuffix(p, ".so") || strings.Contains(p, ".so.") ||
+				strings.HasSuffix(p, ".dll") || strings.HasSuffix(p, ".dylib") || strings.HasSuffix(p, ".metal")
+		},
+	}, true
+}
+
+// TextModelSmall is Qwen3 1.7B (Apache-2.0), the text model a machine gets
+// when it runs none of its own.
+var TextModelSmall = Component{
+	Name:   "qwen3-1.7b-q8",
+	URL:    "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+	SHA256: "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+	MB:     1750,
+	File:   "model.gguf",
 }

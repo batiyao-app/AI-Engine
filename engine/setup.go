@@ -84,7 +84,7 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 		}
 	}
 	if len(usable) == 0 {
-		return errors.New("nothing can run on this machine yet. Start Ollama, a llama.cpp server or ComfyUI and run setup again")
+		return errors.New("nothing can run on this machine yet")
 	}
 
 	var chosen []string
@@ -252,6 +252,22 @@ func ask(question string) string {
 // installLite downloads what the engine needs to run a feature on this CPU
 // and returns its adapter.
 func installLite(home, feature string, say func(string)) (adapters.Config, error) {
+	if feature == "text" {
+		lr, ok := LlamaRuntime()
+		if !ok {
+			return adapters.Config{}, errors.New("no CPU build for this system")
+		}
+		rtDir, err := Ensure(home, lr, say)
+		if err != nil {
+			return adapters.Config{}, err
+		}
+		m, err := Ensure(home, TextModelSmall, say)
+		if err != nil {
+			return adapters.Config{}, err
+		}
+		return adapters.Config{Type: "llamacpp", Model: "qwen3-1.7b", ModelHash: TextModelSmall.SHA256,
+			Options: map[string]string{"runtime": rtDir, "model": filepath.Join(m, TextModelSmall.File)}}, nil
+	}
 	rt, ok := SherpaRuntime()
 	if !ok {
 		return adapters.Config{}, errors.New("no CPU build for this system")

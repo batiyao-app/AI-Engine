@@ -51,8 +51,8 @@ func TestAssess(t *testing.T) {
 
 	// The GPU box can run every Studio feature; without Ollama, text says why.
 	m = byID(Assess(gpuBox, nil))
-	if m["text"].Usable() || m["text"].Why == "" {
-		t.Errorf("text without a server: %+v", m["text"])
+	if m["text"].Ready != "" || m["text"].Lite == "" {
+		t.Errorf("text without a server should be the built-in CPU model: %+v", m["text"])
 	}
 	for _, id := range []string{"pictures", "speech", "songs", "video"} {
 		if !m[id].Studio {

@@ -62,6 +62,8 @@ func New(c Config) (Adapter, error) {
 		return newWIS(c)
 	case "studio-speech":
 		return newStudioSpeech(c)
+	case "llamacpp":
+		return newLlamaLocal(c)
 	case "studio-music":
 		return newStudioMusic(c, false)
 	case "studio-flash":

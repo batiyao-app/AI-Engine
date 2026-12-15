@@ -47,6 +47,15 @@ if [ "$os" = "darwin" ]; then home="$HOME/Library/Application Support/batiyao-en
 export BATIYAO_ENGINE_HOME="$home"
 say "Installed $("$engine" version)"
 
+# The CPU text model (llama.cpp) needs the GNU OpenMP runtime.
+if [ "$os" = "linux" ] && ! ldconfig -p 2>/dev/null | grep -q libgomp.so.1; then
+  if [ "$(id -u)" = "0" ] && command -v apt-get >/dev/null 2>&1; then
+    apt-get install -y -qq libgomp1 >/dev/null 2>&1 || apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq libgomp1 >/dev/null 2>&1 || true
+  else
+    say "Note: the built-in text model needs libgomp1 (on Ubuntu: sudo apt install libgomp1)."
+  fi
+fi
+
 "$engine" setup "$@"
 "$engine" enrol
 

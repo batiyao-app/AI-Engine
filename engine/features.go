@@ -157,6 +157,14 @@ func Assess(s System, found []Found) []Availability {
 		}
 		var liteWhy string
 		switch f.ID {
+		case "text":
+			if a.Ready == "" {
+				if _, ok := LlamaRuntime(); !ok {
+					liteWhy = "no CPU build for " + s.OS + "/" + s.Arch
+				} else if liteWhy = liteRefusal(s, 4<<10, 2200); liteWhy == "" {
+					a.Lite = "on this computer's processor: Qwen3 1.7B (downloads about 1.8 GB)"
+				}
+			}
 		case "speech":
 			if liteWhy = liteRefusal(s, 2<<10, 600); liteWhy == "" {
 				a.Lite = "on this computer's processor, read aloud only (downloads about 170 MB)"
@@ -174,7 +182,7 @@ func Assess(s System, found []Found) []Availability {
 		case a.Ready != "" || a.Lite != "":
 			a.Why = ""
 		case f.ID == "text":
-			a.Why = "no Ollama or llama.cpp server is running here; start one and run setup again"
+			a.Why = liteWhy
 		case f.Studio == nil:
 			a.Why = liteWhy
 		case liteWhy != "" && a.Why != "":
