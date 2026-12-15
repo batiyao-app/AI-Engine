@@ -14,6 +14,36 @@ var sampleMedia = map[string]string{
 	"video/mp4": "clip.mp4",
 }
 
+// sampleText is the sample's words in a tool's own language, where the
+// sample has words to say.
+var sampleText = map[string]string{
+	"hi": "बतियाओ की ओर से नमस्ते।", "my": "မင်္ဂလာပါ။", "es": "Hola desde Batiyao.", "fr": "Bonjour de la part de Batiyao.",
+	"de": "Hallo von Batiyao.", "pt": "Olá do Batiyao.", "ja": "バティヤオからこんにちは。", "zh": "来自Batiyao的问候。",
+}
+
+// SampleArgumentsIn is SampleArguments in a tool's own language (one it
+// declares in _meta batiyao/languages): the language input, and the words
+// where the sample says some.
+func (s *Spec) SampleArgumentsIn(kind, lang string) (json.RawMessage, error) {
+	raw, err := s.SampleArguments(kind)
+	if err != nil || lang == "" {
+		return raw, err
+	}
+	var args map[string]any
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+	if _, ok := args["language"]; ok {
+		args["language"] = lang
+		if t, ok := sampleText[lang]; ok {
+			if _, has := args["text"]; has {
+				args["text"] = t
+			}
+		}
+	}
+	return json.Marshal(args)
+}
+
 // SampleArguments is a kind's sample request as the MCP arguments a tool
 // receives: files inline (small samples of the right type), no "model".
 func (s *Spec) SampleArguments(kind string) (json.RawMessage, error) {

@@ -129,3 +129,15 @@ func TestFromMCP(t *testing.T) {
 		t.Fatalf("stem: %+v", fs)
 	}
 }
+
+func TestSampleArgumentsIn(t *testing.T) {
+	s, _ := Load()
+	raw, err := s.SampleArgumentsIn("audio.speech", "hi")
+	if err != nil || !strings.Contains(string(raw), `"language":"hi"`) || !strings.Contains(string(raw), "नमस्ते") || !strings.Contains(string(raw), `"voice":"female-1"`) {
+		t.Fatalf("%s %v", raw, err)
+	}
+	raw, _ = s.SampleArgumentsIn("image.generate", "hi")
+	if strings.Contains(string(raw), `"language"`) {
+		t.Fatalf("language added where the kind has none: %s", raw)
+	}
+}

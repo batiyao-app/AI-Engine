@@ -15,7 +15,10 @@ import (
 	"github.com/batiyao-app/AI-Engine/spec"
 )
 
-var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{1,79}$`)
+var (
+	modelName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{1,79}$`)
+	languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
+)
 
 // ToolReport is what `add` and `check` found about one tool.
 type ToolReport struct {
@@ -53,7 +56,17 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 			continue
 		}
 		r := ToolReport{Tool: t.Name, Kind: kind, Model: model}
+		var langs []string
+		if raw, ok := t.Meta["batiyao/languages"]; ok && json.Unmarshal(raw, &langs) != nil {
+			r.Problem = "_meta batiyao/languages must be a list of language codes, e.g. [\"hi\", \"my\"]"
+		}
+		for _, l := range langs {
+			if !languageCode.MatchString(l) {
+				r.Problem = "_meta batiyao/languages: " + l + " is not an ISO 639-1 code (like hi or en)"
+			}
+		}
 		switch {
+		case r.Problem != "":
 		case !e.knownKind(kind):
 			r.Problem = "unknown capability " + kind + " (see docs/capabilities)"
 		case !modelName.MatchString(model):
@@ -65,11 +78,11 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		}
 		if r.Problem == "" && live {
 			say(fmt.Sprintf("Trying %s (%s with %s) with a sample request...", t.Name, kind, model))
-			r.Seconds, r.Problem = e.tryTool(ctx, c, t.Name, kind, model)
+			r.Seconds, r.Problem = e.tryTool(ctx, c, t.Name, kind, model, first(langs))
 		}
 		r.OK = r.Problem == ""
 		if r.OK {
-			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema})
+			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs})
 		}
 		reports = append(reports, r)
 	}
@@ -110,7 +123,7 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 			r.Problem = err.Error()
 		} else {
 			say(fmt.Sprintf("Trying %s (%s with %s)...", t.ID(), t.Kind, t.Model))
-			r.Seconds, r.Problem = e.tryTool(ctx, c, t.Name, t.Kind, t.Model)
+			r.Seconds, r.Problem = e.tryTool(ctx, c, t.Name, t.Kind, t.Model, first(t.Languages))
 		}
 		r.OK = r.Problem == ""
 		reports = append(reports, r)
@@ -118,8 +131,17 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 	return reports, nil
 }
 
-func (e *Engine) tryTool(ctx context.Context, c *mcpClient, name, kind, model string) (float64, string) {
-	args, err := e.spec.SampleArguments(kind)
+func first(l []string) string {
+	if len(l) == 0 {
+		return ""
+	}
+	return l[0]
+}
+
+// tryTool calls a tool once with the kind's sample request, in the tool's
+// own first language when it lists some.
+func (e *Engine) tryTool(ctx context.Context, c *mcpClient, name, kind, model, lang string) (float64, string) {
+	args, err := e.spec.SampleArgumentsIn(kind, lang)
 	if err != nil {
 		return 0, err.Error()
 	}

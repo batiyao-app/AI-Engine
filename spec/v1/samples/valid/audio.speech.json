@@ -3,7 +3,7 @@
   "spec": "1.0",
   "inputs": {
     "text": "Hello from Batiyao.",
-    "voice": "asha",
+    "voice": "female-1",
     "language": "en"
   }
 }

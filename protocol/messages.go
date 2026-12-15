@@ -32,6 +32,9 @@ type Tool struct {
 	// checks against the kind.
 	Name        string          `json:"name,omitempty"`
 	InputSchema json.RawMessage `json:"input_schema,omitempty"`
+	// Languages, when set, are the only languages the tool serves (ISO
+	// 639-1 codes); Batiyao sends it only requests in one of them.
+	Languages []string `json:"languages,omitempty"`
 }
 
 // EnrolStart is POST /api/v1/engine/enrol: an instance asks to be named.

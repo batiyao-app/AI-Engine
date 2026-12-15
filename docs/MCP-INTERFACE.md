@@ -51,6 +51,10 @@ its `_meta`:
   2 to 80 characters. People choose by it, and Batiyao keeps a measured
   record (response time, success rate) per model per supplier. Two tools may
   serve the same kind with different models.
+- `batiyao/languages` (optional) lists the only languages the tool serves,
+  as ISO 639-1 codes: `["hi", "my"]`. Batiyao then sends it only requests in
+  those languages, and `batiyao-engine add` tries it in the first one. Leave
+  it out if the tool takes any language the capability allows.
 - `inputSchema` must be the capability's input schema as published (each
   capability page has it, and the engine checks it when you enrol). Your tool
   may accept less only by answering `UNSUPPORTED` for what it can't do.
@@ -135,7 +139,11 @@ batiyao-engine check                                     # sample calls against 
 ```
 
 `add` lists your tools, checks each tagged one against the published spec,
-and tells you which are enrolled and why any are not. The engine then runs
+calls it once with a standard sample request (in its first
+`batiyao/languages`, if it lists any), checks the answer the way Batiyao
+checks results, and tells you which are enrolled and why any are not. A
+sample answered with an error isn't enrolled: if a tool can't do the
+standard sample, narrow it with `batiyao/languages` or fix it. The engine then runs
 in the background and passes Batiyao's calls to your server.
 
 To build a server with an AI coding assistant, give it this page and the

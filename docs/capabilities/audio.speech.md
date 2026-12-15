@@ -64,7 +64,7 @@ The call:
     "arguments": {
       "language": "en",
       "text": "Hello from Batiyao.",
-      "voice": "asha"
+      "voice": "female-1"
     },
     "name": "\u003cyour tool\u003e"
   }

@@ -55,6 +55,7 @@ type EnrolledTool struct {
 	Kind        string          `json:"kind"`
 	Model       string          `json:"model"`
 	InputSchema json.RawMessage `json:"input_schema"`
+	Languages   []string        `json:"languages,omitempty"`
 }
 
 // ID is how Batiyao names the tool in a task.
@@ -112,7 +113,7 @@ func Open(home string) (*Engine, error) {
 	}
 	for _, t := range cfg.Tools {
 		e.byID[t.ID()] = t
-		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema})
+		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages})
 	}
 	e.slots = make(chan struct{}, e.Capacity())
 	host := strings.TrimPrefix(strings.Split(strings.TrimPrefix(cfg.Server, "https://"), "/")[0], "")
