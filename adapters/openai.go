@@ -83,7 +83,14 @@ func (a *openAI) Run(ctx context.Context, kind string, raw json.RawMessage) (*Ou
 		msgs = append(msgs, map[string]string{"role": "system", "content": "Answer in the language with tag " + in.Language + "."})
 	}
 	msgs = append(msgs, map[string]string{"role": "user", "content": user})
-	body, _ := json.Marshal(map[string]any{"model": a.c.Model, "messages": msgs, "max_tokens": in.MaxTokens, "stream": false})
+	payload := map[string]any{"model": a.c.Model, "messages": msgs, "max_tokens": in.MaxTokens, "stream": false}
+	// Thinking models (Gemma 4, Qwen 3) can spend the whole token budget
+	// reasoning and never answer; ask for the answer directly unless the host
+	// turns thinking on (options.thinking = "on").
+	if a.c.Options["thinking"] != "on" {
+		payload["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
+	}
+	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(a.c.URL, "/")+"/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -106,10 +113,16 @@ func (a *openAI) Run(ctx context.Context, kind string, raw json.RawMessage) (*Ou
 			Message struct {
 				Content string `json:"content"`
 			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil || len(out.Choices) == 0 {
 		return nil, fmt.Errorf("text server answered something that is not a chat completion")
 	}
-	return &Output{Text: strings.TrimSpace(out.Choices[0].Message.Content), Model: a.Model()}, nil
+	text := strings.TrimSpace(out.Choices[0].Message.Content)
+	if text == "" {
+		// Never a "completed" with nothing in it.
+		return nil, fmt.Errorf("text server returned no answer (finish: %s)", out.Choices[0].FinishReason)
+	}
+	return &Output{Text: text, Model: a.Model()}, nil
 }
