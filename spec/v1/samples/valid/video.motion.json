@@ -1,0 +1,15 @@
+{
+  "kind": "video.motion",
+  "spec": "1.2",
+  "inputs": {
+    "image": {
+      "url": "https://api.batiyao.com/api/v1/engine/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "image/png"
+    },
+    "video": {
+      "url": "https://api.batiyao.com/api/v1/engine/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "video/mp4"
+    },
+    "prompt": "She dances in a sunny park"
+  }
+}

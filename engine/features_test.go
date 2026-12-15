@@ -124,8 +124,8 @@ func TestWISAdapters(t *testing.T) {
 		t.Fatalf("image.edit: %v", ids)
 	}
 	vids := wisAdapters(w, "video")
-	if len(vids) != 2 || vids[0].Model != "minimax-h3-i2v" || strings.Join(vids[0].Kinds, ",") != "video.generate,video.animate" ||
-		strings.Join(vids[1].Kinds, ",") != "video.generate" {
+	if len(vids) != 3 || vids[0].Model != "minimax-h3-i2v" || strings.Join(vids[0].Kinds, ",") != "video.generate,video.animate" ||
+		strings.Join(vids[1].Kinds, ",") != "video.generate" || vids[2].Model != "wan2.2-s2v" || strings.Join(vids[2].Kinds, ",") != "video.speak" {
 		t.Fatalf("video: %+v", vids)
 	}
 	if a := byID(Assess(gpuBox, []Found{w}))["pictures"]; !strings.HasPrefix(a.Ready, "WIS: ") {

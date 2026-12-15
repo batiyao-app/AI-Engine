@@ -32,7 +32,7 @@ var Features = []Feature{
 	{ID: "transcription", Name: "Transcription (speech to text)", Kinds: []string{"audio.transcribe"}},
 	{ID: "songs", Name: "Songs (make, extend, restyle, separate)", Kinds: []string{"music.generate", "music.extend", "music.restyle", "audio.separate"},
 		Studio: &Needs{GPUMB: 16 << 10, MemoryMB: 48 << 10, DiskMB: 60 << 10}},
-	{ID: "video", Name: "Video (make, animate a picture)", Kinds: []string{"video.generate", "video.animate"},
+	{ID: "video", Name: "Video (make, animate, speak, copy a move)", Kinds: []string{"video.generate", "video.animate", "video.speak", "video.motion"},
 		Studio: &Needs{GPUMB: 24 << 10, MemoryMB: 32 << 10, DiskMB: 80 << 10}},
 }
 
@@ -74,6 +74,10 @@ func WISModelsFor(w *Found, kind string) []string {
 			ok = m.can("text_to_video")
 		case "video.animate":
 			ok = m.can("text_to_video") && m.can("image_to_video")
+		case "video.speak":
+			ok = m.can("speech_to_video")
+		case "video.motion":
+			ok = m.can("motion_transfer")
 		}
 		if ok {
 			ids = append(ids, m.ID)
@@ -131,7 +135,7 @@ func Assess(s System, found []Found) []Availability {
 				a.Ready = "ComfyUI at " + comfy.URL
 			}
 		case "video":
-			if ids := WISModelsFor(wis, "video.generate"); len(ids) > 0 {
+			if ids := wisVideoModels(wis); len(ids) > 0 {
 				a.Ready = "WIS: " + strings.Join(ids, ", ")
 			}
 		}
@@ -254,4 +258,19 @@ func Choose(av []Availability, answer string) ([]string, error) {
 		}
 	}
 	return chosen, nil
+}
+
+// wisVideoModels is every WIS model serving any video kind.
+func wisVideoModels(w *Found) []string {
+	seen := map[string]bool{}
+	var ids []string
+	for _, k := range []string{"video.generate", "video.animate", "video.speak", "video.motion"} {
+		for _, id := range WISModelsFor(w, k) {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
 }

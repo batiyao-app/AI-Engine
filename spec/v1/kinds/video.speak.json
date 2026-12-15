@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.speak.json",
+  "title": "video.speak",
+  "description": "Since 1.2. A person in the picture speaks or sings the recording, lip-synced; the recording is the soundtrack. One or two speakers.",
+  "x-batiyao": {
+    "family": "video",
+    "reference": true,
+    "price_unit": "second",
+    "since": "1.2",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "video/mp4"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "video.speak"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image",
+        "audio",
+        "prompt"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "../common.json#/$defs/ImageRef",
+          "description": "The person who speaks or sings (both people, side by side, for two speakers). Framed at the output's shape, face inside the frame."
+        },
+        "audio": {
+          "$ref": "../common.json#/$defs/AudioRef",
+          "description": "The speech or singing that drives the lips and becomes the soundtrack (speaker 1)."
+        },
+        "second_audio": {
+          "$ref": "../common.json#/$defs/AudioRef",
+          "description": "A second speaker's track, for two people in one picture."
+        },
+        "speakers": {
+          "enum": [
+            "sequence",
+            "together"
+          ],
+          "default": "sequence",
+          "description": "With two tracks: one after the other, or both on one timeline (a conversation)."
+        },
+        "layout": {
+          "enum": [
+            "left_right",
+            "right_left"
+          ],
+          "default": "left_right",
+          "description": "With two speakers: which side speaker 1 is on."
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt",
+          "description": "The person, their manner and the scene; the words come from the audio."
+        },
+        "aspect_ratio": {
+          "$ref": "../common.json#/$defs/AspectRatio"
+        },
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "description": "At most the audio's length; default the whole audio. An engine says its own limit (30 s or 60 s) by refusing longer."
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
+        }
+      }
+    }
+  }
+}

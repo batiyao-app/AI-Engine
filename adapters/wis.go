@@ -174,6 +174,61 @@ func (a *wis) Run(ctx context.Context, kind string, raw json.RawMessage) (*Outpu
 		if in.Seed != nil {
 			body["seed"] = *in.Seed
 		}
+	case "video.speak", "video.motion":
+		path = "/v1/videos"
+		var in struct {
+			Image, Audio, SecondAudio, Video *wisFileIn
+			Prompt, AspectRatio              string
+			Speakers, Layout                 string
+			DurationS                        float64
+			Seed                             *int64
+		}
+		if err := decodeInputs(raw, &in); err != nil {
+			return nil, err
+		}
+		img, err := fetchBytes(ctx, in.Image.URL)
+		if err != nil {
+			return nil, err
+		}
+		size := videoSize(in.AspectRatio, img)
+		body["prompt"], body["width"], body["height"] = in.Prompt, size[0], size[1]
+		body["image"] = map[string]any{"b64": base64.StdEncoding.EncodeToString(img), "mime": in.Image.MimeType}
+		if in.DurationS > 0 {
+			body["seconds"] = in.DurationS
+		}
+		if in.Seed != nil {
+			body["seed"] = *in.Seed
+		}
+		if kind == "video.motion" {
+			vid, err := fetchBytes(ctx, in.Video.URL)
+			if err != nil {
+				return nil, err
+			}
+			body["reference_videos"] = []map[string]any{{"b64": base64.StdEncoding.EncodeToString(vid), "mime": in.Video.MimeType}}
+			break
+		}
+		tracks := []*wisFileIn{in.Audio}
+		if in.SecondAudio != nil {
+			if !a.has("two_speakers") {
+				return nil, &Refused{Code: "UNSUPPORTED", Message: a.c.Model + " lip-syncs one speaker; ask for a model with two."}
+			}
+			tracks = append(tracks, in.SecondAudio)
+			if in.Speakers != "" {
+				body["speaker_mode"] = in.Speakers
+			}
+			if in.Layout != "" {
+				body["speaker_layout"] = in.Layout
+			}
+		}
+		var audio []map[string]any
+		for _, t := range tracks {
+			data, err := fetchBytes(ctx, t.URL)
+			if err != nil {
+				return nil, err
+			}
+			audio = append(audio, map[string]any{"b64": base64.StdEncoding.EncodeToString(data), "mime": t.MimeType})
+		}
+		body["reference_audio"] = audio
 	default:
 		return nil, &Refused{Code: "UNSUPPORTED", Message: "This engine doesn't offer " + kind + " through WIS."}
 	}
@@ -218,6 +273,34 @@ func (a *wis) Run(ctx context.Context, kind string, raw json.RawMessage) (*Outpu
 		return nil, errors.New("wis job finished with nothing to deliver")
 	}
 	return out, nil
+}
+
+// has is whether this WIS model has a capability (from setup's options).
+func (a *wis) has(c string) bool {
+	for _, x := range strings.Split(a.c.Options["capabilities"], ",") {
+		if x == c {
+			return true
+		}
+	}
+	return false
+}
+
+// videoSize is the native bucket for an aspect ratio, or for the picture's
+// own shape when none is asked.
+func videoSize(aspect string, img []byte) [2]int {
+	if size, ok := wisVideoSizes[aspect]; ok {
+		return size
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(img))
+	switch {
+	case err != nil:
+		return wisVideoSizes["9:16"]
+	case cfg.Width > cfg.Height*11/10:
+		return wisVideoSizes["16:9"]
+	case cfg.Height > cfg.Width*11/10:
+		return wisVideoSizes["9:16"]
+	}
+	return wisVideoSizes["1:1"]
 }
 
 type wisJob struct {

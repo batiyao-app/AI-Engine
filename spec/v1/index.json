@@ -1,5 +1,5 @@
 {
-  "spec": "1.0",
+  "spec": "1.2",
   "kinds": [
     {
       "kind": "text.generate",
@@ -98,6 +98,20 @@
       "reference": true,
       "price_unit": "second",
       "schema": "kinds/music.restyle.json"
+    },
+    {
+      "kind": "video.speak",
+      "family": "video",
+      "reference": true,
+      "price_unit": "second",
+      "schema": "kinds/video.speak.json"
+    },
+    {
+      "kind": "video.motion",
+      "family": "video",
+      "reference": true,
+      "price_unit": "second",
+      "schema": "kinds/video.motion.json"
     }
   ]
 }

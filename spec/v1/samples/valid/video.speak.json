@@ -1,0 +1,16 @@
+{
+  "kind": "video.speak",
+  "spec": "1.2",
+  "inputs": {
+    "image": {
+      "url": "https://api.batiyao.com/api/v1/engine/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "image/png"
+    },
+    "audio": {
+      "url": "https://api.batiyao.com/api/v1/engine/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "audio/wav"
+    },
+    "prompt": "A woman speaks warmly to the camera",
+    "duration_s": 7
+  }
+}

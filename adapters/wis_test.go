@@ -97,3 +97,20 @@ func TestDecodeInputsAndFit(t *testing.T) {
 		t.Fatalf("%d x %d", w, h)
 	}
 }
+
+func TestWISSpeakOneSpeakerModelRefusesTwo(t *testing.T) {
+	t.Setenv("WIS_KEY", "k")
+	a, _ := New(Config{Type: "wis", URL: "http://127.0.0.1:1", APIKeyEnv: "WIS_KEY", Model: "wan2.2-s2v", Kinds: []string{"video.speak"},
+		Options: map[string]string{"capabilities": "speech_to_video,image_to_video"}})
+	if a.(*wis).has("two_speakers") {
+		t.Fatal("s2v claims two speakers")
+	}
+	b, _ := New(Config{Type: "wis", URL: "http://x", APIKeyEnv: "WIS_KEY", Model: "infinitetalk", Kinds: []string{"video.speak"},
+		Options: map[string]string{"capabilities": "speech_to_video,two_speakers"}})
+	if !b.(*wis).has("two_speakers") {
+		t.Fatal("infinitetalk lost two speakers")
+	}
+	if s := videoSize("", []byte("not a picture")); s != wisVideoSizes["9:16"] {
+		t.Fatalf("default size %v", s)
+	}
+}

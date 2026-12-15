@@ -251,7 +251,7 @@ func installLite(home, feature string, say func(string)) (adapters.Config, error
 // wisAdapters is one adapter per WIS model serving a feature, each offering
 // the kinds that model can run.
 func wisAdapters(w Found, feature string) []adapters.Config {
-	kinds := map[string][]string{"pictures": {"image.generate", "image.edit"}, "video": {"video.generate", "video.animate"}}[feature]
+	kinds := map[string][]string{"pictures": {"image.generate", "image.edit"}, "video": {"video.generate", "video.animate", "video.speak", "video.motion"}}[feature]
 	var out []adapters.Config
 	for _, m := range preferredWIS(w.WIS) {
 		var ks []string
@@ -263,7 +263,8 @@ func wisAdapters(w Found, feature string) []adapters.Config {
 			}
 		}
 		if len(ks) > 0 {
-			out = append(out, adapters.Config{Type: "wis", URL: w.URL, APIKeyEnv: "WIS_KEY", Model: m.ID, Kinds: ks})
+			out = append(out, adapters.Config{Type: "wis", URL: w.URL, APIKeyEnv: "WIS_KEY", Model: m.ID, Kinds: ks,
+				Options: map[string]string{"capabilities": strings.Join(m.Capabilities, ",")}})
 		}
 	}
 	return out
@@ -272,7 +273,7 @@ func wisAdapters(w Found, feature string) []adapters.Config {
 // wisPreference is the order the Studio picks WIS models in; the first is
 // each kind's default. Anything else follows in WIS's own order.
 var wisPreference = []string{"minimax-h3-image", "flux-2-klein-9b", "qwen-image-2.1-turbo", "qwen-image-2.1",
-	"nemotron-image", "qwen-image-edit-2511", "qwen-image-2512", "minimax-h3-i2v", "minimax-h3-ref2v"}
+	"nemotron-image", "qwen-image-edit-2511", "qwen-image-2512", "minimax-h3-i2v", "minimax-h3-ref2v", "infinitetalk", "wan2.2-s2v", "wan-animate-2"}
 
 func preferredWIS(models []WISModel) []WISModel {
 	rank := func(id string) int {

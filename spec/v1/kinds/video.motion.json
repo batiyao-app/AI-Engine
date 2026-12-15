@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.motion.json",
+  "title": "video.motion",
+  "description": "Since 1.2. The person in the picture performs the movements of the video (motion copy).",
+  "x-batiyao": {
+    "family": "video",
+    "reference": true,
+    "price_unit": "second",
+    "since": "1.2",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "video/mp4"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "video.motion"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image",
+        "video",
+        "prompt"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "../common.json#/$defs/ImageRef",
+          "description": "The person who performs."
+        },
+        "video": {
+          "$ref": "../common.json#/$defs/VideoRef",
+          "description": "The video whose movements are copied."
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "aspect_ratio": {
+          "$ref": "../common.json#/$defs/AspectRatio"
+        },
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 15
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
+        }
+      }
+    }
+  }
+}
