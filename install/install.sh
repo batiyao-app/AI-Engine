@@ -3,6 +3,9 @@
 #
 #   curl -fsSL https://batiyao.com/engine/install.sh | sh
 #
+# Anything after "sh -s --" goes to "batiyao-engine setup", e.g.
+#   curl -fsSL https://batiyao.com/engine/install.sh | sh -s -- --text-url http://127.0.0.1:8080 --text-model gemma
+#
 # Downloads the latest release, checks its checksum, finds this machine's AI
 # servers (Ollama, llama.cpp, ComfyUI), enrols the engine with Batiyao (you
 # approve it in your browser) and runs it in the background.
@@ -41,7 +44,7 @@ if [ "$os" = "darwin" ]; then home="$HOME/Library/Application Support/batiyao-en
 export BATIYAO_ENGINE_HOME="$home"
 say "Installed $("$engine" version)"
 
-"$engine" setup
+"$engine" setup "$@"
 "$engine" enrol
 
 if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1; then
