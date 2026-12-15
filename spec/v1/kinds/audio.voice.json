@@ -50,6 +50,9 @@
         },
         "language": {
           "$ref": "../common.json#/$defs/Language"
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
         }
       }
     }

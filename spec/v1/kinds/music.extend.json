@@ -49,6 +49,9 @@
           "type": "integer",
           "minimum": 5,
           "maximum": 120
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
         }
       }
     }

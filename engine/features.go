@@ -43,6 +43,32 @@ type Availability struct {
 	Lite    string // the engine can run it on this CPU itself, after this download
 	Studio  bool   // the Studio bundle can run it on this machine
 	Why     string // why it can't, when neither
+	Hint    string // what would make more of it ready
+}
+
+// WISModelsFor is the WIS models that can run a kind, in WIS's order.
+func WISModelsFor(w *Found, kind string) []string {
+	if w == nil {
+		return nil
+	}
+	var ids []string
+	for _, m := range w.WIS {
+		ok := false
+		switch kind {
+		case "image.generate":
+			ok = m.can("text_to_image")
+		case "image.edit":
+			ok = m.can("image_to_image") || m.can("multi_reference")
+		case "video.generate":
+			ok = m.can("text_to_video")
+		case "video.animate":
+			ok = m.can("text_to_video") && m.can("image_to_video")
+		}
+		if ok {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
 }
 
 // Usable is whether the host may choose this feature.
@@ -64,12 +90,14 @@ func liteRefusal(s System, memMB, diskMB int64) string {
 
 // Assess says, for each feature, whether it can run on this machine.
 func Assess(s System, found []Found) []Availability {
-	var text, comfy *Found
+	var text, comfy, wis *Found
 	for i := range found {
 		switch {
 		case found[i].Kind == "comfyui" && comfy == nil:
 			comfy = &found[i]
-		case found[i].Kind != "comfyui" && text == nil:
+		case found[i].Kind == "wis" && wis == nil:
+			wis = &found[i]
+		case found[i].Kind != "comfyui" && found[i].Kind != "wis" && text == nil:
 			text = &found[i]
 		}
 	}
@@ -86,9 +114,18 @@ func Assess(s System, found []Found) []Availability {
 				a.Ready = fmt.Sprintf("%s, %s", name, text.Models[0])
 			}
 		case "pictures":
-			if comfy != nil {
+			if ids := WISModelsFor(wis, "image.generate"); len(ids) > 0 {
+				a.Ready = "WIS: " + strings.Join(ids, ", ")
+			} else if comfy != nil {
 				a.Ready = "ComfyUI at " + comfy.URL
 			}
+		case "video":
+			if ids := WISModelsFor(wis, "video.generate"); len(ids) > 0 {
+				a.Ready = "WIS: " + strings.Join(ids, ", ")
+			}
+		}
+		if a.Ready == "" && wis != nil && len(wis.WIS) == 0 && (f.ID == "pictures" || f.ID == "video") {
+			a.Hint = "WIS is running here; put a WIS key in the env file as WIS_KEY and run setup --force to use it"
 		}
 		if f.Studio != nil {
 			a.Why = studioRefusal(s, *f.Studio)

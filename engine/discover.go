@@ -19,9 +19,27 @@ import (
 
 // Found is an AI server Setup recognised on this machine.
 type Found struct {
-	Kind   string // "ollama", "openai" or "comfyui"
+	Kind   string // "ollama", "openai", "comfyui" or "wis"
 	URL    string
 	Models []string
+	// WIS: its models and what each can do, when its key is in WIS_KEY.
+	WIS []WISModel
+}
+
+// WISModel is one model a WIS has, as its /v1/models describes it.
+type WISModel struct {
+	ID           string   `json:"id"`
+	Capabilities []string `json:"capabilities"`
+	State        string   `json:"state"`
+}
+
+func (m WISModel) can(c string) bool {
+	for _, x := range m.Capabilities {
+		if x == c {
+			return true
+		}
+	}
+	return false
 }
 
 // Discover finds the AI servers running on this machine without assuming
@@ -64,7 +82,7 @@ func Discover() []Found {
 	}
 	wg.Wait()
 	// Ollama first, then other text servers, then ComfyUI; by address within.
-	rank := map[string]int{"ollama": 0, "openai": 1, "comfyui": 2}
+	rank := map[string]int{"ollama": 0, "openai": 1, "wis": 2, "comfyui": 3}
 	sort.Slice(found, func(i, j int) bool {
 		if rank[found[i].Kind] != rank[found[j].Kind] {
 			return rank[found[i].Kind] < rank[found[j].Kind]
@@ -96,6 +114,15 @@ func identify(client *http.Client, base string) (Found, bool) {
 			f.Models = append(f.Models, m.Name)
 		}
 		return f, len(f.Models) > 0
+	}
+	// WIS: a bare liveness answer, and its own error shape on /v1/health.
+	var live struct {
+		OK *bool `json:"ok"`
+	}
+	if getJSON("/healthz", &live) && live.OK != nil && *live.OK {
+		if f, ok := identifyWIS(client, base); ok {
+			return f, true
+		}
 	}
 	var stats struct {
 		System map[string]any `json:"system"`
@@ -211,4 +238,48 @@ func procListeners(path string) []string {
 		out = append(out, net.JoinHostPort(net.IP(b).String(), strconv.Itoa(int(port))))
 	}
 	return out
+}
+
+// identifyWIS confirms a WIS at base and, when WIS_KEY is set, lists its
+// models.
+func identifyWIS(client *http.Client, base string) (Found, bool) {
+	get := func(path string) (*http.Response, error) {
+		req, _ := http.NewRequest(http.MethodGet, base+path, nil)
+		if k := os.Getenv("WIS_KEY"); k != "" {
+			req.Header.Set("Authorization", "Bearer "+k)
+		}
+		return client.Do(req)
+	}
+	resp, err := get("/v1/models")
+	if err != nil {
+		return Found{}, false
+	}
+	defer resp.Body.Close()
+	f := Found{Kind: "wis", URL: base}
+	switch resp.StatusCode {
+	case 401:
+		var e struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if json.NewDecoder(resp.Body).Decode(&e) != nil || e.Error.Code != "unauthorized" {
+			return Found{}, false
+		}
+		return f, true
+	case 200:
+		var m struct {
+			Models []WISModel `json:"models"`
+		}
+		if json.NewDecoder(resp.Body).Decode(&m) != nil {
+			return Found{}, false
+		}
+		for _, x := range m.Models {
+			if x.State != "unavailable" {
+				f.WIS = append(f.WIS, x)
+			}
+		}
+		return f, true
+	}
+	return Found{}, false
 }

@@ -104,3 +104,30 @@ func TestChoose(t *testing.T) {
 		t.Fatalf("names and numbers = %v, %v", c, err)
 	}
 }
+
+func TestWISAdapters(t *testing.T) {
+	w := Found{Kind: "wis", URL: "http://127.0.0.1:8090", WIS: []WISModel{
+		{ID: "flux-2-dev", Capabilities: []string{"text_to_image", "image_to_image"}},
+		{ID: "minimax-h3-image", Capabilities: []string{"text_to_image", "image_to_image", "multi_reference"}},
+		{ID: "nemotron-image", Capabilities: []string{"text_to_image"}},
+		{ID: "minimax-h3-ref2v", Capabilities: []string{"reference_to_video", "text_to_video"}},
+		{ID: "minimax-h3-i2v", Capabilities: []string{"image_to_video", "text_to_video"}},
+		{ID: "wan2.2-s2v", Capabilities: []string{"speech_to_video", "image_to_video"}},
+	}}
+	pics := wisAdapters(w, "pictures")
+	if len(pics) != 3 || pics[0].Model != "minimax-h3-image" || strings.Join(pics[0].Kinds, ",") != "image.generate,image.edit" ||
+		pics[1].Model != "nemotron-image" || strings.Join(pics[1].Kinds, ",") != "image.generate" {
+		t.Fatalf("pictures: %+v", pics)
+	}
+	vids := wisAdapters(w, "video")
+	if len(vids) != 2 || vids[0].Model != "minimax-h3-i2v" || strings.Join(vids[0].Kinds, ",") != "video.generate,video.animate" ||
+		strings.Join(vids[1].Kinds, ",") != "video.generate" {
+		t.Fatalf("video: %+v", vids)
+	}
+	if a := byID(Assess(gpuBox, []Found{w}))["pictures"]; !strings.HasPrefix(a.Ready, "WIS: ") {
+		t.Fatalf("pictures not ready from WIS: %+v", a)
+	}
+	if a := byID(Assess(gpuBox, []Found{{Kind: "wis", URL: "u"}}))["pictures"]; a.Hint == "" {
+		t.Fatal("no hint about the WIS key")
+	}
+}

@@ -126,6 +126,11 @@
           }
         }
       ]
+    },
+    "ModelChoice": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.\\-]{1,59}$",
+      "description": "Added in 1.1. The model to run, as an instance names it in its tools (for example minimax-h3-image or flux-2-klein-9b). Batiyao sends the request only to an instance offering this kind with this model; without it, any model offering the kind may run it."
     }
   }
 }

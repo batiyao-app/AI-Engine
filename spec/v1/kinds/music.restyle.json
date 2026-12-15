@@ -48,6 +48,9 @@
         "keep_vocals": {
           "type": "boolean",
           "default": true
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
         }
       }
     }

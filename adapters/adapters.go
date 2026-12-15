@@ -58,6 +58,8 @@ func New(c Config) (Adapter, error) {
 		return newOpenAI(c)
 	case "comfyui":
 		return newComfyUI(c)
+	case "wis":
+		return newWIS(c)
 	case "sherpa-tts":
 		return newSherpa(c, true)
 	case "sherpa-asr":

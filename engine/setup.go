@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 
 	"github.com/batiyao-app/AI-Engine/adapters"
@@ -46,6 +47,7 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 		cfg.Server = "https://api.batiyao.com"
 	}
 
+	loadEnv(filepath.Join(home, "env")) // WIS_KEY and other servers' keys
 	found := Discover()
 	if o.TextURL != "" {
 		found = append([]Found{{Kind: "openai", URL: o.TextURL, Models: []string{o.TextModel}}}, found...)
@@ -69,6 +71,9 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 			state = "can run here with the Studio bundle (installed separately)"
 		}
 		say(fmt.Sprintf("  %d. %-42s %s", i+1, a.Feature.Name, state))
+		if a.Hint != "" {
+			say(fmt.Sprintf("     %-42s (%s)", "", a.Hint))
+		}
 	}
 	say("")
 	var usable []string
@@ -116,7 +121,14 @@ func Setup(home string, o SetupOptions, say func(string)) error {
 				model = f.Models[0]
 			}
 			cfg.Adapters = append(cfg.Adapters, adapters.Config{Type: "openai", URL: f.URL, Model: model, APIKeyEnv: o.TextKeyEnv})
-		case "pictures":
+		case "pictures", "video":
+			if w := firstFound(found, func(f Found) bool { return f.Kind == "wis" && len(f.WIS) > 0 }); w.URL != "" {
+				cfg.Adapters = append(cfg.Adapters, wisAdapters(w, a.Feature.ID)...)
+				continue
+			}
+			if a.Feature.ID == "video" {
+				continue
+			}
 			f := firstFound(found, func(f Found) bool { return f.Kind == "comfyui" })
 			comfy := adapters.Config{Type: "comfyui", URL: f.URL, Workflow: o.ComfyWorkflow, Model: o.ComfyModel}
 			if comfy.Workflow == "" {
@@ -234,4 +246,44 @@ func installLite(home, feature string, say func(string)) (adapters.Config, error
 			Options: map[string]string{"runtime": rtDir, "model": m, "vad": filepath.Join(vad, VADModel.File), "ffmpeg": ff}}, nil
 	}
 	return adapters.Config{}, fmt.Errorf("no CPU version of %s", feature)
+}
+
+// wisAdapters is one adapter per WIS model serving a feature, each offering
+// the kinds that model can run.
+func wisAdapters(w Found, feature string) []adapters.Config {
+	kinds := map[string][]string{"pictures": {"image.generate", "image.edit"}, "video": {"video.generate", "video.animate"}}[feature]
+	var out []adapters.Config
+	for _, m := range preferredWIS(w.WIS) {
+		var ks []string
+		for _, k := range kinds {
+			for _, id := range WISModelsFor(&w, k) {
+				if id == m.ID {
+					ks = append(ks, k)
+				}
+			}
+		}
+		if len(ks) > 0 {
+			out = append(out, adapters.Config{Type: "wis", URL: w.URL, APIKeyEnv: "WIS_KEY", Model: m.ID, Kinds: ks})
+		}
+	}
+	return out
+}
+
+// wisPreference is the order the Studio picks WIS models in; the first is
+// each kind's default. Anything else follows in WIS's own order.
+var wisPreference = []string{"minimax-h3-image", "flux-2-klein-9b", "qwen-image-2.1-turbo", "qwen-image-2.1",
+	"nemotron-image", "qwen-image-edit-2511", "qwen-image-2512", "minimax-h3-i2v", "minimax-h3-ref2v"}
+
+func preferredWIS(models []WISModel) []WISModel {
+	rank := func(id string) int {
+		for i, p := range wisPreference {
+			if p == id {
+				return i
+			}
+		}
+		return len(wisPreference)
+	}
+	out := append([]WISModel(nil), models...)
+	sort.SliceStable(out, func(i, j int) bool { return rank(out[i].ID) < rank(out[j].ID) })
+	return out
 }

@@ -55,6 +55,9 @@
         },
         "seed": {
           "$ref": "../common.json#/$defs/Seed"
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
         }
       }
     }

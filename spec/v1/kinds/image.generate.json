@@ -62,6 +62,9 @@
         "style": {
           "type": "string",
           "maxLength": 60
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
         }
       }
     }

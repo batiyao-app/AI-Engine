@@ -58,6 +58,9 @@
           "minimum": 0.5,
           "maximum": 2,
           "default": 1
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
         }
       }
     }

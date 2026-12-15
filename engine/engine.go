@@ -48,7 +48,7 @@ type Engine struct {
 	cfg      Config
 	spec     *spec.Spec
 	signer   protocol.Signer
-	byKind   map[string]adapters.Adapter
+	byKind   map[string][]adapters.Adapter // in config order; the first is the default
 	tools    []protocol.Tool
 	http     *http.Client
 	mu       sync.Mutex
@@ -85,7 +85,7 @@ func Open(home string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{home: home, cfg: cfg, spec: sp, byKind: map[string]adapters.Adapter{}, inflight: map[string]context.CancelFunc{}}
+	e := &Engine{home: home, cfg: cfg, spec: sp, byKind: map[string][]adapters.Adapter{}, inflight: map[string]context.CancelFunc{}}
 	if e.signer, err = loadSigner(home); err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func Open(home string) (*Engine, error) {
 			return nil, err
 		}
 		for _, k := range a.Kinds() {
-			e.byKind[k] = a
+			e.byKind[k] = append(e.byKind[k], a)
 			e.tools = append(e.tools, protocol.Tool{Kind: k, Model: a.Model().Name})
 		}
 	}
@@ -367,6 +367,22 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	}
 }
 
+// adapterFor is the adapter for a kind: the one running the request's
+// "model" (spec 1.1) when it names one, else the first configured.
+func (e *Engine) adapterFor(kind string, inputs json.RawMessage) (adapters.Adapter, bool) {
+	list := e.byKind[kind]
+	var in struct {
+		Model string `json:"model"`
+	}
+	_ = json.Unmarshal(inputs, &in)
+	for _, a := range list {
+		if in.Model == "" || a.Model().Name == in.Model {
+			return a, true
+		}
+	}
+	return nil, false
+}
+
 // task runs one request. Its content lives only in memory here (and in the
 // host's runtime, which the adapter cleans), and is dropped on the ack.
 func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.Frame) error) {
@@ -384,9 +400,9 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		Inputs json.RawMessage `json:"inputs"`
 	}
 	_ = json.Unmarshal(f.Request, &req)
-	a, ok := e.byKind[req.Kind]
+	a, ok := e.adapterFor(req.Kind, req.Inputs)
 	if !ok {
-		fail("UNSUPPORTED", "This instance does not offer "+req.Kind+".")
+		fail("UNSUPPORTED", "This instance does not offer "+req.Kind+" with that model.")
 		return
 	}
 	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
