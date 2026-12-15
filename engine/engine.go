@@ -336,7 +336,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	if err != nil {
 		return err
 	}
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.tools, Time: time.Now().Unix()}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.tools, Time: time.Now().Unix(), Spec: spec.Version}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame

@@ -15,6 +15,10 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
+// Version is the newest Tool Spec version this package reads. 1.1 added an
+// optional "model" to every kind.
+const Version = "1.1"
+
 //go:embed v1
 var files embed.FS
 

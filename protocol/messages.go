@@ -98,6 +98,9 @@ type Frame struct {
 	Error       json.RawMessage    `json:"error,omitempty"`   // a Tool Spec v1 error
 	Tools       []Tool             `json:"tools,omitempty"`
 	Time        int64              `json:"time,omitempty"`
+	// Spec is, on hello, the newest Tool Spec version the instance reads
+	// ("1.1"). Absent means 1.0: Batiyao then sends it 1.0 requests.
+	Spec string `json:"spec,omitempty"`
 }
 
 // FileData carries one result file's bytes on the connection.
