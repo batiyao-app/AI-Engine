@@ -300,8 +300,32 @@ func (e *Engine) certificate() (*protocol.EnrolPollReply, error) {
 	return &r, nil
 }
 
-// Run keeps the instance connected, reconnecting after a drop, until ctx ends.
-func (e *Engine) Run(ctx context.Context) error {
+// Run keeps the instance connected, reconnecting after a drop, until ctx
+// ends. When its tools or program change it finishes what it has and
+// returns a *Reload.
+func (e *Engine) Run(parent context.Context) error {
+	release, err := e.lockRun()
+	if err != nil {
+		return err
+	}
+	defer release()
+	ctx, stop := context.WithCancel(parent)
+	defer stop()
+	why := make(chan *Reload, 1)
+	go e.watch(ctx, stop, why)
+	err = e.run(ctx)
+	if parent.Err() == nil {
+		select {
+		case r := <-why:
+			log.Printf("updating: %s", r.Error())
+			return r
+		default:
+		}
+	}
+	return err
+}
+
+func (e *Engine) run(ctx context.Context) error {
 	cert, err := e.certificate()
 	if err != nil {
 		return err

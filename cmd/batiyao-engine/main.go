@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -42,6 +43,8 @@ const usage = `usage:
   batiyao-engine list                   the servers and tools enrolled
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in)
   batiyao-engine run                    stay connected and pass Batiyao's calls to the tools
+                                        (one per machine: if it already runs, this updates it)
+  batiyao-engine update [--check]       install the latest release; the running engine restarts into it
   batiyao-engine version`
 
 func main() {
@@ -68,6 +71,10 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+		return
+	}
+	if os.Args[1] == "update" {
+		update(ctx, len(os.Args) > 2 && os.Args[2] == "--check")
 		return
 	}
 	e, err := engine.Open(engine.Home())
@@ -98,7 +105,7 @@ func main() {
 			if printReports(reports) == 0 {
 				os.Exit(1)
 			}
-			fmt.Println("\nRestart the engine to offer them: systemctl --user restart batiyao-engine (or run: batiyao-engine run)")
+			fmt.Println(applied)
 			return
 		}
 		srv, live, err := parseAdd(os.Args[2:])
@@ -113,7 +120,7 @@ func main() {
 		if printReports(reports) == 0 {
 			os.Exit(1)
 		}
-		fmt.Println("\nRestart the engine to offer them: systemctl --user restart batiyao-engine (or run: batiyao-engine run)")
+		fmt.Println(applied)
 	case "check":
 		reports, err := e.Check(ctx, say)
 		if err != nil {
@@ -151,19 +158,79 @@ func main() {
 				fmt.Println("OpenAI didn't confirm the sign-in was revoked; you can also disconnect the app at https://chatgpt.com/settings")
 			}
 			fmt.Println("Removed", os.Args[2], "and deleted its sign-in")
+			fmt.Println(applied)
 			return
 		}
 		if err := e.Remove(os.Args[2]); err != nil {
 			log.Fatal(err)
 		}
 		fmt.Println("Removed", os.Args[2])
+		fmt.Println(applied)
 	case "run":
-		if err := e.Run(ctx); err != nil {
-			log.Fatal(err)
-		}
+		run(ctx, e)
+
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1], "\n\n"+usage)
 		os.Exit(2)
+	}
+}
+
+// applied tells the supplier how a change reaches the running engine.
+const applied = "\nThe running engine picks this up within a few seconds, after finishing what it's doing. (Not running? Start it: systemctl --user start batiyao-engine, or batiyao-engine run)"
+
+// run keeps the one engine of this home running. If it already runs, it
+// asks that one to update and leaves it be.
+func run(ctx context.Context, e *engine.Engine) {
+	for {
+		err := e.Run(ctx)
+		var busy *engine.ErrRunning
+		if errors.As(err, &busy) {
+			if nerr := engine.Nudge(engine.Home()); nerr != nil {
+				log.Fatal(nerr)
+			}
+			fmt.Printf("This machine's engine is already running (pid %d): it will update now, after finishing what it's doing. Only one engine runs per machine.\n", busy.PID)
+			return
+		}
+		r, ok := engine.IsReload(err)
+		if !ok {
+			if err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
+		if r.Program {
+			if rerr := restartProgram(); rerr != nil {
+				log.Printf("can't start the new version (%v); restart the engine to use it", rerr)
+			}
+		}
+		if e, err = engine.Open(engine.Home()); err != nil {
+			log.Fatal(err)
+		}
+	}
+}
+
+func update(ctx context.Context, checkOnly bool) {
+	l, err := engine.CheckLatest(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if !l.Newer {
+		fmt.Printf("Up to date: %s (latest release %s).\n", engine.Version, l.Version)
+		return
+	}
+	if checkOnly {
+		fmt.Printf("%s is out (this is %s). Install it: batiyao-engine update\n", l.Version, engine.Version)
+		return
+	}
+	exe, err := engine.Update(ctx, l)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Updated %s to %s (checked against the release's SHA256SUMS).\n", exe, l.Version)
+	if runtime.GOOS == "windows" {
+		fmt.Println("Restart the engine to use it.")
+	} else {
+		fmt.Println("A running engine restarts into it within a few seconds, after finishing what it's doing.")
 	}
 }
 
