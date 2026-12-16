@@ -22,7 +22,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.speak", "batiyao/model": "<your mo
         "4:5",
         "9:16",
         "16:9"
-      ]
+      ],
+      "type": "string"
     },
     "audio": {
       "additionalProperties": false,
@@ -37,7 +38,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.speak", "batiyao/model": "<your mo
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,
@@ -69,7 +71,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.speak", "batiyao/model": "<your mo
             "image/png",
             "image/jpeg",
             "image/webp"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,
@@ -88,7 +91,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.speak", "batiyao/model": "<your mo
       "enum": [
         "left_right",
         "right_left"
-      ]
+      ],
+      "type": "string"
     },
     "prompt": {
       "description": "The person, their manner and the scene; the words come from the audio.",
@@ -109,7 +113,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.speak", "batiyao/model": "<your mo
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,
@@ -133,7 +138,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.speak", "batiyao/model": "<your mo
       "enum": [
         "sequence",
         "together"
-      ]
+      ],
+      "type": "string"
     }
   },
   "required": [

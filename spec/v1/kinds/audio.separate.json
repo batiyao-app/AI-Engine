@@ -48,6 +48,7 @@
           "maxItems": 4,
           "uniqueItems": true,
           "items": {
+            "type": "string",
             "enum": [
               "vocals",
               "drums",

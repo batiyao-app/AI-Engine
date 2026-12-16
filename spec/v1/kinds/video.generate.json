@@ -44,6 +44,7 @@
           "$ref": "../common.json#/$defs/Prompt"
         },
         "duration_s": {
+          "type": "integer",
           "enum": [
             5,
             10,

@@ -36,7 +36,8 @@ Tag it with `"_meta": {"batiyao/kind": "music.layer", "batiyao/model": "<your mo
         "brass",
         "woodwinds",
         "fx"
-      ]
+      ],
+      "type": "string"
     },
     "prompt": {
       "description": "What the new part sounds like.",
@@ -62,7 +63,8 @@ Tag it with `"_meta": {"batiyao/kind": "music.layer", "batiyao/model": "<your mo
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,

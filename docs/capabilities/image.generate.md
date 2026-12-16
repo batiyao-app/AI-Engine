@@ -22,7 +22,8 @@ Tag it with `"_meta": {"batiyao/kind": "image.generate", "batiyao/model": "<your
         "4:5",
         "9:16",
         "16:9"
-      ]
+      ],
+      "type": "string"
     },
     "count": {
       "default": 1,

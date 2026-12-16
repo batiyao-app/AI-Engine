@@ -52,7 +52,8 @@ Tag it with `"_meta": {"batiyao/kind": "music.repaint", "batiyao/model": "<your 
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,

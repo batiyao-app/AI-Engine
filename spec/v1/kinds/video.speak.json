@@ -54,6 +54,7 @@
           "description": "A second speaker's track, for two people in one picture."
         },
         "speakers": {
+          "type": "string",
           "enum": [
             "sequence",
             "together"
@@ -62,6 +63,7 @@
           "description": "With two tracks: one after the other, or both on one timeline (a conversation)."
         },
         "layout": {
+          "type": "string",
           "enum": [
             "left_right",
             "right_left"

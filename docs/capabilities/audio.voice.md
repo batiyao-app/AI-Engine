@@ -39,7 +39,8 @@ Tag it with `"_meta": {"batiyao/kind": "audio.voice", "batiyao/model": "<your mo
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,

@@ -52,6 +52,7 @@
           "$ref": "../common.json#/$defs/Prompt"
         },
         "operation": {
+          "type": "string",
           "enum": [
             "change",
             "restyle",

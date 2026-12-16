@@ -22,7 +22,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.motion", "batiyao/model": "<your m
         "4:5",
         "9:16",
         "16:9"
-      ]
+      ],
+      "type": "string"
     },
     "duration_s": {
       "exclusiveMinimum": 0,
@@ -42,7 +43,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.motion", "batiyao/model": "<your m
             "image/png",
             "image/jpeg",
             "image/webp"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,
@@ -77,7 +79,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.motion", "batiyao/model": "<your m
         "mime_type": {
           "enum": [
             "video/mp4"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,

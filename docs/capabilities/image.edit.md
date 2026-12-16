@@ -30,7 +30,8 @@ Tag it with `"_meta": {"batiyao/kind": "image.edit", "batiyao/model": "<your mod
               "image/png",
               "image/jpeg",
               "image/webp"
-            ]
+            ],
+            "type": "string"
           },
           "name": {
             "maxLength": 120,
@@ -60,7 +61,8 @@ Tag it with `"_meta": {"batiyao/kind": "image.edit", "batiyao/model": "<your mod
             "image/png",
             "image/jpeg",
             "image/webp"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,
@@ -81,7 +83,8 @@ Tag it with `"_meta": {"batiyao/kind": "image.edit", "batiyao/model": "<your mod
         "extend",
         "upscale",
         "remove_background"
-      ]
+      ],
+      "type": "string"
     },
     "prompt": {
       "description": "What the person asked for, in their own words.",

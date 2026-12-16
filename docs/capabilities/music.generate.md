@@ -63,7 +63,8 @@ Tag it with `"_meta": {"batiyao/kind": "music.generate", "batiyao/model": "<your
         "3",
         "4",
         "6"
-      ]
+      ],
+      "type": "string"
     }
   },
   "required": [

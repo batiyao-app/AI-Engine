@@ -50,7 +50,8 @@ Tag it with `"_meta": {"batiyao/kind": "music.extend", "batiyao/model": "<your m
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,

@@ -38,7 +38,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.restyle", "batiyao/model": "<your 
         "mime_type": {
           "enum": [
             "video/mp4"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,

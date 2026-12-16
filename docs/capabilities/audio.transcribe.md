@@ -29,7 +29,8 @@ Tag it with `"_meta": {"batiyao/kind": "audio.transcribe", "batiyao/model": "<yo
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,

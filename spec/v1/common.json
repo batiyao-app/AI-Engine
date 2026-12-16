@@ -15,6 +15,7 @@
       "description": "A BCP 47 language tag, such as en, hi or pt-BR."
     },
     "AspectRatio": {
+      "type": "string",
       "enum": [
         "1:1",
         "4:5",
@@ -63,6 +64,7 @@
         {
           "properties": {
             "mime_type": {
+              "type": "string",
               "enum": [
                 "image/png",
                 "image/jpeg",
@@ -81,6 +83,7 @@
         {
           "properties": {
             "mime_type": {
+              "type": "string",
               "enum": [
                 "video/mp4"
               ]
@@ -97,6 +100,7 @@
         {
           "properties": {
             "mime_type": {
+              "type": "string",
               "enum": [
                 "audio/mpeg",
                 "audio/mp4",
@@ -115,6 +119,7 @@
         {
           "properties": {
             "mime_type": {
+              "type": "string",
               "enum": [
                 "application/pdf",
                 "text/plain",
@@ -138,6 +143,7 @@
       "description": "Added in 1.3. The sung language (ISO 639-1, e.g. en, hi, ta), or omit for automatic."
     },
     "MusicPart": {
+      "type": "string",
       "enum": [
         "vocals",
         "backing_vocals",

@@ -44,7 +44,8 @@ Tag it with `"_meta": {"batiyao/kind": "text.transform", "batiyao/model": "<your
               "image/png",
               "image/jpeg",
               "image/webp"
-            ]
+            ],
+            "type": "string"
           },
           "name": {
             "maxLength": 120,

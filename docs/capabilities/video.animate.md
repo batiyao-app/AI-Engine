@@ -21,14 +21,16 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
         5,
         10,
         15
-      ]
+      ],
+      "type": "integer"
     },
     "frame": {
       "default": "first",
       "enum": [
         "first",
         "last"
-      ]
+      ],
+      "type": "string"
     },
     "image": {
       "additionalProperties": false,
@@ -43,7 +45,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
             "image/png",
             "image/jpeg",
             "image/webp"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,

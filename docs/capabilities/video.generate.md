@@ -22,14 +22,16 @@ Tag it with `"_meta": {"batiyao/kind": "video.generate", "batiyao/model": "<your
         "4:5",
         "9:16",
         "16:9"
-      ]
+      ],
+      "type": "string"
     },
     "duration_s": {
       "enum": [
         5,
         10,
         15
-      ]
+      ],
+      "type": "integer"
     },
     "prompt": {
       "description": "What the person asked for, in their own words.",

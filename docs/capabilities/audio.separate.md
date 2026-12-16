@@ -29,7 +29,8 @@ Tag it with `"_meta": {"batiyao/kind": "audio.separate", "batiyao/model": "<your
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,
@@ -49,7 +50,8 @@ Tag it with `"_meta": {"batiyao/kind": "audio.separate", "batiyao/model": "<your
           "drums",
           "bass",
           "other"
-        ]
+        ],
+        "type": "string"
       },
       "maxItems": 4,
       "minItems": 1,

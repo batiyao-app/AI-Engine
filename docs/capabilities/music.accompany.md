@@ -32,7 +32,8 @@ Tag it with `"_meta": {"batiyao/kind": "music.accompany", "batiyao/model": "<you
           "brass",
           "woodwinds",
           "fx"
-        ]
+        ],
+        "type": "string"
       },
       "maxItems": 8,
       "minItems": 1,
@@ -67,7 +68,8 @@ Tag it with `"_meta": {"batiyao/kind": "music.accompany", "batiyao/model": "<you
             "audio/mpeg",
             "audio/mp4",
             "audio/wav"
-          ]
+          ],
+          "type": "string"
         },
         "name": {
           "maxLength": 120,
