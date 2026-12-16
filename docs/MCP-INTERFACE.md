@@ -151,3 +151,22 @@ in the background and passes Batiyao's calls to your server.
 
 To build a server with an AI coding assistant, give it this page and the
 capability pages you want to offer.
+
+### Getting paid
+
+Every tool is free until you price it. In **Settings → AI engines** on
+batiyao.com (`/settings/engines`), open your engine and set a price per
+tool, in BuckBuck per request, from 0 (free) to 1000.
+
+- People see your price beside your tool's measured speed and success rate,
+  and agree to it before they ask.
+- The price is held from their balance when the request starts. You are
+  paid only when your result passes Batiyao's checks; Batiyao keeps a 0.05%
+  fee.
+- If your tool fails, your machine drops the request, or the person cancels,
+  the whole price goes back to them, and nothing is paid. A failure or a
+  drop still makes your machine sit out for 30 minutes.
+- Earnings collect in your engine's wallet. Move them to your own Batiyao
+  balance from the same page. BuckBuck stays inside Batiyao; it can't be
+  cashed out.
+- A new price applies to requests from then on, never to one already running.
