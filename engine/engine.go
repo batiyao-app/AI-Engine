@@ -72,7 +72,7 @@ type Engine struct {
 	signer   protocol.Signer
 	tools    []protocol.Tool
 	byID     map[string]EnrolledTool
-	clients  map[string]*mcpClient // by server name, connected on first use
+	clients  map[string]*mcpClient // local-only stdio servers, by name, started on first use
 	http     *http.Client
 	mu       sync.Mutex
 	inflight map[string]context.CancelFunc
@@ -466,19 +466,67 @@ func (e *Engine) client(ctx context.Context, server string) (*mcpClient, error) 
 	if c != nil {
 		return c, nil
 	}
+	srv, ok := e.server(server)
+	if !ok {
+		return nil, fmt.Errorf("no MCP server %q", server)
+	}
+	c, err := dialMCP(ctx, srv)
+	if err != nil {
+		return nil, err
+	}
+	e.mu.Lock()
+	e.clients[server] = c
+	e.mu.Unlock()
+	return c, nil
+}
+
+func (e *Engine) server(name string) (MCPServer, bool) {
 	for _, s := range e.cfg.Servers {
-		if s.Name == server {
-			c, err := dialMCP(ctx, s)
-			if err != nil {
-				return nil, err
-			}
-			e.mu.Lock()
-			e.clients[server] = c
-			e.mu.Unlock()
-			return c, nil
+		if s.Name == name {
+			return s, true
 		}
 	}
-	return nil, fmt.Errorf("no MCP server %q", server)
+	return MCPServer{}, false
+}
+
+// sessionPerCall says whether every call to this server gets its own MCP
+// session, opened for the call and closed after (the standard: "Every call
+// is its own session"). That is every Streamable HTTP server, and a stdio
+// server with any remote or external tool, which is started fresh for each
+// call. Only a stdio server on this machine with only local tools keeps
+// running between calls (its models stay loaded); stdio has no session id.
+func sessionPerCall(srv MCPServer, hosts []string) bool {
+	if srv.URL != "" {
+		return true
+	}
+	for _, h := range hosts {
+		if h != "" && h != "local" {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) hostsOf(server string) []string {
+	var hosts []string
+	for _, t := range e.cfg.Tools {
+		if t.Server == server {
+			hosts = append(hosts, t.Host)
+		}
+	}
+	return hosts
+}
+
+// callOnce makes one tools/call in a new MCP session (initialize, the call,
+// then close: HTTP DELETE of the session, or the stdio process stopped).
+// Nothing of that session is used again.
+func callOnce(ctx context.Context, srv MCPServer, name string, args json.RawMessage) (json.RawMessage, error) {
+	c, err := dialMCP(ctx, srv)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	return c.callTool(ctx, name, args)
 }
 
 func (e *Engine) dropClient(server string) {
@@ -543,8 +591,17 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: res, Signature: &sig})
 }
 
-// runTool calls the tool, reconnecting once if its server went away.
+// runTool calls the tool: in a session of its own when the standard asks
+// for one, else on the local stdio server kept running, reconnecting once
+// if it went away.
 func (e *Engine) runTool(ctx context.Context, t EnrolledTool, args json.RawMessage) (json.RawMessage, error) {
+	srv, ok := e.server(t.Server)
+	if !ok {
+		return nil, fmt.Errorf("no MCP server %q", t.Server)
+	}
+	if sessionPerCall(srv, e.hostsOf(t.Server)) {
+		return callOnce(ctx, srv, t.Name, args)
+	}
 	for attempt := 0; ; attempt++ {
 		c, err := e.client(ctx, t.Server)
 		if err == nil {

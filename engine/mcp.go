@@ -133,7 +133,13 @@ func dialMCP(ctx context.Context, srv MCPServer) (*mcpClient, error) {
 		if err := srv.CheckURL(); err != nil {
 			return nil, err
 		}
-		c.http = &http.Client{Timeout: 16 * time.Minute, Transport: mcpTransport}
+		// Each session has its own connections, closed with it: nothing of
+		// one session's connection is reused by the next.
+		tr := mcpTransport
+		if t, ok := tr.(*http.Transport); ok {
+			tr = t.Clone()
+		}
+		c.http = &http.Client{Timeout: 16 * time.Minute, Transport: tr}
 	} else if len(srv.Command) > 0 {
 		if err := c.startStdio(); err != nil {
 			return nil, err
@@ -199,9 +205,12 @@ func (c *mcpClient) Close() {
 		req, _ := http.NewRequest(http.MethodDelete, c.srv.URL, nil)
 		c.setHeaders(req)
 		req.Header.Set("Mcp-Session-Id", c.session)
-		if resp, err := (&http.Client{Timeout: 5 * time.Second, Transport: mcpTransport}).Do(req); err == nil {
+		if resp, err := (&http.Client{Timeout: 5 * time.Second, Transport: c.http.Transport}).Do(req); err == nil {
 			resp.Body.Close()
 		}
+	}
+	if c.http != nil {
+		c.http.CloseIdleConnections()
 	}
 }
 

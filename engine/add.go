@@ -48,10 +48,24 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 	if err != nil {
 		return nil, fmt.Errorf("could not connect to %s: %w", srv, err)
 	}
-	defer c.Close()
+	defer func() {
+		if c != nil {
+			c.Close()
+		}
+	}()
 	tools, err := c.listTools(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("tools/list: %w", err)
+	}
+	// Every sample call is its own session too, unless this is a stdio
+	// server on this machine with only local tools.
+	var hosts []string
+	for _, t := range tools {
+		hosts = append(hosts, t.metaString("batiyao/host"))
+	}
+	if sessionPerCall(srv, hosts) {
+		c.Close()
+		c = nil
 	}
 	var reports []ToolReport
 	var enrolled []EnrolledTool
@@ -96,7 +110,7 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		}
 		if r.Problem == "" && live {
 			say(fmt.Sprintf("Trying %s (%s with %s) with a sample request...", t.Name, kind, model))
-			r.Seconds, r.Problem = e.tryTool(ctx, c, t.Name, kind, model, first(langs))
+			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, kind, model, first(langs))
 		}
 		r.OK = r.Problem == ""
 		if r.OK {
@@ -136,12 +150,21 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 	var reports []ToolReport
 	for _, t := range e.cfg.Tools {
 		r := ToolReport{Tool: t.ID(), Kind: t.Kind, Model: t.Model, Host: t.Host}
-		c, err := e.client(ctx, t.Server)
-		if err != nil {
-			r.Problem = err.Error()
+		srv, ok := e.server(t.Server)
+		if !ok {
+			r.Problem = fmt.Sprintf("no MCP server %q", t.Server)
 		} else {
 			say(fmt.Sprintf("Trying %s (%s with %s)...", t.ID(), t.Kind, t.Model))
-			r.Seconds, r.Problem = e.tryTool(ctx, c, t.Name, t.Kind, t.Model, first(t.Languages))
+			var c *mcpClient // nil: a new session for the call
+			var err error
+			if !sessionPerCall(srv, e.hostsOf(t.Server)) {
+				c, err = e.client(ctx, t.Server)
+			}
+			if err != nil {
+				r.Problem = err.Error()
+			} else {
+				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, t.Kind, t.Model, first(t.Languages))
+			}
 		}
 		r.OK = r.Problem == ""
 		reports = append(reports, r)
@@ -157,8 +180,9 @@ func first(l []string) string {
 }
 
 // tryTool calls a tool once with the kind's sample request, in the tool's
-// own first language when it lists some.
-func (e *Engine) tryTool(ctx context.Context, c *mcpClient, name, kind, model, lang string) (float64, string) {
+// own first language when it lists some: on c, a local stdio server kept
+// running, or when c is nil in a new session of its own on srv.
+func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name, kind, model, lang string) (float64, string) {
 	args, err := e.spec.SampleArgumentsIn(kind, lang)
 	if err != nil {
 		return 0, err.Error()
@@ -166,7 +190,12 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, name, kind, model, l
 	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	start := time.Now()
-	raw, err := c.callTool(tctx, name, args)
+	var raw json.RawMessage
+	if c != nil {
+		raw, err = c.callTool(tctx, name, args)
+	} else {
+		raw, err = callOnce(tctx, srv, name, args)
+	}
 	secs := time.Since(start).Seconds()
 	if err != nil {
 		return secs, "the call failed: " + err.Error()

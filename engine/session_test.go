@@ -1,0 +1,178 @@
+package engine
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"sync"
+	"testing"
+)
+
+// With BATIYAO_TEST_STDIO_MCP set, the test binary is a tiny stdio MCP
+// server whose one tool answers with its process id.
+func TestMain(m *testing.M) {
+	if os.Getenv("BATIYAO_TEST_STDIO_MCP") != "" {
+		serveStdioPID()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func serveStdioPID() {
+	sc := bufio.NewScanner(os.Stdin)
+	for sc.Scan() {
+		var m struct {
+			ID     *int   `json:"id"`
+			Method string `json:"method"`
+		}
+		if json.Unmarshal(sc.Bytes(), &m) != nil || m.ID == nil {
+			continue
+		}
+		var result any = map[string]any{}
+		switch m.Method {
+		case "initialize":
+			result = map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "pid"}}
+		case "tools/call":
+			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": fmt.Sprint(os.Getpid())}}}
+		}
+		out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "result": result})
+		fmt.Println(string(out))
+	}
+}
+
+func textOf(t *testing.T, raw json.RawMessage) string {
+	var r struct {
+		Content []struct{ Text string } `json:"content"`
+	}
+	if json.Unmarshal(raw, &r) != nil || len(r.Content) != 1 {
+		t.Fatalf("result: %s", raw)
+	}
+	return r.Content[0].Text
+}
+
+func engineWith(t *testing.T, srv MCPServer, host string) (*Engine, EnrolledTool) {
+	e, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := EnrolledTool{Server: srv.Name, Name: "t", Kind: "text.generate", Model: "m-1", Host: host}
+	e.cfg.Servers, e.cfg.Tools = []MCPServer{srv}, []EnrolledTool{tool}
+	t.Cleanup(func() {
+		for name := range e.clients {
+			e.dropClient(name)
+		}
+	})
+	return e, tool
+}
+
+// Each request to a Streamable HTTP server is a session of its own: a new
+// initialize, one tools/call on that session, then DELETE of it.
+func TestEveryHTTPCallIsItsOwnSession(t *testing.T) {
+	var mu sync.Mutex
+	n := 0
+	calls := map[string]int{} // tools/call per session
+	open := map[string]bool{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		sid := r.Header.Get("Mcp-Session-Id")
+		if r.Method == http.MethodDelete {
+			if !open[sid] {
+				t.Errorf("DELETE of unknown session %q", sid)
+			}
+			delete(open, sid)
+			return
+		}
+		var m struct {
+			ID     *int   `json:"id"`
+			Method string `json:"method"`
+		}
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &m)
+		if m.ID == nil {
+			w.WriteHeader(202)
+			return
+		}
+		var result any = map[string]any{}
+		switch m.Method {
+		case "initialize":
+			n++
+			sid = fmt.Sprintf("s%d", n)
+			open[sid] = true
+			w.Header().Set("Mcp-Session-Id", sid)
+			result = map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "s"}}
+		case "tools/call":
+			if !open[sid] {
+				t.Errorf("tools/call on session %q that isn't open", sid)
+			}
+			calls[sid]++
+			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": sid}}}
+		}
+		out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "result": result})
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(out)
+	}))
+	defer srv.Close()
+
+	// Local and remote HTTP servers alike.
+	for _, host := range []string{"", "external:openai"} {
+		e, tool := engineWith(t, MCPServer{Name: "h", URL: srv.URL}, host)
+		seen := map[string]bool{}
+		for i := 0; i < 3; i++ {
+			res, err := e.runTool(context.Background(), tool, json.RawMessage(`{}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sid := textOf(t, res)
+			if seen[sid] {
+				t.Fatalf("host %q: session %s used by two requests", host, sid)
+			}
+			seen[sid] = true
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(open) != 0 {
+		t.Errorf("sessions left open: %v", open)
+	}
+	for sid, c := range calls {
+		if c != 1 {
+			t.Errorf("session %s had %d calls, want 1", sid, c)
+		}
+	}
+	if len(calls) != 6 {
+		t.Errorf("%d sessions for 6 requests", len(calls))
+	}
+}
+
+// A stdio server with a remote or external tool is started fresh for each
+// request; one with only local tools keeps running (models stay loaded).
+func TestStdioSessions(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BATIYAO_TEST_STDIO_MCP", "1")
+	for _, c := range []struct {
+		host  string
+		fresh bool
+	}{{"", false}, {"remote", true}, {"external:openai", true}} {
+		e, tool := engineWith(t, MCPServer{Name: "p", Command: []string{exe}}, c.host)
+		pids := map[string]bool{}
+		for i := 0; i < 3; i++ {
+			res, err := e.runTool(context.Background(), tool, json.RawMessage(`{}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pids[textOf(t, res)] = true
+		}
+		if want := map[bool]int{true: 3, false: 1}[c.fresh]; len(pids) != want {
+			t.Errorf("host %q: %d processes for 3 requests, want %d", c.host, len(pids), want)
+		}
+	}
+}
