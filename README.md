@@ -24,8 +24,10 @@ err = s.CheckRequest(requestJSON)
 
 ## Principles
 
-- **Batiyao only.** An instance talks to Batiyao and its own local runtimes,
-  over one outbound connection. It opens no ports.
+- **One outbound connection.** An instance talks to Batiyao and to the MCP
+  servers its owner added (on the machine, on their own server over HTTPS,
+  or a provider they have an agreement with, each labelled for people). It
+  opens no ports.
 - **Content is purged on delivery.** Requests, people's files and outputs are
   deleted from the instance as soon as Batiyao has the result, or on failure.
 - **Post-quantum safe from the first release.** Connections use the hybrid

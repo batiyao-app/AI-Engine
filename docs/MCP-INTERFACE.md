@@ -1,6 +1,8 @@
 # Plugging your AI into Batiyao: the MCP interface
 
-You run the models, on your own machine and GPU. Batiyao sends you work. The
+You run the models: on your own machine and GPU, on a server of yours
+elsewhere, or through a provider you have your own agreement with. Batiyao
+sends you work, and tells people plainly where each tool runs. The
 two meet through **an ordinary MCP server that you write** and the **Batiyao
 AI Engine**, a small local tool that gives your machine its Batiyao identity
 and connects your MCP server to Batiyao.
@@ -26,7 +28,7 @@ Any MCP server works (any language, any SDK), on one of two transports:
 | Transport | How the engine reaches it |
 |---|---|
 | **stdio** | The engine starts your server itself: `batiyao-engine add -- <command> [args...]` |
-| **Streamable HTTP** | Your server listens on this machine (e.g. `http://127.0.0.1:9100/mcp`): `batiyao-engine add http://127.0.0.1:9100/mcp`. Keep it on loopback; nothing needs to be public. |
+| **Streamable HTTP** | On this machine (e.g. `http://127.0.0.1:9100/mcp`): `batiyao-engine add http://127.0.0.1:9100/mcp`. Or on a server of yours elsewhere, over **HTTPS** only: `batiyao-engine add https://gpu.example.com/mcp`. Every tool on a server that isn't this machine must say `remote` or `external:<provider>` in `batiyao/host` (section 2). Any credentials your server needs stay with the engine on this machine. |
 
 The engine speaks MCP `2025-06-18`: `initialize`, `notifications/initialized`,
 `tools/list` and `tools/call`.
@@ -55,6 +57,20 @@ its `_meta`:
   as ISO 639-1 codes: `["hi", "my"]`. Batiyao then sends it only requests in
   those languages, and `batiyao-engine add` tries it in the first one. Leave
   it out if the tool takes any language the capability allows.
+- `batiyao/host` (optional) says where the work runs:
+
+  | Value | Where | People see |
+  |---|---|---|
+  | `local` (or left out) | on the machine the engine runs on | **Consumer grade** or **Commercial**, from the hardware you enrolled (data centre GPUs only = Commercial) |
+  | `remote` | on a server you control elsewhere (a cloud VM, another box) | **Remote** |
+  | `external:<provider>` | at a third-party provider, e.g. `external:openai` | **Via <provider>** |
+
+  A tool on a server that isn't the engine's machine can't be `local`.
+  `external` is for a provider you have your own agreement with that lets
+  you serve other people's requests: Batiyao is not a party to it, and
+  keeping to it is yours. Batiyao sends an `external` tool a request only
+  when the person picked that tool by name, never as "best available", and
+  never for anyone known to be under 18.
 - `inputSchema` must be the capability's input schema as published (each
   capability page has it, and the engine checks it when you enrol). Your tool
   may accept less only by answering `UNSUPPORTED` for what it can't do.
@@ -116,19 +132,32 @@ Set `"isError": true` and say why, with a code in `structuredContent`:
 | `TIMEOUT` | It took too long | yes |
 | `INTERNAL` | Anything else went wrong | yes |
 
+A provider's own usage or plan limit (for example OpenAI's
+`subscription_sharing_usage_limit_exceeded`) is `UNSUPPORTED`: it doesn't
+count against you, and Batiyao tries another tool next time.
+
 A failure that counts against you, or a dropped call, takes your machine out
 of rotation for 30 minutes, and the person is refunded in full.
 
 ## 6. Rules
 
 - **Keep nothing.** Delete the inputs and results as soon as you have
-  answered. Don't log people's words, pictures or sounds.
-- **Use only your own machine.** Don't send people's content to other
-  services.
+  answered, wherever the work ran. Don't log people's words, pictures or
+  sounds. Call an external provider with its retention off where it offers
+  that (for OpenAI, `store: false`).
+- **Say where it runs.** `batiyao/host` must be true. People's content goes
+  only where the tool says: this machine, your own remote server, or the
+  named provider. Nowhere else.
 - **One request at a time on consumer hardware** (any gaming or workstation
   card, a Mac, or no GPU). Batiyao never sends more than your machine is
-  allowed; a data centre machine may take one per data centre GPU.
-- **Be honest about the model.** `batiyao/model` must be what runs.
+  allowed; a data centre machine may take one per data centre GPU. A machine
+  with any `remote` or `external` tool takes one at a time, since Batiyao
+  can't see that hardware.
+- **Be honest about the model.** `batiyao/model` must be what runs; for an
+  external provider, name it: `openai/gpt-5.5`.
+- **Your agreements are yours.** Using a provider or a hosted service is
+  under your own account and terms with it. Only offer what those terms let
+  you offer to other people.
 - Every output carries a machine-readable AI-generated label, added by
   Batiyao. People's own voices and faces follow the rules on each capability
   page.
