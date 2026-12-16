@@ -33,6 +33,16 @@ Any MCP server works (any language, any SDK), on one of two transports:
 The engine speaks MCP `2025-06-18`: `initialize`, `notifications/initialized`,
 `tools/list` and `tools/call`.
 
+**Every call is its own session** (engine 0.10.0 and later). For each
+request the engine opens a new MCP session (`initialize`), makes one
+`tools/call`, and closes it (HTTP `DELETE` of the `Mcp-Session-Id`). No
+session, `Mcp-Session-Id` or connection state is shared between two
+requests. A stdio server whose tools are `remote` or `external` is started
+fresh for each request and stopped after. A stdio server on this machine
+with only local tools keeps running between requests, so its models stay
+loaded, but it gets no session id and must keep nothing per call. `add`
+and `check` use a new session for each sample call too.
+
 ## 2. One tool per capability and model
 
 Each tool says which Batiyao capability it serves, and with which model, in
@@ -145,6 +155,12 @@ of rotation for 30 minutes, and the person is refunded in full.
   answered, wherever the work ran. Don't log people's words, pictures or
   sounds. Call an external provider with its retention off where it offers
   that (for OpenAI, `store: false`).
+- **Each call stands alone.** Don't carry anything from one call to the
+  next: no conversation, thread, assistant or session at the provider; no
+  `previous_response_id` or conversation id; no memory or cache keyed to a
+  person. For OpenAI, send one standalone Responses request per call, with
+  `store: false` and no `previous_response_id` or `conversation`. Batiyao
+  sends one person's request per call, never two together.
 - **Say where it runs.** `batiyao/host` must be true. People's content goes
   only where the tool says: this machine, your own remote server, or the
   named provider. Nowhere else.
