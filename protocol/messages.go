@@ -127,6 +127,10 @@ type Frame struct {
 	// ("sha256:<hex>", as at enrolment). Batiyao takes only builds it signed
 	// (protocol.ReleaseKey); it is the engine's own report.
 	ReleaseHash string `json:"release_hash,omitempty"`
+	// MaxCallBytes is, on hello, the largest task frame (files inline as
+	// base64) this engine will take. Batiyao sends nothing larger. Absent:
+	// 300 MB, or 1.2 GB from a build that reports 0.15.2 or later.
+	MaxCallBytes int64 `json:"max_call_bytes,omitempty"`
 }
 
 // FileData carries one result file's bytes on the connection.

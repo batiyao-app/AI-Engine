@@ -187,9 +187,9 @@ arrive inline**, never as links:
 
 They are already prepared on the person's device (location removed,
 re-encoded), at most 100 MB each, so one call can carry several hundred
-megabytes (music.accompany takes up to 8 files); engine 0.15.2 and later
-takes up to 1.2 GB per call, and Batiyao sends a call that big only to an
-engine that can take it. Your server needs no internet access and never
+megabytes (music.accompany takes up to 8 files). Each engine says the
+largest call it will take, and Batiyao sends a call only to an engine whose
+limit it fits (section 7). Your server needs no internet access and never
 sees Batiyao's links or who the person is.
 
 A call may take as long as the work takes; Batiyao waits up to 15 minutes.
@@ -301,6 +301,18 @@ into the new version (Linux and macOS; on Windows, restart the service).
 It checks the file against the release's `SHA256SUMS`, replaces its own
 program, and the running engine restarts into it. `update --check` only
 says whether there is a newer one. The engine never updates itself unasked.
+
+**The largest call an engine takes** (engine 0.16.0 and later). Each engine
+tells Batiyao the largest call it will take, in bytes as sent (files in
+base64), in its hello as `max_call_bytes`. Batiyao sends a call only to an
+engine whose limit it fits; if no engine can take it, the person gets
+`503 NO_INSTANCE` ("too large for the engines that offer this"). By default
+an engine takes calls up to an eighth of its machine's memory, at least
+256 MB and at most 1.2 GB. Its owner can set another size with
+`batiyao-engine run --max-call <size>` (at least 64 MB, at most 1.2 GB),
+for example `--max-call 300MB` on a small machine. An engine that doesn't
+send `max_call_bytes` (before 0.16.0) is treated as 300 MB, or 1.2 GB from
+0.15.2.
 
 **Signed releases.** Every release's `SHA256SUMS` is signed by Batiyao
 (`SHA256SUMS.sig`, Ed25519 and ML-DSA-65 together); the public key is pinned
