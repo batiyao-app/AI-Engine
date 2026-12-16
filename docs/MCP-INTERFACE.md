@@ -43,6 +43,42 @@ with only local tools keeps running between requests, so its models stay
 loaded, but it gets no session id and must keep nothing per call. `add`
 and `check` use a new session for each sample call too.
 
+### Built-in adapters (engine 0.11.0 and later)
+
+The engine includes adapters for some providers, so you don't have to write
+an MCP server for them. Each is off until you connect it. Whether to
+connect is yours, under your own agreement with the provider; Batiyao is
+not a party to it.
+
+`batiyao-engine add chatgpt --client-id <your OpenAI app's client ID>`
+connects your ChatGPT plan through OpenAI's official **Sign in with
+ChatGPT**, using **your own app registration with OpenAI** (the engine
+carries no Batiyao client ID; whatever OpenAI requires of an app, such as
+approval for plan usage, is between you and OpenAI). Sign-in works in a
+browser, or on a machine without one by finishing it on another device
+(OpenAI's documented flow for that). Its tools are `text.generate` and
+`text.transform` (text, PDFs and pictures), with `batiyao/host`
+`external:openai` and `batiyao/model` `openai/<model>`, one tool per model
+your plan offers. On connect the engine prints: "Use is under your own
+agreement with OpenAI."
+
+**Stateless by design**, enforced by the engine for every built-in adapter:
+
+- Each request is one standalone call to the provider's official API in its
+  own session, closed after. For OpenAI: a Responses request with
+  `store: false` and no `previous_response_id`, `conversation`, hosted
+  tools, uploaded files or anything else the provider keeps.
+- Nothing links two requests: no shared session, thread, cache key, user id
+  or memory.
+- People's words, files and answers stay in memory for the call only, and
+  are never logged or written to disk.
+- Only your sign-in is kept: the provider's tokens, in the engine's
+  owner-only config, never printed, refreshed automatically.
+  `batiyao-engine remove chatgpt` deletes them.
+- The provider's usage-limit errors are `UNSUPPORTED`. A sign-in that
+  expired and can't be refreshed takes the tools out of rotation until you
+  sign in again.
+
 ## 2. One tool per capability and model
 
 Each tool says which Batiyao capability it serves, and with which model, in
