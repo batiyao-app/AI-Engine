@@ -344,9 +344,14 @@ func (e *Engine) run(ctx context.Context) error {
 		if time.Since(start) > time.Minute {
 			backoff = time.Second
 		}
+		wait := backoff
+		var rf *Refused
+		if errors.As(err, &rf) && rf.Code == CodeUnsignedBuild {
+			wait = UnsignedRetry // until `update` replaces the program (the watch restarts it at once)
+		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(backoff):
+		case <-time.After(wait):
 		}
 		if backoff < time.Minute {
 			backoff *= 2
@@ -384,12 +389,15 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	if err != nil {
 		return err
 	}
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp"}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash()}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame
-	if err := conn.ReadJSON(&welcome); err != nil || welcome.Type != protocol.FrameWelcome {
-		return fmt.Errorf("not welcomed: %v %s", err, welcome.Type)
+	if err := conn.ReadJSON(&welcome); err != nil {
+		return fmt.Errorf("not welcomed: %v", err)
+	}
+	if welcome.Type != protocol.FrameWelcome {
+		return refusal(welcome)
 	}
 	log.Printf("connected to Batiyao as %s", welcome.Name)
 	// Tasks don't stop with the process's stop signal: on it the instance

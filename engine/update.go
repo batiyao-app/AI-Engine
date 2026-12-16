@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/batiyao-app/AI-Engine/protocol"
 )
 
 // ReleasesAPI is where `update` looks for releases (tests point it at a fake).
@@ -26,8 +26,10 @@ var ReleasesAPI = "https://api.github.com/repos/batiyao-app/AI-Engine/releases/l
 type Latest struct {
 	Version string // without the v
 	Newer   bool   // than this engine
+	tag     string
 	asset   string // URL of this machine's program
 	sums    string // URL of SHA256SUMS
+	sig     string // URL of SHA256SUMS.sig, Batiyao's signature
 }
 
 // AssetName is this machine's program in a release.
@@ -75,7 +77,7 @@ func CheckLatest(ctx context.Context) (*Latest, error) {
 	if err := json.Unmarshal(b, &r); err != nil || r.Tag == "" {
 		return nil, errors.New("the release answer wasn't understood")
 	}
-	l := &Latest{Version: strings.TrimPrefix(r.Tag, "v")}
+	l := &Latest{Version: strings.TrimPrefix(r.Tag, "v"), tag: r.Tag}
 	l.Newer = newer(l.Version, Version)
 	for _, a := range r.Assets {
 		switch a.Name {
@@ -83,6 +85,8 @@ func CheckLatest(ctx context.Context) (*Latest, error) {
 			l.asset = a.URL
 		case "SHA256SUMS":
 			l.sums = a.URL
+		case "SHA256SUMS.sig":
+			l.sig = a.URL
 		}
 	}
 	return l, nil
@@ -111,32 +115,39 @@ func parts(v string) [4]int {
 	return p
 }
 
-// Update installs the release in place of this program, checked against
-// the release's SHA256SUMS. The running engine restarts into it.
+// Update installs the release in place of this program, only if Batiyao
+// signed it: SHA256SUMS.sig must verify against the pinned release key
+// (protocol.ReleaseKey) and list this file's hash. The running engine
+// restarts into it.
 func Update(ctx context.Context, l *Latest) (string, error) {
 	if l.asset == "" || l.sums == "" {
-		return "", fmt.Errorf("release %s has no %s or SHA256SUMS", l.Version, AssetName())
+		return "", fmt.Errorf("release %s has no %s or SHA256SUMS; nothing was changed", l.Version, AssetName())
+	}
+	if l.sig == "" {
+		return "", fmt.Errorf("release %s isn't signed by Batiyao yet (no SHA256SUMS.sig); nothing was changed. A new release may not be signed yet: try again in a few minutes", l.Version)
 	}
 	sums, err := get(ctx, l.sums, 64<<10)
 	if err != nil {
 		return "", err
 	}
-	want := ""
-	sc := bufio.NewScanner(bytes.NewReader(sums))
-	for sc.Scan() {
-		if f := strings.Fields(sc.Text()); len(f) == 2 && strings.TrimPrefix(f[1], "*") == AssetName() {
-			want = strings.ToLower(f[0])
-		}
+	sig, err := get(ctx, l.sig, 64<<10)
+	if err != nil {
+		return "", err
 	}
+	list, err := protocol.VerifyRelease(protocol.ReleaseKey, l.tag, sums, sig)
+	if err != nil {
+		return "", fmt.Errorf("release %s isn't one Batiyao signed (%v); nothing was changed", l.Version, err)
+	}
+	want := list[AssetName()]
 	if len(want) != 64 {
-		return "", fmt.Errorf("SHA256SUMS of %s doesn't list %s", l.Version, AssetName())
+		return "", fmt.Errorf("Batiyao's signed list for %s has no %s; nothing was changed", l.Version, AssetName())
 	}
 	bin, err := get(ctx, l.asset, 512<<20)
 	if err != nil {
 		return "", err
 	}
 	if h := sha256.Sum256(bin); hex.EncodeToString(h[:]) != want {
-		return "", errors.New("the download doesn't match SHA256SUMS; nothing was changed")
+		return "", errors.New("the download doesn't match Batiyao's signed list; nothing was changed")
 	}
 	exe, err := os.Executable()
 	if err != nil {

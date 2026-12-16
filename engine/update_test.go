@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/batiyao-app/AI-Engine/protocol"
 )
 
 func TestNewer(t *testing.T) {
@@ -24,18 +26,32 @@ func TestNewer(t *testing.T) {
 	}
 }
 
-func TestUpdateChecksTheHash(t *testing.T) {
+// update installs only what Batiyao signed.
+func TestUpdateOnlySigned(t *testing.T) {
+	signer, _ := protocol.NewReleaseSigner(make([]byte, 32))
+	oldKey := protocol.ReleaseKey
+	protocol.ReleaseKey = signer.PublicKey()
+	defer func() { protocol.ReleaseKey = oldKey }()
 	bin := []byte("new program")
 	h := sha256.Sum256(bin)
 	sums := hex.EncodeToString(h[:]) + "  " + AssetName() + "\n"
+	sign := func(tag, s string) []byte { sr, _ := signer.Sign(tag, []byte(s)); b, _ := json.Marshal(sr); return b }
+	sig := sign("v99.0.0", sums)
+	withSig := true
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/latest":
-			json.NewEncoder(w).Encode(map[string]any{"tag_name": "v99.0.0", "assets": []any{
+			assets := []any{
 				map[string]any{"name": AssetName(), "browser_download_url": srv.URL + "/bin"},
 				map[string]any{"name": "SHA256SUMS", "browser_download_url": srv.URL + "/sums"},
-			}})
+			}
+			if withSig {
+				assets = append(assets, map[string]any{"name": "SHA256SUMS.sig", "browser_download_url": srv.URL + "/sig"})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"tag_name": "v99.0.0", "assets": assets})
+		case "/sig":
+			w.Write(sig)
 		case "/bin":
 			w.Write(bin)
 		case "/sums":
@@ -59,10 +75,39 @@ func TestUpdateChecksTheHash(t *testing.T) {
 	if b, _ := os.ReadFile(exe); string(b) != "new program" {
 		t.Error("not replaced")
 	}
-	// A download that doesn't match is refused.
-	sums = "0000000000000000000000000000000000000000000000000000000000000000  " + AssetName() + "\n"
-	if _, err := Update(context.Background(), l); err == nil {
-		t.Error("accepted a mismatched download")
+	// Everything below must fail before touching the program: Update
+	// would replace the test binary, so each case breaks a check.
+	refuse := func(what string) {
+		t.Helper()
+		l, err := CheckLatest(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Update(context.Background(), l); err == nil {
+			t.Fatalf("installed %s", what)
+		}
+	}
+	good := sums
+	bin = []byte("tampered program") // the list is signed, the file isn't on it
+	refuse("a file not on the signed list")
+	bin = []byte("new program")
+	sums = good + "0000000000000000000000000000000000000000000000000000000000000000  extra\n"
+	refuse("a SHA256SUMS that isn't the signed one")
+	sums, sig = good, sign("v98.0.0", good)
+	refuse("a signature for another tag")
+	other, _ := protocol.NewReleaseSigner(append(make([]byte, 31), 1))
+	sr, _ := other.Sign("v99.0.0", []byte(good))
+	sig, _ = json.Marshal(sr)
+	refuse("a release signed by another key")
+	withSig = false
+	refuse("an unsigned release")
+}
+
+// Batiyao refusing an unsigned build says what to do.
+func TestRefusedUnsigned(t *testing.T) {
+	err := refusal(protocol.Frame{Type: "refused", Error: json.RawMessage(`{"code":"UNSIGNED_BUILD","message":"x"}`)})
+	if r, ok := err.(*Refused); !ok || r.Code != CodeUnsignedBuild || err.Error() != "this build isn't one Batiyao signed; run batiyao-engine update" {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -92,7 +137,9 @@ func TestWatchReloads(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("no reload")
 		}
-		if ctx.Err() == nil {
+		select { // watch sends the reason, then stops the engine
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
 			t.Error("engine not stopped")
 		}
 		stop()
