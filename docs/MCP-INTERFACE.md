@@ -158,6 +158,9 @@ of rotation for 30 minutes, and the person is refunded in full.
 - **Your agreements are yours.** Using a provider or a hosted service is
   under your own account and terms with it. Only offer what those terms let
   you offer to other people.
+- **Official interfaces only.** Reach a provider only through its own
+  documented API and sign-in, never through another app's login or an
+  internal endpoint it tells developers not to use.
 - Every output carries a machine-readable AI-generated label, added by
   Batiyao. People's own voices and faces follow the rules on each capability
   page.
