@@ -75,7 +75,15 @@ or sign in elsewhere and bring the sign-in file here with `--import FILE`
 connected with `--account LABEL` (it becomes the server `chatgpt-<label>`);
 each keeps its own client ID and sign-in, and one whose sign-in expires
 withdraws only its own tools. `batiyao-engine remove chatgpt-<label>`
-revokes and deletes that one. `batiyao-engine add chatgpt --device-code` (engine 0.12.0 and later) signs
+revokes and deletes that one.
+`batiyao-engine add chatgpt [--account LABEL] --refresh` (engine 0.15.1 and
+later) enrols the account's tools again from its saved sign-in, with no new
+sign-in. It renews the tokens, asks OpenAI for the plan's models again, and
+runs the usual checks, so tools a newer engine offers (or the plan now has)
+are added and ones that are gone are dropped. It prints the agreement and
+the route's warning again. If the sign-in has expired or been revoked, it
+says so, and you sign in again. `--refresh` doesn't go with `--client-id`,
+`--redirect-uri`, `--import` or `--device-code`. `batiyao-engine add chatgpt --device-code` (engine 0.12.0 and later) signs
 in with a code you enter on any device instead, as OpenClaw does, so the
 machine needs no browser at all. Turn on device code sign-in in ChatGPT
 first (Settings → Security; OpenAI asks for it), or the sign-in is refused.
