@@ -33,7 +33,7 @@ Any MCP server works (any language, any SDK), on one of two transports:
 The engine speaks MCP `2025-06-18`: `initialize`, `notifications/initialized`,
 `tools/list` and `tools/call`.
 
-**Every call is its own session** (engine 0.10.0 and later). For each
+**Every call is its own session** (engine 0.11.0 and later). For each
 request the engine opens a new MCP session (`initialize`), makes one
 `tools/call`, and closes it (HTTP `DELETE` of the `Mcp-Session-Id`). No
 session, `Mcp-Session-Id` or connection state is shared between two
@@ -53,12 +53,16 @@ not a party to it.
 `batiyao-engine add chatgpt --client-id <your OpenAI app's client ID>`
 connects your ChatGPT plan through OpenAI's official **Sign in with
 ChatGPT**, using **your own app registration with OpenAI** (the engine
-carries no Batiyao client ID; whatever OpenAI requires of an app, such as
-approval for plan usage, is between you and OpenAI). Sign-in works in a
-browser, or on a machine without one by finishing it on another device
-(OpenAI's documented flow for that). Its tools are `text.generate` and
-`text.transform` (text, PDFs and pictures), with `batiyao/host`
-`external:openai` and `batiyao/model` `openai/<model>`, one tool per model
+carries no Batiyao client ID and takes only an `oaiapp_…` client ID;
+whatever OpenAI requires of an app, such as approval for plan usage, is
+between you and OpenAI). Sign-in works in a browser on this machine
+(`--redirect-uri`, which must be `http://127.0.0.1:<port>/auth/callback`,
+port 1455 by default). On a machine without a browser, use OpenAI's
+documented flow: sign in on another machine and bring the sign-in file here
+with `--import FILE` (or paste the address the browser landed on). Its
+tools, `generate_<model>` and `transform_<model>`, serve `text.generate`
+and `text.transform` (text, PDFs and pictures), with `batiyao/host`
+`external:openai` and `batiyao/model` `openai/<model>`, one pair per model
 your plan offers. On connect the engine prints: "Use is under your own
 agreement with OpenAI."
 
@@ -74,10 +78,10 @@ agreement with OpenAI."
   are never logged or written to disk.
 - Only your sign-in is kept: the provider's tokens, in the engine's
   owner-only config, never printed, refreshed automatically.
-  `batiyao-engine remove chatgpt` deletes them.
-- The provider's usage-limit errors are `UNSUPPORTED`. A sign-in that
-  expired and can't be refreshed takes the tools out of rotation until you
-  sign in again.
+  `batiyao-engine remove chatgpt` revokes the sign-in and deletes it.
+- The provider's usage-limit and availability errors are `UNSUPPORTED`. A
+  sign-in that expired and can't be refreshed takes the tools out of
+  rotation until you sign in again.
 
 ## 2. One tool per capability and model
 
