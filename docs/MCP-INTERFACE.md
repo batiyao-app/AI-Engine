@@ -81,7 +81,25 @@ machine needs no browser at all.
 
 > **`--device-code` is not Sign in with ChatGPT.** It uses the Codex CLI's sign-in and ChatGPT's own Codex endpoint (`chatgpt.com/backend-api`). OpenAI doesn't document or offer these to other apps, it may stop working at any time, and OpenAI may restrict an account that uses it. Whether to use it is yours, under your own agreement with OpenAI. The engine prints this when you connect.
 
-The stateless rules below apply unchanged on this route. Its tools, `generate_<model>` and
+The stateless rules below apply unchanged on this route.
+
+**Pictures** (`--device-code` only, engine 0.15.0 and later). A
+`--device-code` sign-in also offers `image.generate` and `image.edit` as
+`openai/gpt-image-2`, Via OpenAI, under the same warning. Sign in with
+ChatGPT doesn't allow image generation (OpenAI lists it under its preview
+limitations), so the other sign-ins offer text only. Each picture is its own
+standalone request under the same rules: `store: false`, nothing that links
+two calls, a fresh process per call.
+
+- `aspect_ratio` maps to a size: 1:1 1024x1024, 4:5 1024x1280,
+  9:16 1152x2048, 16:9 2048x1152. `count` makes that many requests, one
+  after another. `negative_prompt` and `style` are folded into the prompt.
+- `image.edit` sends the person's pictures (and `mask`, if given) with the
+  prompt. `operation` `change`, `restyle` and `extend` are offered;
+  `upscale` and `remove_background` answer `UNSUPPORTED`, and so does a
+  `strength` other than its default (0.6), since OpenAI has no such control.
+- `seed` can't be honoured (OpenAI has none), so a repeat may differ.
+- Plan limits are `UNSUPPORTED`, as for text. Its tools, `generate_<model>` and
 `transform_<model>`, serve `text.generate` and `text.transform` (text, PDFs
 and pictures), with `batiyao/host` `external:openai` and `batiyao/model`
 `openai/<model>`, one pair per model your plan offers. On connect the engine
