@@ -32,8 +32,13 @@ type tool struct {
 	Name, Kind, Slug string
 }
 
-func tools(models []Model) []tool {
+// ImageModel is the picture model a --device-code sign-in offers (Sign in
+// with ChatGPT doesn't allow image generation).
+const ImageModel = "gpt-image-2"
+
+func tools(c *Credentials) []tool {
 	var out []tool
+	models := c.Models
 	for _, m := range models {
 		if !modelTag.MatchString("openai/" + m.Slug) {
 			continue // a name Batiyao can't carry
@@ -42,6 +47,11 @@ func tools(models []Model) []tool {
 		out = append(out,
 			tool{Name: "generate_" + safe, Kind: "text.generate", Slug: m.Slug},
 			tool{Name: "transform_" + safe, Kind: "text.transform", Slug: m.Slug})
+	}
+	if c.Route == RouteDevice && len(out) > 0 {
+		out = append(out,
+			tool{Name: "generate_image_" + ImageModel, Kind: "image.generate", Slug: ImageModel},
+			tool{Name: "edit_image_" + ImageModel, Kind: "image.edit", Slug: ImageModel})
 	}
 	return out
 }
@@ -60,7 +70,7 @@ func Serve(ctx context.Context, a Account, in io.Reader, out io.Writer) error {
 	}
 	byName := map[string]tool{}
 	var list []map[string]any
-	for _, t := range tools(c.Models) {
+	for _, t := range tools(c) {
 		k, err := s.MCPKind(t.Kind)
 		if err != nil {
 			return err
@@ -101,7 +111,7 @@ func Serve(ctx context.Context, a Account, in io.Reader, out io.Writer) error {
 			if !ok {
 				result = fail("UNSUPPORTED", "no tool "+p.Name)
 			} else {
-				result = call(ctx, a, t, p.Arguments)
+				result = call(ctx, a, t, p.Arguments, c.Models)
 			}
 		default:
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32601, "message": "no such method"}})
@@ -130,6 +140,98 @@ type args struct {
 	Files       []file `json:"files"`
 	Language    string `json:"language"`
 	MaxTokens   int    `json:"max_tokens"`
+	// image.generate / image.edit
+	NegativePrompt string   `json:"negative_prompt"`
+	AspectRatio    string   `json:"aspect_ratio"`
+	Count          int      `json:"count"`
+	Style          string   `json:"style"`
+	Images         []file   `json:"images"`
+	Mask           *file    `json:"mask"`
+	Operation      string   `json:"operation"`
+	Strength       *float64 `json:"strength"`
+}
+
+// errNotOffered is a part of a kind this tool doesn't do: UNSUPPORTED, so
+// Batiyao tries another tool.
+type errNotOffered string
+
+func (e errNotOffered) Error() string { return string(e) }
+
+var sizes = map[string]string{"1:1": "1024x1024", "4:5": "1024x1280", "9:16": "1152x2048", "16:9": "2048x1152"}
+
+func dataURL(f file) (string, error) {
+	switch f.MimeType {
+	case "image/png", "image/jpeg", "image/webp":
+	default:
+		return "", fmt.Errorf("picture type %s isn't supported", f.MimeType)
+	}
+	if _, err := base64.StdEncoding.DecodeString(f.Data); err != nil {
+		return "", errors.New("a picture isn't valid base64")
+	}
+	return "data:" + f.MimeType + ";base64," + f.Data, nil
+}
+
+// imageRequest builds one standalone picture request on a chat model of
+// the plan, with OpenAI's image_generation tool (--device-code only).
+func imageRequest(t tool, a args, chatModel string) (map[string]any, error) {
+	if strings.TrimSpace(a.Prompt) == "" {
+		return nil, errors.New("no prompt")
+	}
+	prompt := a.Prompt
+	if a.Style != "" {
+		prompt += "\nStyle: " + a.Style
+	}
+	if a.NegativePrompt != "" {
+		prompt += "\nAvoid: " + a.NegativePrompt
+	}
+	img := map[string]any{"type": "image_generation", "model": ImageModel, "output_format": "png"}
+	content := []map[string]any{}
+	switch t.Kind {
+	case "image.generate":
+		size, ok := sizes[a.AspectRatio]
+		if !ok {
+			return nil, errors.New("aspect_ratio must be 1:1, 4:5, 9:16 or 16:9")
+		}
+		img["size"] = size
+	case "image.edit":
+		if len(a.Images) == 0 {
+			return nil, errors.New("no picture to edit")
+		}
+		op, ok := map[string]string{"": "", "change": "", "restyle": "Restyle the picture: ", "extend": "Extend the picture beyond its edges: "}[a.Operation]
+		if !ok {
+			return nil, errNotOffered("ChatGPT pictures don't do " + a.Operation)
+		}
+		if a.Strength != nil && *a.Strength != 0.6 {
+			return nil, errNotOffered("ChatGPT pictures can't set the edit strength")
+		}
+		prompt = op + prompt
+		img["size"] = "auto"
+		for _, f := range a.Images {
+			u, err := dataURL(f)
+			if err != nil {
+				return nil, err
+			}
+			content = append(content, map[string]any{"type": "input_image", "image_url": u})
+		}
+		if a.Mask != nil {
+			u, err := dataURL(*a.Mask)
+			if err != nil {
+				return nil, err
+			}
+			img["input_image_mask"] = map[string]any{"image_url": u}
+		}
+	}
+	content = append([]map[string]any{{"type": "input_text", "text": prompt}}, content...)
+	return map[string]any{
+		"model":               chatModel,
+		"instructions":        "Make the picture the person asks for.",
+		"input":               []any{map[string]any{"role": "user", "content": content}},
+		"tools":               []any{img},
+		"tool_choice":         map[string]any{"type": "image_generation"},
+		"parallel_tool_calls": false,
+		"store":               false,
+		"stream":              true,
+	}, nil
 }
 
 // request builds one standalone Responses request: store:false, nothing
@@ -192,10 +294,13 @@ func request(t tool, a args) (map[string]any, error) {
 }
 
 // call runs one request. Nothing of it is logged or written anywhere.
-func call(ctx context.Context, acct Account, t tool, raw json.RawMessage) any {
+func call(ctx context.Context, acct Account, t tool, raw json.RawMessage, models []Model) any {
 	var a args
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return fail("INVALID_INPUT", "the arguments could not be read")
+	}
+	if strings.HasPrefix(t.Kind, "image.") {
+		return callImage(ctx, acct, t, a, models)
 	}
 	body, err := request(t, a)
 	if err != nil {
@@ -216,26 +321,89 @@ func call(ctx context.Context, acct Account, t tool, raw json.RawMessage) any {
 		body["tools"], body["tool_choice"], body["parallel_tool_calls"] = []any{}, "auto", false
 	}
 	b, _ := json.Marshal(body)
-	text, perr := respond(ctx, c, b, a.MaxTokens)
-	var pe *providerError
-	if errors.As(perr, &pe) && pe.Status == http.StatusUnauthorized {
-		// The token was turned down: renew it once and try again.
-		if c, err = ForceRefresh(ctx, acct, c.AccessToken); err == nil {
-			text, perr = respond(ctx, c, b, a.MaxTokens)
-		} else if errors.Is(err, ErrSignedOut) {
-			return fail("UNSUPPORTED", "the supplier's ChatGPT sign-in has expired")
-		}
-	}
+	text, _, perr := send(ctx, acct, &c, b, a.MaxTokens, false)
 	if perr != nil {
-		if errors.As(perr, &pe) {
-			return fail(pe.batiyaoCode(), pe.message())
-		}
-		if errors.Is(perr, context.DeadlineExceeded) {
-			return fail("TIMEOUT", "ChatGPT took too long")
-		}
-		return fail("INTERNAL", "ChatGPT could not be reached")
+		return failure(perr)
 	}
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
+}
+
+// send runs one request, renewing a turned-down token once.
+func send(ctx context.Context, acct Account, c **Credentials, b []byte, maxTokens int, images bool) (string, []string, error) {
+	text, imgs, perr := respond(ctx, *c, b, maxTokens, images)
+	var pe *providerError
+	if errors.As(perr, &pe) && pe.Status == http.StatusUnauthorized {
+		nc, err := ForceRefresh(ctx, acct, (*c).AccessToken)
+		if err != nil {
+			if errors.Is(err, ErrSignedOut) {
+				return "", nil, errSignedOut
+			}
+			return "", nil, perr
+		}
+		*c = nc
+		text, imgs, perr = respond(ctx, nc, b, maxTokens, images)
+	}
+	return text, imgs, perr
+}
+
+var errSignedOut = errors.New("signed out")
+
+func failure(perr error) any {
+	var pe *providerError
+	switch {
+	case errors.Is(perr, errSignedOut):
+		return fail("UNSUPPORTED", "the supplier's ChatGPT sign-in has expired")
+	case errors.As(perr, &pe):
+		return fail(pe.batiyaoCode(), pe.message())
+	case errors.Is(perr, context.DeadlineExceeded):
+		return fail("TIMEOUT", "ChatGPT took too long")
+	}
+	return fail("INTERNAL", "ChatGPT could not be reached")
+}
+
+// callImage makes each picture with its own standalone request.
+func callImage(ctx context.Context, acct Account, t tool, a args, models []Model) any {
+	n := 1
+	if t.Kind == "image.generate" && a.Count > 1 {
+		n = min(a.Count, 4)
+	}
+	if len(models) == 0 {
+		return fail("UNSUPPORTED", "the ChatGPT plan offers no model")
+	}
+	if _, err := imageRequest(t, a, models[0].Slug); err != nil {
+		if _, ok := err.(errNotOffered); ok {
+			return fail("UNSUPPORTED", err.Error())
+		}
+		return fail("INVALID_INPUT", err.Error())
+	}
+	c, err := Refresh(ctx, acct)
+	if errors.Is(err, ErrSignedOut) {
+		return fail("UNSUPPORTED", "the supplier's ChatGPT sign-in has expired")
+	} else if err != nil {
+		return fail("INTERNAL", "the ChatGPT sign-in could not be refreshed")
+	}
+	if c.Route != RouteDevice {
+		return fail("UNSUPPORTED", "Sign in with ChatGPT doesn't allow image generation")
+	}
+	var content []any
+	m := 0 // the chat model that carries the request
+	for len(content) < n {
+		body, _ := imageRequest(t, a, models[m].Slug)
+		b, _ := json.Marshal(body)
+		_, imgs, perr := send(ctx, acct, &c, b, 0, true)
+		var pe *providerError
+		if errors.As(perr, &pe) && pe.Status == http.StatusBadRequest && strings.Contains(strings.ToLower(pe.Message), "not supported") && m+1 < len(models) {
+			m++ // this chat model can't carry it on the plan: the next one
+			continue
+		}
+		if perr != nil {
+			return failure(perr)
+		}
+		for _, d := range imgs {
+			content = append(content, map[string]any{"type": "image", "data": d, "mimeType": "image/png"})
+		}
+	}
+	return map[string]any{"content": content[:n]}
 }
 
 // providerError is an error OpenAI answered with.
@@ -311,7 +479,7 @@ func readError(resp *http.Response) error {
 // respond sends the request and reads the answer from the event stream.
 // Only response.completed is success. OpenAI takes no token limit on this
 // route, so the person's max_tokens is kept here: the answer stops there.
-func respond(ctx context.Context, c *Credentials, body []byte, maxTokens int) (string, error) {
+func respond(ctx context.Context, c *Credentials, body []byte, maxTokens int, images bool) (string, []string, error) {
 	var req *http.Request
 	if c.Route == RouteDevice {
 		// No session_id or conversation headers: nothing links two calls.
@@ -325,22 +493,30 @@ func respond(ctx context.Context, c *Credentials, body []byte, maxTokens int) (s
 	req.Header.Set("Accept", "text/event-stream")
 	resp, err := inferHTTP.Do(req)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", readError(resp)
+		return "", nil, readError(resp)
 	}
 	limit := maxTokens * 4 // about four characters a token
+	if images {
+		limit = 1 << 30
+	}
 	var text strings.Builder
+	var pics []string
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	var data bytes.Buffer
 	handle := func() (done bool, err error) {
 		defer data.Reset()
 		var ev struct {
-			Type     string `json:"type"`
-			Delta    string `json:"delta"`
+			Type  string `json:"type"`
+			Delta string `json:"delta"`
+			Item  *struct {
+				Type   string `json:"type"`
+				Result string `json:"result"`
+			} `json:"item"`
 			Code     string `json:"code"`
 			Message  string `json:"message"`
 			Response *struct {
@@ -362,7 +538,20 @@ func respond(ctx context.Context, c *Credentials, body []byte, maxTokens int) (s
 			if utf8.RuneCountInString(text.String()) >= limit {
 				return true, nil // the person's limit: stop here
 			}
+		case "response.output_item.done":
+			if ev.Item != nil && ev.Item.Type == "image_generation_call" && ev.Item.Result != "" {
+				// Only real PNG bytes go back (Batiyao checks every file's type).
+				if b, err := base64.StdEncoding.DecodeString(ev.Item.Result); err == nil && bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")) {
+					pics = append(pics, ev.Item.Result)
+				}
+			}
 		case "response.completed":
+			if images {
+				if len(pics) == 0 {
+					return true, &providerError{Status: http.StatusOK, Code: "no_image", Message: "ChatGPT made no picture"}
+				}
+				return true, nil
+			}
 			if strings.TrimSpace(text.String()) == "" {
 				return true, &providerError{Status: http.StatusOK, Code: "empty_answer", Message: "ChatGPT answered with no text"}
 			}
@@ -393,23 +582,23 @@ func respond(ctx context.Context, c *Credentials, body []byte, maxTokens int) (s
 			data.WriteString(strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
 		case line == "" && data.Len() > 0:
 			if done, err := handle(); err != nil {
-				return "", err
+				return "", nil, err
 			} else if done {
-				return truncate(text.String(), limit), nil
+				return truncate(text.String(), limit), pics, nil
 			}
 		}
 	}
 	if data.Len() > 0 {
 		if done, err := handle(); err != nil {
-			return "", err
+			return "", nil, err
 		} else if done {
-			return truncate(text.String(), limit), nil
+			return truncate(text.String(), limit), pics, nil
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return "", &providerError{Status: http.StatusOK, Code: "stream_ended", Message: "the answer ended before it was complete"}
+	return "", nil, &providerError{Status: http.StatusOK, Code: "stream_ended", Message: "the answer ended before it was complete"}
 }
 
 func truncate(s string, limit int) string {

@@ -60,7 +60,7 @@ func DeviceLogin(ctx context.Context, out io.Writer) (*Credentials, error) {
 		return nil, err
 	}
 	if st != http.StatusOK {
-		return nil, fmt.Errorf("OpenAI didn't give a device code (HTTP %d); --device-code may no longer work, use the browser sign-in instead", st)
+		return nil, deviceRefused(st, b)
 	}
 	var uc struct {
 		DeviceAuthID string `json:"device_auth_id"`
@@ -118,7 +118,7 @@ func DeviceLogin(ctx context.Context, out io.Writer) (*Credentials, error) {
 		case http.StatusForbidden, http.StatusNotFound:
 			// not entered yet
 		default:
-			return nil, fmt.Errorf("the device sign-in was declined or failed (HTTP %d)", st)
+			return nil, deviceRefused(st, b)
 		}
 	}
 	tok, err := tokenAt(ctx, "/oauth/token", url.Values{
@@ -193,4 +193,45 @@ func listCodexModels(ctx context.Context, c *Credentials) ([]Model, error) {
 	}
 	defer resp.Body.Close()
 	return parseModels(resp)
+}
+
+// SecuritySettings is where a ChatGPT account turns device code sign-in on.
+const SecuritySettings = "https://chatgpt.com/#settings/Security"
+
+// deviceRefused passes on what OpenAI said, in the engine's words.
+func deviceRefused(status int, body []byte) error {
+	var e struct {
+		Error   any    `json:"error"`
+		Message string `json:"message"`
+		Detail  string `json:"detail"`
+	}
+	_ = json.Unmarshal(body, &e)
+	msg := e.Message
+	switch v := e.Error.(type) {
+	case string:
+		if msg == "" {
+			msg = v
+		}
+	case map[string]any:
+		if m, _ := v["message"].(string); m != "" {
+			msg = m
+		}
+	}
+	if msg == "" {
+		msg = e.Detail
+	}
+	msg = strings.Join(strings.Fields(msg), " ")
+	if len(msg) > 400 {
+		msg = msg[:400]
+	}
+	// OpenAI's text names the Codex CLI's command; this is the engine's.
+	msg = strings.ReplaceAll(msg, "codex login --device-auth", "batiyao-engine add chatgpt --device-code")
+	low := strings.ToLower(msg)
+	if strings.Contains(low, "device code") && (strings.Contains(low, "enable") || strings.Contains(low, "settings")) {
+		return fmt.Errorf("OpenAI: %s\nTurn on device code sign-in at %s (Settings → Security), then run batiyao-engine add chatgpt --device-code again", msg, SecuritySettings)
+	}
+	if msg != "" {
+		return fmt.Errorf("OpenAI turned down the device sign-in (HTTP %d): %s", status, msg)
+	}
+	return fmt.Errorf("OpenAI turned down the device sign-in (HTTP %d). If device code sign-in is off for your ChatGPT account, turn it on at %s (Settings → Security); otherwise use the browser sign-in", status, SecuritySettings)
 }

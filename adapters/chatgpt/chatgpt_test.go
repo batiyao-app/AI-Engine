@@ -2,6 +2,7 @@ package chatgpt
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -10,6 +11,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/batiyao-app/AI-Engine/spec"
+	"image"
+	"image/png"
 	"io"
 	"math/big"
 	"net/http"
@@ -461,7 +465,7 @@ func TestDeviceCode(t *testing.T) {
 		return enc(map[string]any{"alg": "none"}) + "." + enc(map[string]any{accountClaim: map[string]any{"chatgpt_account_id": acct}, "email": "d@example.com"}) + ".sig"
 	}
 	var mu sync.Mutex
-	polls := 0
+	polls, rejectFirst := 0, false
 	var bodies []map[string]any
 	var hdrs []http.Header
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -495,12 +499,22 @@ func TestDeviceCode(t *testing.T) {
 				w.WriteHeader(401)
 				return
 			}
-			json.NewEncoder(w).Encode(map[string]any{"models": []any{map[string]any{"slug": "gpt-codex-test", "visibility": "list"}}})
+			json.NewEncoder(w).Encode(map[string]any{"models": []any{map[string]any{"slug": "gpt-codex-test", "visibility": "list"}, map[string]any{"slug": "gpt-codex-two", "visibility": "list"}}})
 		case "/codex/responses":
 			var b map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&b)
 			bodies, hdrs = append(bodies, b), append(hdrs, r.Header.Clone())
 			w.Header().Set("Content-Type", "text/event-stream")
+			if tl, _ := b["tools"].([]any); len(tl) == 1 {
+				if b["model"] == "gpt-codex-test" && rejectFirst {
+					w.WriteHeader(400)
+					json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "invalid_request_error", "message": "The 'gpt-codex-test' model is not supported when using Codex with a ChatGPT account."}})
+					return
+				}
+				item, _ := json.Marshal(map[string]any{"type": "response.output_item.done", "item": map[string]any{"type": "image_generation_call", "result": base64.StdEncoding.EncodeToString(tinyPNG())}})
+				fmt.Fprintf(w, "data: %s\n\ndata: {\"type\":\"response.completed\"}\n\n", item)
+				return
+			}
 			fmt.Fprint(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\ndata: {\"type\":\"response.completed\"}\n\n")
 		}
 	}))
@@ -517,7 +531,7 @@ func TestDeviceCode(t *testing.T) {
 	if !strings.Contains(out.String(), "ABCD-1234") || !strings.Contains(out.String(), "auth.openai.com/codex/device") {
 		t.Errorf("code not shown: %s", out.String())
 	}
-	if c.Route != RouteDevice || c.AccountID != "acc-1" || len(c.Models) != 1 || c.Email != "d@example.com" {
+	if c.Route != RouteDevice || c.AccountID != "acc-1" || len(c.Models) != 2 || c.Email != "d@example.com" {
 		t.Fatalf("credentials: %+v", c)
 	}
 	home := t.TempDir()
@@ -530,8 +544,81 @@ func TestDeviceCode(t *testing.T) {
 			t.Errorf("call %d: %q %q", i, text, code)
 		}
 	}
+	// Pictures: offered on this route, each its own standalone request.
+	names := map[string]bool{}
+	for _, tl := range r[0]["result"].(map[string]any)["tools"].([]any) {
+		names[tl.(map[string]any)["name"].(string)] = true
+	}
+	if !names["generate_image_gpt-image-2"] || !names["edit_image_gpt-image-2"] {
+		t.Fatalf("image tools not offered: %v", names)
+	}
+	mu.Lock()
+	rejectFirst = true // the plan's first model can't carry pictures: the next one does
+	mu.Unlock()
+	pic := base64.StdEncoding.EncodeToString([]byte("\x89PNG in"))
+	ri := mcp(t, home,
+		map[string]any{"name": "generate_image_gpt-image-2", "arguments": map[string]any{"prompt": "a cat", "aspect_ratio": "16:9", "count": 2}},
+		map[string]any{"name": "edit_image_gpt-image-2", "arguments": map[string]any{"prompt": "make it blue", "images": []any{map[string]any{"data": pic, "mime_type": "image/png"}}}},
+		map[string]any{"name": "generate_image_gpt-image-2", "arguments": map[string]any{"prompt": "a cat", "aspect_ratio": "3:2"}})
+	for i, want := range []int{2, 1} {
+		res, _ := ri[i+1]["result"].(map[string]any)
+		content, _ := res["content"].([]any)
+		if len(content) != want {
+			t.Fatalf("picture call %d: %v", i+1, ri[i+1])
+		}
+		for _, c := range content {
+			if c.(map[string]any)["type"] != "image" || c.(map[string]any)["mimeType"] != "image/png" {
+				t.Errorf("not a png: %v", c)
+			}
+		}
+	}
+	if _, code := result(ri[3]); code != "INVALID_INPUT" {
+		t.Errorf("bad aspect ratio: %q", code)
+	}
+	// What it doesn't do is UNSUPPORTED, never silently ignored.
+	ru := mcp(t, home,
+		map[string]any{"name": "edit_image_gpt-image-2", "arguments": map[string]any{"prompt": "x", "operation": "upscale", "images": []any{map[string]any{"data": pic, "mime_type": "image/png"}}}},
+		map[string]any{"name": "edit_image_gpt-image-2", "arguments": map[string]any{"prompt": "x", "strength": 0.9, "images": []any{map[string]any{"data": pic, "mime_type": "image/png"}}}})
+	for i := 1; i <= 2; i++ {
+		if _, code := result(ru[i]); code != "UNSUPPORTED" {
+			t.Errorf("call %d: %q", i, code)
+		}
+	}
+	// Batiyao's own sample calls pass its output checks.
+	sp, _ := spec.Load()
+	for _, k := range []string{"image.generate", "image.edit"} {
+		args, err := sp.SampleArguments(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := map[string]string{"image.generate": "generate_image_gpt-image-2", "image.edit": "edit_image_gpt-image-2"}[k]
+		rs := mcp(t, home, map[string]any{"name": name, "arguments": json.RawMessage(args)})
+		raw, _ := json.Marshal(rs[1]["result"])
+		res, files, err := spec.FromMCP(k, "openai/gpt-image-2", raw)
+		if err != nil {
+			t.Fatalf("%s sample: %v", k, err)
+		}
+		if err := sp.CheckOutput(k, res, files, args); err != nil {
+			t.Errorf("%s sample fails Batiyao's check: %v", k, err)
+		}
+	}
 	mu.Lock()
 	defer mu.Unlock()
+	var imageCalls int
+	for _, b := range bodies {
+		tl, _ := b["tools"].([]any)
+		if len(tl) != 1 {
+			continue
+		}
+		imageCalls++
+		tool := tl[0].(map[string]any)
+		if tool["type"] != "image_generation" || tool["model"] != "gpt-image-2" {
+			t.Errorf("image tool: %v", tool)
+		}
+	}
+	if imageCalls != 1+2+1+1+3+2 { // + the samples (generate asks for 2), each turned down once // one turned down, two pictures, the edit (on the second model)
+		t.Errorf("%d picture requests", imageCalls)
+	}
 	for i, b := range bodies {
 		if b["store"] != false {
 			t.Error("store not false")
@@ -552,5 +639,42 @@ func TestDeviceCode(t *testing.T) {
 	}
 	if _, err := Import(context.Background(), acct(home).Path(), ""); err == nil {
 		t.Error("imported a --device-code sign-in")
+	}
+}
+
+// Sign in with ChatGPT doesn't allow image generation: text tools only.
+func TestNoPicturesOnSignInWithChatGPT(t *testing.T) {
+	ms := []Model{{Slug: "gpt-x"}}
+	for _, tl := range tools(&Credentials{Models: ms}) {
+		if strings.HasPrefix(tl.Kind, "image.") {
+			t.Errorf("offered %s", tl.Name)
+		}
+	}
+	if n := len(tools(&Credentials{Route: RouteDevice, Models: ms})); n != 4 {
+		t.Errorf("--device-code offers %d tools, want 4", n)
+	}
+}
+
+func tinyPNG() []byte {
+	var b bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	_ = png.Encode(&b, img)
+	return b.Bytes()
+}
+
+// OpenAI's "turn device code sign-in on" answer reaches the supplier, with
+// where to do it and the engine's own command.
+func TestDeviceCodeSwitchedOff(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(403)
+		fmt.Fprint(w, `{"error":{"message":"Enable device code sign-in for Codex, Excel, PowerPoint, and Word in ChatGPT Security Settings, then run \"codex login --device-auth\" again."}}`)
+	}))
+	defer srv.Close()
+	old := AuthBase
+	AuthBase = srv.URL
+	defer func() { AuthBase = old }()
+	_, err := DeviceLogin(context.Background(), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), SecuritySettings) || !strings.Contains(err.Error(), "batiyao-engine add chatgpt --device-code") || strings.Contains(err.Error(), "codex login") {
+		t.Errorf("%v", err)
 	}
 }

@@ -11,8 +11,9 @@ import (
 // CodeUnsignedBuild is Batiyao refusing a build it didn't sign.
 const CodeUnsignedBuild = "UNSIGNED_BUILD"
 
-// UnsignedRetry is how long an unsigned build waits before trying again.
-var UnsignedRetry = 30 * time.Minute
+// UnsignedRetry is how long a refused build waits before trying again (a
+// new release is accepted once Batiyao has signed it).
+var UnsignedRetry = 5 * time.Minute
 
 // Refused is Batiyao declining the hello.
 type Refused struct{ Code, Message string }
