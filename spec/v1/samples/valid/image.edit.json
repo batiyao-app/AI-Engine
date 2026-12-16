@@ -10,7 +10,6 @@
       }
     ],
     "prompt": "Make it a watercolour",
-    "operation": "restyle",
-    "strength": 0.7
+    "operation": "restyle"
   }
 }

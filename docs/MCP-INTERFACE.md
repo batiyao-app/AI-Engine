@@ -77,7 +77,8 @@ each keeps its own client ID and sign-in, and one whose sign-in expires
 withdraws only its own tools. `batiyao-engine remove chatgpt-<label>`
 revokes and deletes that one. `batiyao-engine add chatgpt --device-code` (engine 0.12.0 and later) signs
 in with a code you enter on any device instead, as OpenClaw does, so the
-machine needs no browser at all.
+machine needs no browser at all. Turn on device code sign-in in ChatGPT
+first (Settings → Security; OpenAI asks for it), or the sign-in is refused.
 
 > **`--device-code` is not Sign in with ChatGPT.** It uses the Codex CLI's sign-in and ChatGPT's own Codex endpoint (`chatgpt.com/backend-api`). OpenAI doesn't document or offer these to other apps, it may stop working at any time, and OpenAI may restrict an account that uses it. Whether to use it is yours, under your own agreement with OpenAI. The engine prints this when you connect.
 

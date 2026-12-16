@@ -135,8 +135,7 @@ The call:
         }
       ],
       "operation": "restyle",
-      "prompt": "Make it a watercolour",
-      "strength": 0.7
+      "prompt": "Make it a watercolour"
     },
     "name": "\u003cyour tool\u003e"
   }
