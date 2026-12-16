@@ -22,10 +22,10 @@ func TestMain(m *testing.M) {
 		serveStdioPID()
 		return
 	}
-	if len(os.Args) == 4 && os.Args[1] == "adapter" && os.Args[2] == ChatGPTServer {
+	if len(os.Args) == 5 && os.Args[1] == "adapter" && os.Args[2] == "chatgpt" {
 		// The engine started its built-in adapter (here: the test binary).
 		chatgpt.APIBase, chatgpt.AuthBase = os.Getenv("BATIYAO_TEST_OPENAI_API"), os.Getenv("BATIYAO_TEST_OPENAI_AUTH")
-		if err := chatgpt.Serve(context.Background(), os.Args[3], os.Stdin, os.Stdout); err != nil {
+		if err := chatgpt.Serve(context.Background(), chatgpt.Account{Home: os.Args[3], Name: os.Args[4]}, os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

@@ -32,6 +32,9 @@ type fakeOpenAI struct {
 	access    string // the valid access token
 	refresh   string // the valid refresh token
 	used      map[string]bool
+	client    string // the client ID tokens are issued to
+	issue     string // a client ID the callback issues (dynamic registration)
+	hints     url.Values
 	deny401   bool // the next /responses answers 401
 	killGrant bool // refreshes fail with invalid_grant
 	bodies    []map[string]any
@@ -42,7 +45,7 @@ const clientID = "oaiapp_test123"
 
 func newFake(t *testing.T) *fakeOpenAI {
 	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	f := &fakeOpenAI{t: t, key: key, used: map[string]bool{}}
+	f := &fakeOpenAI{t: t, key: key, used: map[string]bool{}, client: clientID}
 	f.auth = httptest.NewServer(http.HandlerFunc(f.authHandler))
 	f.api = httptest.NewServer(http.HandlerFunc(f.apiHandler))
 	oldA, oldP := AuthBase, APIBase
@@ -54,13 +57,13 @@ func newFake(t *testing.T) *fakeOpenAI {
 func (f *fakeOpenAI) idToken() string {
 	enc := func(v any) string { b, _ := json.Marshal(v); return base64.RawURLEncoding.EncodeToString(b) }
 	h := enc(map[string]any{"alg": "RS256", "kid": "k1"})
-	p := enc(map[string]any{"iss": "https://auth.openai.com", "sub": "user-1", "aud": clientID, "exp": time.Now().Add(time.Hour).Unix(), "nonce": f.nonce, "email": "s@example.com"})
+	p := enc(map[string]any{"iss": "https://auth.openai.com", "sub": "user-1", "aud": f.client, "exp": time.Now().Add(time.Hour).Unix(), "nonce": f.nonce, "email": "s@example.com"})
 	sum := sha256.Sum256([]byte(h + "." + p))
 	sig, _ := rsa.SignPKCS1v15(rand.Reader, f.key, crypto.SHA256, sum[:])
 	return h + "." + p + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
-func (f *fakeOpenAI) issue() map[string]any {
+func (f *fakeOpenAI) tokens() map[string]any {
 	f.access, f.refresh = "at-"+fmt.Sprint(time.Now().UnixNano()), "rt-"+fmt.Sprint(time.Now().UnixNano())
 	return map[string]any{"access_token": f.access, "refresh_token": f.refresh, "id_token": f.idToken(), "token_type": "Bearer", "expires_in": 3600,
 		"scope": "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"}
@@ -75,7 +78,7 @@ func (f *fakeOpenAI) authHandler(w http.ResponseWriter, r *http.Request) {
 			"n": base64.RawURLEncoding.EncodeToString(f.key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(f.key.E)).Bytes())}}})
 	case "/api/accounts/oauth/token":
 		_ = r.ParseForm()
-		if r.Form.Get("client_id") != clientID || r.Form.Get("resource") != "https://api.openai.com/v1" {
+		if r.Form.Get("client_id") != f.client || r.Form.Get("resource") != "https://api.openai.com/v1" {
 			w.WriteHeader(400)
 			json.NewEncoder(w).Encode(map[string]any{"error": "invalid_client"})
 			return
@@ -97,7 +100,7 @@ func (f *fakeOpenAI) authHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			f.used[rt] = true
 		}
-		json.NewEncoder(w).Encode(f.issue())
+		json.NewEncoder(w).Encode(f.tokens())
 	case "/oauth/revoke":
 		w.WriteHeader(200)
 	default:
@@ -152,7 +155,10 @@ func (f *fakeOpenAI) apiHandler(w http.ResponseWriter, r *http.Request) {
 func (f *fakeOpenAI) browser(link string) error {
 	u, _ := url.Parse(link)
 	q := u.Query()
-	for k, want := range map[string]string{"client_id": clientID, "response_type": "code", "code_challenge_method": "S256",
+	f.mu.Lock()
+	f.hints = q
+	f.mu.Unlock()
+	for k, want := range map[string]string{"response_type": "code", "code_challenge_method": "S256",
 		"resource": "https://api.openai.com/v1", "scope": scopes} {
 		if q.Get(k) != want {
 			f.t.Errorf("authorize %s = %q, want %q", k, q.Get(k), want)
@@ -165,7 +171,11 @@ func (f *fakeOpenAI) browser(link string) error {
 	f.challenge, f.nonce = q.Get("code_challenge"), q.Get("nonce")
 	f.mu.Unlock()
 	go func() {
-		cb := q.Get("redirect_uri") + "?" + url.Values{"code": {"the-code"}, "state": {q.Get("state")}, "client_id": {clientID}}.Encode()
+		v := url.Values{"code": {"the-code"}, "state": {q.Get("state")}}
+		if f.issue != "" {
+			v.Set("client_id", f.issue)
+		}
+		cb := q.Get("redirect_uri") + "?" + v.Encode()
 		if resp, err := http.Get(cb); err == nil {
 			resp.Body.Close()
 		}
@@ -174,6 +184,7 @@ func (f *fakeOpenAI) browser(link string) error {
 }
 
 func login(t *testing.T, f *fakeOpenAI, home string) *Credentials {
+	f.issue = clientID
 	c, err := Login(context.Background(), LoginOptions{ClientID: clientID, RedirectURI: "http://127.0.0.1:0/auth/callback", Home: home, Out: io.Discard, Open: f.browser})
 	if err == nil {
 		return c
@@ -197,10 +208,12 @@ func TestLoginRefusesBadInputs(t *testing.T) {
 }
 
 // mcp runs the adapter as the engine would and answers one call per run.
+func acct(home string) Account { return Account{Home: home, Name: DefaultName} }
+
 func mcp(t *testing.T, home string, calls ...map[string]any) []map[string]any {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	go func() { _ = Serve(context.Background(), home, inR, outW); outW.Close() }()
+	go func() { _ = Serve(context.Background(), acct(home), inR, outW); outW.Close() }()
 	enc := json.NewEncoder(inW)
 	dec := bufio.NewScanner(outR)
 	dec.Buffer(make([]byte, 1<<20), 16<<20)
@@ -241,10 +254,10 @@ func TestConnectAndServeStateless(t *testing.T) {
 	if c.Subject != "user-1" || len(c.Models) != 2 || c.Models[0].Slug != "gpt-test" {
 		t.Fatalf("credentials: %+v", c)
 	}
-	if err := Save(home, c); err != nil {
+	if err := Save(acct(home), c); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := os.Stat(Path(home)); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(acct(home).Path()); st.Mode().Perm() != 0o600 {
 		t.Errorf("credentials readable by others: %v", st.Mode())
 	}
 
@@ -318,7 +331,7 @@ func TestConnectAndServeStateless(t *testing.T) {
 	// Nothing but the sign-in and the host id is on disk.
 	ents, _ := os.ReadDir(home)
 	for _, e := range ents {
-		if e.Name() != credFile && e.Name() != hostIDFile {
+		if e.Name() != DefaultName+".json" && e.Name() != hostIDFile {
 			t.Errorf("left on disk: %s", e.Name())
 		}
 	}
@@ -328,7 +341,7 @@ func TestRefreshAndSignOut(t *testing.T) {
 	f := newFake(t)
 	home := t.TempDir()
 	c := login(t, f, home)
-	_ = Save(home, c)
+	_ = Save(acct(home), c)
 
 	// OpenAI turns the token down once: the adapter renews it and goes on.
 	f.mu.Lock()
@@ -338,7 +351,7 @@ func TestRefreshAndSignOut(t *testing.T) {
 	if _, code := result(r[1]); code != "" {
 		t.Fatalf("after a refused token: %q", code)
 	}
-	c2, _ := Load(home)
+	c2, _ := Load(acct(home))
 	if c2.RefreshToken == c.RefreshToken || c2.AccessToken == c.AccessToken {
 		t.Error("tokens not rotated and saved")
 	}
@@ -351,7 +364,7 @@ func TestRefreshAndSignOut(t *testing.T) {
 	if _, code := result(r[1]); code != "UNSUPPORTED" {
 		t.Errorf("expired sign-in = %q, want UNSUPPORTED", code)
 	}
-	if !SignedOut(home) {
+	if !SignedOut(acct(home)) {
 		t.Error("not marked signed out")
 	}
 }
@@ -360,9 +373,9 @@ func TestImportKeepsThisHost(t *testing.T) {
 	f := newFake(t)
 	laptop, vm := t.TempDir(), t.TempDir()
 	c := login(t, f, laptop)
-	_ = Save(laptop, c)
+	_ = Save(acct(laptop), c)
 	vmID, _ := HostID(vm)
-	got, err := Import(context.Background(), Path(laptop), clientID)
+	got, err := Import(context.Background(), acct(laptop).Path(), clientID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +389,168 @@ func TestImportKeepsThisHost(t *testing.T) {
 	if laptopID == vmID {
 		t.Error("two machines share a host id")
 	}
-	if _, err := Import(context.Background(), Path(laptop), "oaiapp_other"); err == nil {
+	if _, err := Import(context.Background(), acct(laptop).Path(), "oaiapp_other"); err == nil {
 		t.Error("imported a sign-in made with another client ID")
+	}
+}
+
+// Without --client-id, OpenAI registers the engine on first sign-in and
+// issues the supplier's own client ID; signing in again reuses it.
+func TestSignInWithoutClientID(t *testing.T) {
+	f := newFake(t)
+	home := t.TempDir()
+	f.client, f.issue = "oaiapp_issued42", "oaiapp_issued42"
+	c, err := Login(context.Background(), LoginOptions{Home: home, Out: io.Discard, Open: f.browser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ClientID != "oaiapp_issued42" || c.Registered || c.RedirectURI != "" {
+		t.Fatalf("credentials: %+v", c)
+	}
+	f.mu.Lock()
+	h := f.hints
+	f.mu.Unlock()
+	if h.Get("client_id") != "dynamic_agent_client" || h.Get("agent_name_hint") != "Batiyao AI Engine" {
+		t.Errorf("first sign-in: client_id %q, agent_name_hint %q", h.Get("client_id"), h.Get("agent_name_hint"))
+	}
+	if !strings.HasPrefix(h.Get("redirect_uri"), "http://127.0.0.1:") || strings.HasSuffix(h.Get("redirect_uri"), ":0/auth/callback") {
+		t.Errorf("callback isn't a real free port: %s", h.Get("redirect_uri"))
+	}
+
+	// Again, on the same account: the issued ID, no new registration.
+	f.issue = ""
+	if _, err := Login(context.Background(), LoginOptions{Issued: c.ClientID, Home: home, Out: io.Discard, Open: f.browser}); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	h = f.hints
+	f.mu.Unlock()
+	if h.Get("client_id") != "oaiapp_issued42" || h.Has("agent_name_hint") || h.Has("id_token_hint") {
+		t.Errorf("re-sign-in: %v", h)
+	}
+
+	// A registration OpenAI didn't finish (no client ID issued) is refused.
+	if _, err := Login(context.Background(), LoginOptions{Home: home, Out: io.Discard, Open: f.browser}); err == nil {
+		t.Error("accepted a sign-in with no issued client ID")
+	}
+	// --redirect-uri is only for a registered app.
+	if _, err := Login(context.Background(), LoginOptions{RedirectURI: DefaultRedirectURI, Home: home, Out: io.Discard}); err == nil {
+		t.Error("accepted --redirect-uri without --client-id")
+	}
+}
+
+func TestAccountNames(t *testing.T) {
+	for label, want := range map[string]string{"": "chatgpt", "work": "chatgpt-work"} {
+		if got, err := AccountName(label); err != nil || got != want {
+			t.Errorf("AccountName(%q) = %q %v", label, got, err)
+		}
+	}
+	if _, err := AccountName("Work Account"); err == nil {
+		t.Error("accepted a label with spaces")
+	}
+	if !IsAccountName("chatgpt-work") || IsAccountName("chatgptwork") || IsAccountName("other") {
+		t.Error("IsAccountName")
+	}
+}
+
+// --device-code: a code on any device, then ChatGPT's Codex endpoint, with
+// the same stateless request.
+func TestDeviceCode(t *testing.T) {
+	enc := func(v any) string { b, _ := json.Marshal(v); return base64.RawURLEncoding.EncodeToString(b) }
+	jwt := func(acct string) string {
+		return enc(map[string]any{"alg": "none"}) + "." + enc(map[string]any{accountClaim: map[string]any{"chatgpt_account_id": acct}, "email": "d@example.com"}) + ".sig"
+	}
+	var mu sync.Mutex
+	polls := 0
+	var bodies []map[string]any
+	var hdrs []http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/accounts/deviceauth/usercode":
+			var b map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			if b["client_id"] != codexClientID {
+				w.WriteHeader(400)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"device_auth_id": "da1", "user_code": "ABCD-1234", "interval": "1"})
+		case "/api/accounts/deviceauth/token":
+			if polls++; polls < 2 {
+				w.WriteHeader(403) // not entered yet
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"authorization_code": "ac", "code_verifier": "cv"})
+		case "/oauth/token":
+			_ = r.ParseForm()
+			if r.Form.Get("client_id") != codexClientID || (r.Form.Get("grant_type") == "authorization_code" && (r.Form.Get("code") != "ac" || r.Form.Get("redirect_uri") != deviceCallback)) {
+				w.WriteHeader(400)
+				json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"})
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"access_token": jwt("acc-1"), "refresh_token": "r", "id_token": jwt("acc-1"), "expires_in": 3600})
+		case "/codex/models":
+			if r.Header.Get("chatgpt-account-id") != "acc-1" {
+				w.WriteHeader(401)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"models": []any{map[string]any{"slug": "gpt-codex-test", "visibility": "list"}}})
+		case "/codex/responses":
+			var b map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			bodies, hdrs = append(bodies, b), append(hdrs, r.Header.Clone())
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\ndata: {\"type\":\"response.completed\"}\n\n")
+		}
+	}))
+	defer srv.Close()
+	oldA, oldC := AuthBase, CodexBase
+	AuthBase, CodexBase = srv.URL, srv.URL+"/codex"
+	defer func() { AuthBase, CodexBase = oldA, oldC }()
+
+	var out strings.Builder
+	c, err := DeviceLogin(context.Background(), &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "ABCD-1234") || !strings.Contains(out.String(), "auth.openai.com/codex/device") {
+		t.Errorf("code not shown: %s", out.String())
+	}
+	if c.Route != RouteDevice || c.AccountID != "acc-1" || len(c.Models) != 1 || c.Email != "d@example.com" {
+		t.Fatalf("credentials: %+v", c)
+	}
+	home := t.TempDir()
+	_ = Save(acct(home), c)
+	r := mcp(t, home,
+		map[string]any{"name": "generate_gpt-codex-test", "arguments": map[string]any{"prompt": "a"}},
+		map[string]any{"name": "generate_gpt-codex-test", "arguments": map[string]any{"prompt": "b"}})
+	for i := 1; i <= 2; i++ {
+		if text, code := result(r[i]); text != "ok" || code != "" {
+			t.Errorf("call %d: %q %q", i, text, code)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for i, b := range bodies {
+		if b["store"] != false {
+			t.Error("store not false")
+		}
+		for _, k := range []string{"previous_response_id", "conversation", "prompt_cache_key", "user", "metadata"} {
+			if _, ok := b[k]; ok {
+				t.Errorf("request carries %s", k)
+			}
+		}
+		for _, h := range []string{"session_id", "x-client-request-id", "conversation_id"} {
+			if hdrs[i].Get(h) != "" {
+				t.Errorf("request carries the %s header", h)
+			}
+		}
+		if hdrs[i].Get("chatgpt-account-id") != "acc-1" {
+			t.Error("no account header")
+		}
+	}
+	if _, err := Import(context.Background(), acct(home).Path(), ""); err == nil {
+		t.Error("imported a --device-code sign-in")
 	}
 }

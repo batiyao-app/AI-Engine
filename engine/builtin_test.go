@@ -49,7 +49,7 @@ func TestChatGPTAdapter(t *testing.T) {
 	}
 	creds := &chatgpt.Credentials{ClientID: "oaiapp_x", AccessToken: "at-1", RefreshToken: "rt-1",
 		ExpiresAt: time.Now().Add(time.Hour), Models: []chatgpt.Model{{Slug: "gpt-test"}}}
-	reports, err := e.AddChatGPT(context.Background(), creds, true, func(string) {})
+	reports, err := e.AddChatGPT(context.Background(), ChatGPTServer, creds, true, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,22 +99,45 @@ func TestChatGPTAdapter(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// The sign-in expires for good: the tools leave rotation.
-	c, _ := chatgpt.Load(e.home)
-	c.SignedOut = true
-	_ = chatgpt.Save(e.home, c)
-	if n := len(e2.offered()); n != 0 {
-		t.Errorf("offered %d tools while signed out", n)
-	}
-
-	// remove chatgpt deletes the sign-in and the tools.
-	if err := e2.RemoveChatGPT(context.Background()); err != nil {
+	// A second account, with its own sign-in and tools.
+	creds2 := *creds
+	creds2.ClientID = "oaiapp_y"
+	if _, err := e2.AddChatGPT(context.Background(), "chatgpt-work", &creds2, false, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(chatgpt.Path(e.home)); !os.IsNotExist(err) {
+	// Restarted, as `add` asks, it offers both accounts' tools.
+	if e2, err = Open(e.home); err != nil {
+		t.Fatal(err)
+	}
+	if len(e2.offered()) != 4 {
+		t.Fatalf("two accounts offer %d tools", len(e2.offered()))
+	}
+	if c, _ := e2.ChatGPTSignIn("chatgpt-work"); c == nil || c.ClientID != "oaiapp_y" {
+		t.Error("second account's sign-in mixed with the first's")
+	}
+
+	// The first account's sign-in expires for good: only its tools leave.
+	first := chatgpt.Account{Home: e.home, Name: ChatGPTServer}
+	c, _ := chatgpt.Load(first)
+	c.SignedOut = true
+	_ = chatgpt.Save(first, c)
+	for _, tl := range e2.offered() {
+		if e2.byID[tl.Name].Server == ChatGPTServer {
+			t.Errorf("offered %s while signed out", tl.Name)
+		}
+	}
+	if len(e2.offered()) != 2 {
+		t.Errorf("the other account's tools went too")
+	}
+
+	// remove chatgpt deletes that sign-in and its tools only.
+	if _, err := e2.RemoveChatGPT(context.Background(), ChatGPTServer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(first.Path()); !os.IsNotExist(err) {
 		t.Error("sign-in left on disk")
 	}
-	if len(e2.Config().Tools) != 0 {
-		t.Error("tools left enrolled")
+	if len(e2.Config().Tools) != 2 {
+		t.Errorf("%d tools left, want the other account's 2", len(e2.Config().Tools))
 	}
 }

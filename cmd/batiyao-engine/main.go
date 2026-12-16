@@ -4,7 +4,7 @@
 //	batiyao-engine enrol                 this machine's identity (approve in the browser)
 //	batiyao-engine add <url>             enrol the tools of an MCP server (Streamable HTTP): on this machine, or https elsewhere
 //	batiyao-engine add -- <command...>   ... or one the engine starts (stdio)
-//	batiyao-engine add chatgpt --client-id <id>   connect your ChatGPT plan (built-in adapter)
+//	batiyao-engine add chatgpt          connect your ChatGPT plan (built-in adapter)
 //	batiyao-engine check                 try every enrolled tool with a sample request
 //	batiyao-engine list                  the servers and tools enrolled
 //	batiyao-engine remove <server>       forget a server and its tools
@@ -34,11 +34,13 @@ const usage = `usage:
                                                           enrol an MCP server's tools (Streamable HTTP):
                                                           on this machine, or https on a server of yours elsewhere
   batiyao-engine add [--name N] [--no-try] -- <command>   ... or one the engine starts (stdio)
-  batiyao-engine add chatgpt --client-id <your OpenAI app's client ID> [--redirect-uri U] [--import FILE] [--no-try]
-                                                          connect your ChatGPT plan (built-in adapter, off until you do)
+  batiyao-engine add chatgpt [--account LABEL] [--client-id ID [--redirect-uri U]] [--import FILE] [--device-code] [--no-try]
+                                                          connect your ChatGPT plan (built-in adapter, off until you do);
+                                                          --client-id only for an app you registered with OpenAI;
+                                                          --device-code: a code on any device (not Sign in with ChatGPT; see its warning)
   batiyao-engine check                  try every enrolled tool with a sample request
   batiyao-engine list                   the servers and tools enrolled
-  batiyao-engine remove <server>        forget a server and its tools (remove chatgpt also deletes its sign-in)
+  batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in)
   batiyao-engine run                    stay connected and pass Batiyao's calls to the tools
   batiyao-engine version`
 
@@ -55,10 +57,14 @@ func main() {
 	}
 	if os.Args[1] == "adapter" {
 		// A built-in adapter as a stdio MCP server; the engine starts it.
-		if len(os.Args) != 4 || os.Args[2] != engine.ChatGPTServer {
+		if len(os.Args) < 4 || len(os.Args) > 5 || os.Args[2] != "chatgpt" {
 			os.Exit(2)
 		}
-		if err := chatgpt.Serve(ctx, os.Args[3], os.Stdin, os.Stdout); err != nil {
+		acct := chatgpt.Account{Home: os.Args[3], Name: chatgpt.DefaultName}
+		if len(os.Args) == 5 {
+			acct.Name = os.Args[4]
+		}
+		if err := chatgpt.Serve(ctx, acct, os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -83,7 +89,7 @@ func main() {
 		}
 		fmt.Printf("Enrolled as %s. Now add your MCP server: batiyao-engine add <url>  (or: add -- <command>)\n", cert.Certificate.Name)
 	case "add":
-		if len(os.Args) > 2 && os.Args[2] == engine.ChatGPTServer {
+		if len(os.Args) > 2 && os.Args[2] == "chatgpt" {
 			reports, err := addChatGPT(ctx, e, os.Args[3:], say)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
@@ -136,11 +142,15 @@ func main() {
 		if len(os.Args) < 3 {
 			log.Fatal("say which server: batiyao-engine remove <server>")
 		}
-		if os.Args[2] == engine.ChatGPTServer {
-			if err := e.RemoveChatGPT(ctx); err != nil {
+		if chatgpt.IsAccountName(os.Args[2]) {
+			revoked, err := e.RemoveChatGPT(ctx, os.Args[2])
+			if err != nil {
 				log.Fatal(err)
 			}
-			fmt.Println("Removed chatgpt and deleted its sign-in")
+			if !revoked {
+				fmt.Println("OpenAI didn't confirm the sign-in was revoked; you can also disconnect the app at https://chatgpt.com/settings")
+			}
+			fmt.Println("Removed", os.Args[2], "and deleted its sign-in")
 			return
 		}
 		if err := e.Remove(os.Args[2]); err != nil {
@@ -232,13 +242,16 @@ func printReports(reports []engine.ToolReport) int {
 	return ok
 }
 
-// addChatGPT signs in with the supplier's own OpenAI app (or takes the
-// sign-in made on another machine) and enrols the adapter's tools.
+// addChatGPT signs in to ChatGPT (OpenAI registers the engine for the
+// supplier, or with their own registered app) or takes a sign-in made on
+// another machine, and enrols the adapter's tools for that account.
 func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(string)) ([]engine.ToolReport, error) {
-	var clientID, redirect, imp string
-	live := true
+	var label, clientID, redirect, imp string
+	live, device := true, false
 	for len(args) > 0 {
 		switch a := args[0]; {
+		case a == "--account" && len(args) > 1:
+			label, args = args[1], args[2:]
 		case a == "--client-id" && len(args) > 1:
 			clientID, args = args[1], args[2:]
 		case a == "--redirect-uri" && len(args) > 1:
@@ -247,17 +260,33 @@ func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(s
 			imp, args = args[1], args[2:]
 		case a == "--no-try":
 			live, args = false, args[1:]
+		case a == "--device-code":
+			device, args = true, args[1:]
 		default:
 			return nil, fmt.Errorf("unknown argument %q\n\n%s", a, usage)
 		}
 	}
-	if err := chatgpt.CheckClientID(clientID); err != nil {
+	if device && (clientID != "" || redirect != "" || imp != "") {
+		return nil, fmt.Errorf("--device-code doesn't go with --client-id, --redirect-uri or --import")
+	}
+	name, err := chatgpt.AccountName(label)
+	if err != nil {
 		return nil, err
 	}
-	fmt.Println(chatgpt.Agreement)
+	if clientID != "" {
+		if err := chatgpt.CheckClientID(clientID); err != nil {
+			return nil, err
+		}
+	} else if redirect != "" {
+		return nil, fmt.Errorf("--redirect-uri is only for an app you registered with OpenAI (--client-id)")
+	}
 	var c *chatgpt.Credentials
-	var err error
-	if imp != "" {
+	if device {
+		fmt.Println(chatgpt.DeviceWarning)
+		if c, err = chatgpt.DeviceLogin(ctx, os.Stdout); err != nil {
+			return nil, err
+		}
+	} else if imp != "" {
 		// OpenAI's flow for a machine without a browser: sign in on another
 		// machine, then bring its sign-in here over a secure channel. This
 		// machine keeps its own host id.
@@ -265,14 +294,24 @@ func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(s
 			return nil, err
 		}
 	} else {
-		c, err = chatgpt.Login(ctx, chatgpt.LoginOptions{ClientID: clientID, RedirectURI: redirect, Home: engine.Home(),
-			Out: os.Stdout, Pasted: os.Stdin, Open: openBrowser})
-		if err != nil {
+		o := chatgpt.LoginOptions{ClientID: clientID, RedirectURI: redirect, Home: engine.Home(), Out: os.Stdout, Pasted: os.Stdin, Open: openBrowser}
+		if prev, err := e.ChatGPTSignIn(name); err == nil && clientID == "" && !prev.Registered && prev.Route == "" {
+			o.Issued = prev.ClientID // sign in again with the ID OpenAI issued this account
+		}
+		if c, err = chatgpt.Login(ctx, o); err != nil {
 			return nil, err
 		}
 	}
-	fmt.Printf("Signed in to ChatGPT%s. Your plan offers %d model(s).\n", map[bool]string{true: " as " + c.Email, false: ""}[c.Email != ""], len(c.Models))
-	return e.AddChatGPT(ctx, c, live, say)
+	fmt.Println(chatgpt.Agreement)
+	if c.Route == "" && !c.Registered {
+		fmt.Println(chatgpt.PaidUse)
+	}
+	who := ""
+	if c.Email != "" {
+		who = " as " + c.Email
+	}
+	fmt.Printf("Signed in to ChatGPT%s (%s). Your plan offers %d model(s).\n", who, name, len(c.Models))
+	return e.AddChatGPT(ctx, name, c, live, say)
 }
 
 func openBrowser(url string) error {

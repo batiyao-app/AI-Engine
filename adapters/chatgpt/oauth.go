@@ -22,6 +22,14 @@ import (
 
 var httpClient = &http.Client{Timeout: 30 * time.Second}
 
+// dynamicClient is OpenAI's public entry point for its open-source flow: it
+// registers the app for the person and issues their own client ID. It is
+// never kept or used for tokens.
+const dynamicClient = "dynamic_agent_client"
+
+// AgentName is how OpenAI's consent screen names the engine.
+const AgentName = "Batiyao AI Engine"
+
 // DefaultRedirectURI is the loopback callback used unless the supplier's
 // OpenAI app registered another (it must be registered with the app).
 const DefaultRedirectURI = "http://127.0.0.1:1455/auth/callback"
@@ -40,8 +48,16 @@ var clientIDPattern = func(s string) bool {
 
 // LoginOptions configure Login.
 type LoginOptions struct {
-	ClientID    string // the supplier's OpenAI app (oaiapp_...)
-	RedirectURI string // registered with that app; a 127.0.0.1 loopback URL
+	// ClientID is the supplier's registered OpenAI app (oaiapp_...). Empty:
+	// OpenAI registers the engine on first sign-in and issues the
+	// supplier's own client ID (its open-source flow).
+	ClientID string
+	// Issued is the client ID OpenAI issued this account before, for
+	// signing in again without registering anew.
+	Issued string
+	// RedirectURI is registered with the supplier's app (with ClientID
+	// only); otherwise any free port on 127.0.0.1 is used.
+	RedirectURI string
 	Home        string // the engine's home, for the host id
 	Out         io.Writer
 	// Pasted, when set, is read for the final redirect URL, for a machine
@@ -79,11 +95,27 @@ func randomString(n int) string {
 // Connect) and returns the supplier's credentials, with the models their
 // plan offers.
 func Login(ctx context.Context, o LoginOptions) (*Credentials, error) {
-	if err := CheckClientID(o.ClientID); err != nil {
-		return nil, err
-	}
-	if o.RedirectURI == "" {
-		o.RedirectURI = DefaultRedirectURI
+	registered := o.ClientID != ""
+	authClient := o.ClientID // the client_id sent to authorize
+	switch {
+	case registered:
+		if err := CheckClientID(o.ClientID); err != nil {
+			return nil, err
+		}
+		if o.RedirectURI == "" {
+			o.RedirectURI = DefaultRedirectURI
+		}
+	case o.RedirectURI != "":
+		return nil, errors.New("--redirect-uri is only for an app you registered with OpenAI (--client-id)")
+	default:
+		o.RedirectURI = "http://127.0.0.1:0/auth/callback" // any free port
+		authClient = dynamicClient
+		if o.Issued != "" {
+			if err := CheckClientID(o.Issued); err != nil {
+				return nil, err
+			}
+			authClient = o.Issued // sign in again with the ID OpenAI issued
+		}
 	}
 	ru, err := checkRedirect(o.RedirectURI)
 	if err != nil {
@@ -97,7 +129,7 @@ func Login(ctx context.Context, o LoginOptions) (*Credentials, error) {
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{
 		"response_type":         {"code"},
-		"client_id":             {o.ClientID},
+		"client_id":             {authClient},
 		"redirect_uri":          {o.RedirectURI},
 		"scope":                 {scopes},
 		"resource":              {resource},
@@ -107,13 +139,16 @@ func Login(ctx context.Context, o LoginOptions) (*Credentials, error) {
 		"code_challenge_method": {"S256"},
 		"ext_agent_host_id":     {hostID},
 	}
+	if authClient == dynamicClient {
+		q.Set("agent_name_hint", AgentName) // first registration only
+	}
 	// The callback listener starts before the browser opens.
 	got := make(chan url.Values, 2)
 	ln, err := net.Listen("tcp", ru.Host)
 	if err != nil {
 		return nil, fmt.Errorf("can't listen on %s for the sign-in callback: %w", ru.Host, err)
 	}
-	if ru.Port() == "0" { // any free port (tests)
+	if ru.Port() == "0" { // any free port
 		ru.Host = ln.Addr().String()
 		o.RedirectURI = ru.String()
 		q.Set("redirect_uri", o.RedirectURI)
@@ -136,7 +171,10 @@ func Login(ctx context.Context, o LoginOptions) (*Credentials, error) {
 		fmt.Fprintln(o.Out, "Your browser should open. Waiting for you to sign in...")
 	}
 	if o.Pasted != nil {
-		fmt.Fprintln(o.Out, "No browser here? Open the link on any device, sign in, then paste the address the page lands on (it starts with "+o.RedirectURI+"):")
+		port := ru.Port()
+		fmt.Fprintln(o.Out, "No browser on this machine? Either:")
+		fmt.Fprintf(o.Out, "  - forward the port from your computer, then open the link there:  ssh -N -L %s:127.0.0.1:%s <this machine>\n", port, port)
+		fmt.Fprintln(o.Out, "  - or open the link on any device, sign in, and paste here the address the page lands on (it starts with "+o.RedirectURI+"):")
 		go func() {
 			sc := bufio.NewScanner(o.Pasted)
 			for sc.Scan() {
@@ -169,7 +207,19 @@ func Login(ctx context.Context, o LoginOptions) (*Credentials, error) {
 		}
 		return nil, fmt.Errorf("sign-in failed: %s %s", e, cb.Get("error_description"))
 	}
-	if len(cb["client_id"]) > 1 || (cb.Get("client_id") != "" && cb.Get("client_id") != o.ClientID) {
+	issued := cb.Get("client_id")
+	if len(cb["client_id"]) > 1 {
+		return nil, errors.New("the sign-in answer was malformed (client_id twice)")
+	}
+	clientID := authClient
+	switch {
+	case authClient == dynamicClient:
+		// First registration: OpenAI issues the supplier's own client ID.
+		if CheckClientID(issued) != nil {
+			return nil, errors.New("OpenAI didn't complete registering the engine (no client ID issued); try again")
+		}
+		clientID = issued
+	case issued != "" && issued != authClient:
 		return nil, errors.New("the sign-in answered for a different OpenAI app; check --client-id")
 	}
 	if cb.Get("code") == "" {
@@ -178,7 +228,7 @@ func Login(ctx context.Context, o LoginOptions) (*Credentials, error) {
 
 	tok, err := tokenRequest(ctx, url.Values{
 		"grant_type":    {"authorization_code"},
-		"client_id":     {o.ClientID},
+		"client_id":     {clientID},
 		"code":          {cb.Get("code")},
 		"code_verifier": {verifier},
 		"redirect_uri":  {o.RedirectURI},
@@ -187,11 +237,14 @@ func Login(ctx context.Context, o LoginOptions) (*Credentials, error) {
 	if err != nil {
 		return nil, err
 	}
-	claims, err := verifyIDToken(ctx, tok.IDToken, o.ClientID, nonce)
+	claims, err := verifyIDToken(ctx, tok.IDToken, clientID, nonce)
 	if err != nil {
 		return nil, err
 	}
-	c := &Credentials{ClientID: o.ClientID, RedirectURI: o.RedirectURI, Subject: claims.Sub, Email: claims.Email}
+	c := &Credentials{ClientID: clientID, Registered: registered, Subject: claims.Sub, Email: claims.Email}
+	if registered {
+		c.RedirectURI = o.RedirectURI
+	}
 	c.apply(tok)
 	if !c.hasScope(planScope) {
 		return nil, errors.New("ChatGPT plan usage wasn't granted (scope " + planScope + "); sign in again and allow it, or check your OpenAI app's approval")
@@ -259,7 +312,11 @@ func (e *tokenError) unusable() bool {
 }
 
 func tokenRequest(ctx context.Context, form url.Values) (*tokenReply, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, AuthBase+"/api/accounts/oauth/token", strings.NewReader(form.Encode()))
+	return tokenAt(ctx, "/api/accounts/oauth/token", form)
+}
+
+func tokenAt(ctx context.Context, path string, form url.Values) (*tokenReply, error) {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, AuthBase+path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	resp, err := httpClient.Do(req)
@@ -295,13 +352,13 @@ func tokenRequest(ctx context.Context, form url.Values) (*tokenReply, error) {
 
 // Refresh renews the access token, one process at a time, saving the new
 // tokens together. A sign-in that can't be refreshed is marked signed out.
-func Refresh(ctx context.Context, home string) (*Credentials, error) {
-	unlock, err := lock(home)
+func Refresh(ctx context.Context, a Account) (*Credentials, error) {
+	unlock, err := lock(a)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
-	c, err := Load(home) // another process may have refreshed already
+	c, err := Load(a) // another process may have refreshed already
 	if err != nil {
 		return nil, err
 	}
@@ -311,18 +368,18 @@ func Refresh(ctx context.Context, home string) (*Credentials, error) {
 	if time.Until(c.ExpiresAt) > refreshSkew {
 		return c, nil
 	}
-	return refreshLocked(ctx, home, c)
+	return refreshLocked(ctx, a, c)
 }
 
 // ForceRefresh renews the access token even if it hasn't expired (after
 // OpenAI turned it down).
-func ForceRefresh(ctx context.Context, home string, used string) (*Credentials, error) {
-	unlock, err := lock(home)
+func ForceRefresh(ctx context.Context, a Account, used string) (*Credentials, error) {
+	unlock, err := lock(a)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
-	c, err := Load(home)
+	c, err := Load(a)
 	if err != nil {
 		return nil, err
 	}
@@ -332,34 +389,50 @@ func ForceRefresh(ctx context.Context, home string, used string) (*Credentials, 
 	if c.AccessToken != used {
 		return c, nil // someone else already renewed it
 	}
-	return refreshLocked(ctx, home, c)
+	return refreshLocked(ctx, a, c)
 }
 
 // ErrSignedOut means the supplier must sign in again.
 var ErrSignedOut = errors.New("the ChatGPT sign-in expired and can't be refreshed: run batiyao-engine add chatgpt again")
 
-func refreshLocked(ctx context.Context, home string, c *Credentials) (*Credentials, error) {
-	t, err := tokenRequest(ctx, url.Values{
-		"grant_type":    {"refresh_token"},
-		"client_id":     {c.ClientID},
-		"refresh_token": {c.RefreshToken},
-		"resource":      {resource},
-	})
+func refreshLocked(ctx context.Context, a Account, c *Credentials) (*Credentials, error) {
+	var t *tokenReply
+	var err error
+	if c.Route == RouteDevice {
+		t, err = tokenAt(ctx, "/oauth/token", url.Values{
+			"grant_type": {"refresh_token"}, "client_id": {codexClientID}, "refresh_token": {c.RefreshToken},
+		})
+	} else {
+		t, err = tokenRequest(ctx, url.Values{
+			"grant_type":    {"refresh_token"},
+			"client_id":     {c.ClientID},
+			"refresh_token": {c.RefreshToken},
+			"resource":      {resource},
+		})
+	}
 	var te *tokenError
 	if errors.As(err, &te) && te.unusable() {
 		c.SignedOut = true
-		_ = Save(home, c)
+		_ = Save(a, c)
 		return nil, ErrSignedOut
 	}
 	if err != nil {
 		return nil, err
 	}
 	c.apply(t)
-	return c, Save(home, c)
+	if c.Route == RouteDevice {
+		if id := accountID(c.AccessToken); id != "" {
+			c.AccountID = id
+		}
+	}
+	return c, Save(a, c)
 }
 
 // Revoke ends the sign-in at OpenAI (best effort).
 func Revoke(ctx context.Context, c *Credentials) error {
+	if c.Route == RouteDevice {
+		return errors.New("--device-code sign-ins can't be revoked from here")
+	}
 	endpoint := AuthBase + "/oauth/revoke"
 	if req, err := http.NewRequestWithContext(ctx, http.MethodGet, AuthBase+"/.well-known/openid-configuration", nil); err == nil {
 		if resp, err := httpClient.Do(req); err == nil {
@@ -396,9 +469,13 @@ func ListModels(ctx context.Context, token string) ([]Model, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	return parseModels(resp)
+}
+
+func parseModels(resp *http.Response) ([]Model, error) {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("listing your plan's models: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+		return nil, fmt.Errorf("listing your plan's models: HTTP %d", resp.StatusCode)
 	}
 	var r struct {
 		Models []struct {

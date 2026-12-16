@@ -460,7 +460,7 @@ func (e *Engine) reconnect() {
 	drop := e.dropConn
 	e.mu.Unlock()
 	if drop != nil {
-		log.Printf("ChatGPT sign-in expired: its tools leave rotation until you run batiyao-engine add chatgpt again")
+		log.Printf("a ChatGPT sign-in expired: its tools leave rotation until you run batiyao-engine add chatgpt again")
 		drop()
 	}
 }
@@ -601,6 +601,9 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 	}
 	res, err := e.runTool(tctx, t, call.Arguments)
 	<-e.slots
+	if err == nil {
+		e.noteBuiltinFailure(t.Server, res)
+	}
 	if e.withdrawn(t.Server) {
 		// A built-in adapter's sign-in expired: its tools leave rotation.
 		// The answer goes first; then the engine reconnects and offers

@@ -49,12 +49,12 @@ func tools(models []Model) []tool {
 // Serve runs the adapter as an MCP server over stdio. The engine starts it
 // fresh for each request and stops it after, so nothing of one request is
 // in memory for the next.
-func Serve(ctx context.Context, home string, in io.Reader, out io.Writer) error {
+func Serve(ctx context.Context, a Account, in io.Reader, out io.Writer) error {
 	s, err := spec.Load()
 	if err != nil {
 		return err
 	}
-	c, err := Load(home)
+	c, err := Load(a)
 	if err != nil {
 		return fmt.Errorf("ChatGPT isn't connected: run batiyao-engine add chatgpt --client-id <your OpenAI app's client ID>")
 	}
@@ -101,7 +101,7 @@ func Serve(ctx context.Context, home string, in io.Reader, out io.Writer) error 
 			if !ok {
 				result = fail("UNSUPPORTED", "no tool "+p.Name)
 			} else {
-				result = call(ctx, home, t, p.Arguments)
+				result = call(ctx, a, t, p.Arguments)
 			}
 		default:
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32601, "message": "no such method"}})
@@ -192,7 +192,7 @@ func request(t tool, a args) (map[string]any, error) {
 }
 
 // call runs one request. Nothing of it is logged or written anywhere.
-func call(ctx context.Context, home string, t tool, raw json.RawMessage) any {
+func call(ctx context.Context, acct Account, t tool, raw json.RawMessage) any {
 	var a args
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return fail("INVALID_INPUT", "the arguments could not be read")
@@ -204,19 +204,24 @@ func call(ctx context.Context, home string, t tool, raw json.RawMessage) any {
 	if a.MaxTokens <= 0 {
 		a.MaxTokens = 1024
 	}
-	c, err := Refresh(ctx, home)
+	c, err := Refresh(ctx, acct)
 	if errors.Is(err, ErrSignedOut) {
 		return fail("UNSUPPORTED", "the supplier's ChatGPT sign-in has expired")
 	} else if err != nil {
 		return fail("INTERNAL", "the ChatGPT sign-in could not be refreshed")
 	}
+	if c.Route == RouteDevice {
+		// ChatGPT's Codex endpoint takes the same standalone request, with
+		// the fields its own client always sends: no tools.
+		body["tools"], body["tool_choice"], body["parallel_tool_calls"] = []any{}, "auto", false
+	}
 	b, _ := json.Marshal(body)
-	text, perr := respond(ctx, c.AccessToken, b, a.MaxTokens)
+	text, perr := respond(ctx, c, b, a.MaxTokens)
 	var pe *providerError
 	if errors.As(perr, &pe) && pe.Status == http.StatusUnauthorized {
 		// The token was turned down: renew it once and try again.
-		if c, err = ForceRefresh(ctx, home, c.AccessToken); err == nil {
-			text, perr = respond(ctx, c.AccessToken, b, a.MaxTokens)
+		if c, err = ForceRefresh(ctx, acct, c.AccessToken); err == nil {
+			text, perr = respond(ctx, c, b, a.MaxTokens)
 		} else if errors.Is(err, ErrSignedOut) {
 			return fail("UNSUPPORTED", "the supplier's ChatGPT sign-in has expired")
 		}
@@ -246,6 +251,9 @@ func (e *providerError) Error() string {
 func (e *providerError) message() string {
 	switch e.batiyaoCode() {
 	case "UNSUPPORTED":
+		if e.Code == "subscription_sharing_usage_limit_exceeded" || e.Code == "usage_limit_reached" || e.Status == http.StatusTooManyRequests {
+			return "the ChatGPT plan's limit is reached (" + e.Code + "); the supplier can manage it at https://chatgpt.com/settings/usage"
+		}
 		return "ChatGPT can't take this request now (" + e.Code + ")"
 	case "TOO_LARGE":
 		return "the request is too large for this model"
@@ -260,6 +268,7 @@ func (e *providerError) message() string {
 func (e *providerError) batiyaoCode() string {
 	switch {
 	case strings.HasPrefix(e.Code, "subscription_sharing_"), strings.HasPrefix(e.Code, "chatpass_"),
+		e.Code == "usage_limit_reached", e.Code == "usage_not_included", e.Code == "rate_limit_exceeded",
 		e.Status == http.StatusTooManyRequests, e.Status == http.StatusUnauthorized, e.Status == http.StatusForbidden:
 		return "UNSUPPORTED"
 	case e.Code == "context_length_exceeded", e.Status == http.StatusRequestEntityTooLarge:
@@ -302,9 +311,16 @@ func readError(resp *http.Response) error {
 // respond sends the request and reads the answer from the event stream.
 // Only response.completed is success. OpenAI takes no token limit on this
 // route, so the person's max_tokens is kept here: the answer stops there.
-func respond(ctx context.Context, token string, body []byte, maxTokens int) (string, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, APIBase+"/responses", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+token)
+func respond(ctx context.Context, c *Credentials, body []byte, maxTokens int) (string, error) {
+	var req *http.Request
+	if c.Route == RouteDevice {
+		// No session_id or conversation headers: nothing links two calls.
+		req, _ = codexRequest(ctx, c, http.MethodPost, "/responses", bytes.NewReader(body))
+		req.Header.Set("OpenAI-Beta", "responses=experimental")
+	} else {
+		req, _ = http.NewRequestWithContext(ctx, http.MethodPost, APIBase+"/responses", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+c.AccessToken)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 	resp, err := inferHTTP.Do(req)
