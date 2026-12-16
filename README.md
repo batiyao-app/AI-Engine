@@ -33,8 +33,15 @@ err = s.CheckRequest(requestJSON)
 - **Post-quantum safe from the first release.** Connections use the hybrid
   X25519MLKEM768 key exchange; content is sealed with ML-KEM-768 and X25519;
   every signature is ML-DSA-65 together with a classical signature.
-- **Signed releases only.** An instance runs and updates only to builds
-  Batiyao has signed.
+- **Signed releases only.** Every release's `SHA256SUMS` is signed by
+  Batiyao with Ed25519 and ML-DSA-65 together (`SHA256SUMS.sig`), with a key
+  only Batiyao holds; its public half is pinned in the engine
+  (`protocol.ReleaseKey`). The installers install only a build on Batiyao's
+  signed list (`https://api.batiyao.com/api/v1/engine/releases`), `update`
+  installs only a release whose signature verifies, and Batiyao refuses to
+  enrol or connect an engine that reports a build it didn't sign. The
+  report comes from the engine itself, so this stops old and unsigned
+  builds, not a deliberately altered one.
 - **No remote control.** Batiyao sends work and checks; it can never run
   commands on a host's machine.
 

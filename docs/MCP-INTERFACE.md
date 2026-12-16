@@ -272,6 +272,16 @@ It checks the file against the release's `SHA256SUMS`, replaces its own
 program, and the running engine restarts into it. `update --check` only
 says whether there is a newer one. The engine never updates itself unasked.
 
+**Signed releases.** Every release's `SHA256SUMS` is signed by Batiyao
+(`SHA256SUMS.sig`, Ed25519 and ML-DSA-65 together); the public key is pinned
+in the engine. The installers check a download against Batiyao's list of
+signed builds (`GET https://api.batiyao.com/api/v1/engine/releases`), and
+Batiyao refuses to enrol an engine build it didn't sign. From engine 0.14.0,
+`update` installs only a release whose signature verifies against the
+pinned key, and the engine reports its build when it connects, so Batiyao
+refuses an unsigned one there too. Check a release yourself with
+`release-sign -verify -tag <tag>` (in `cmd/release-sign`).
+
 `add` lists your tools, checks each tagged one against the published spec,
 calls it once with a standard sample request (in its first
 `batiyao/languages`, if it lists any), checks the answer the way Batiyao
