@@ -61,12 +61,7 @@ engine carries no Batiyao client ID, and whatever OpenAI requires of an app
 (such as approval for plan usage, or its terms for paid or hosted use) is
 between you and OpenAI.
 
-> OpenAI's own words for the no-registration sign-in: "These docs explain
-> ChatGPT plan usage for open-source and locally hosted apps. If you're
-> interested in offering it in a paid or remotely hosted app, complete the
-> interest form." Serving other people for BuckBuck is paid use: settle it
-> with OpenAI ([interest form](https://openai.com/form/sign-in-with-chatgpt-interest/))
-> before you offer your plan to others. Batiyao doesn't check this; it's yours.
+> OpenAI's own words for the no-registration sign-in: "These docs explain ChatGPT plan usage for open-source and locally hosted apps. If you're interested in offering it in a paid or remotely hosted app, complete the interest form." Serving other people for BuckBuck is paid use: settle it with OpenAI ([interest form](https://openai.com/form/sign-in-with-chatgpt-interest/)) before you offer your plan to others. Batiyao doesn't check this; it's yours.
 
 Signing in: without `--client-id` the browser's callback uses any free port
 on `127.0.0.1`; `--redirect-uri` is only for an app you registered with
