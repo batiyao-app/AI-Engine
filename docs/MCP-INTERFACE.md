@@ -28,7 +28,7 @@ Any MCP server works (any language, any SDK), on one of two transports:
 | Transport | How the engine reaches it |
 |---|---|
 | **stdio** | The engine starts your server itself: `batiyao-engine add -- <command> [args...]` |
-| **Streamable HTTP** | On this machine (e.g. `http://127.0.0.1:9100/mcp`): `batiyao-engine add http://127.0.0.1:9100/mcp`. Or on a server of yours elsewhere, over **HTTPS** only (plain `http` is for this machine): `batiyao-engine add --header "Authorization: Bearer $MY_TOKEN" https://gpu.example.com/mcp`. Every tool on a server that isn't this machine must say `remote` or `external:<provider>` in `batiyao/host` (section 2). Never put credentials in the URL: `--header "Name: value"` (repeatable) keeps them with the engine on this machine (its config file, readable only by you), sends them on every request, and never prints them. A stdio server takes its credentials from its own environment instead. Needs engine 0.9.0 or later. |
+| **Streamable HTTP** | On this machine (e.g. `http://127.0.0.1:9100/mcp`): `batiyao-engine add http://127.0.0.1:9100/mcp`. Or on a server of yours elsewhere, over **HTTPS** only (plain `http` is for this machine): `batiyao-engine add --header "Authorization: Bearer $MY_TOKEN" https://gpu.example.com/mcp`. Every tool on a server that isn't this machine must say `remote` or `external:<provider>` in `batiyao/host` (section 2). Never put credentials in the URL (one like `https://user:pass@host/mcp` is refused): `--header "Name: value"` (repeatable) keeps them with the engine on this machine (its config file, readable only by you), sends them on every request, and never prints them. A stdio server takes its credentials from its own environment instead. Needs engine 0.9.0 or later. |
 
 The engine speaks MCP `2025-06-18`: `initialize`, `notifications/initialized`,
 `tools/list` and `tools/call`.
@@ -179,7 +179,8 @@ batiyao-engine list                                      # your tools, and where
 calls it once with a standard sample request (in its first
 `batiyao/languages`, if it lists any), checks the answer the way Batiyao
 checks results, and tells you which are enrolled and why any are not, and
-where each runs (this machine, remote, or via its provider). A tool on a
+where each runs (`[remote]` or `[via <provider>]` beside the tool; nothing
+for this machine). A tool on a
 server elsewhere that doesn't say `remote` or `external:<provider>`, or an
 external tool whose `batiyao/model` doesn't name its provider
 (`openai/gpt-5.5`), isn't enrolled. A
