@@ -35,10 +35,11 @@ const usage = `usage:
                                                           enrol an MCP server's tools (Streamable HTTP):
                                                           on this machine, or https on a server of yours elsewhere
   batiyao-engine add [--name N] [--no-try] -- <command>   ... or one the engine starts (stdio)
-  batiyao-engine add chatgpt [--account LABEL] [--client-id ID [--redirect-uri U]] [--import FILE] [--device-code] [--no-try]
+  batiyao-engine add chatgpt [--account LABEL] [--client-id ID [--redirect-uri U]] [--import FILE] [--device-code] [--refresh] [--no-try]
                                                           connect your ChatGPT plan (built-in adapter, off until you do);
                                                           --client-id only for an app you registered with OpenAI;
-                                                          --device-code: a code on any device (not Sign in with ChatGPT; see its warning)
+                                                          --device-code: a code on any device (not Sign in with ChatGPT; see its warning);
+                                                          --refresh: enrol the account's tools again from its saved sign-in
   batiyao-engine check                  try every enrolled tool with a sample request
   batiyao-engine list                   the servers and tools enrolled
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in)
@@ -314,7 +315,7 @@ func printReports(reports []engine.ToolReport) int {
 // another machine, and enrols the adapter's tools for that account.
 func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(string)) ([]engine.ToolReport, error) {
 	var label, clientID, redirect, imp string
-	live, device := true, false
+	live, device, refresh := true, false, false
 	for len(args) > 0 {
 		switch a := args[0]; {
 		case a == "--account" && len(args) > 1:
@@ -329,9 +330,14 @@ func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(s
 			live, args = false, args[1:]
 		case a == "--device-code":
 			device, args = true, args[1:]
+		case a == "--refresh":
+			refresh, args = true, args[1:]
 		default:
 			return nil, fmt.Errorf("unknown argument %q\n\n%s", a, usage)
 		}
+	}
+	if refresh && (device || clientID != "" || redirect != "" || imp != "") {
+		return nil, fmt.Errorf("--refresh uses the saved sign-in: it doesn't go with --client-id, --redirect-uri, --import or --device-code")
 	}
 	if device && (clientID != "" || redirect != "" || imp != "") {
 		return nil, fmt.Errorf("--device-code doesn't go with --client-id, --redirect-uri or --import")
@@ -348,7 +354,21 @@ func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(s
 		return nil, fmt.Errorf("--redirect-uri is only for an app you registered with OpenAI (--client-id)")
 	}
 	var c *chatgpt.Credentials
-	if device {
+	if refresh {
+		again := "batiyao-engine add chatgpt"
+		if label != "" {
+			again += " --account " + label
+		}
+		if c, err = chatgpt.Renew(ctx, chatgpt.Account{Home: engine.Home(), Name: name}); err != nil {
+			if errors.Is(err, chatgpt.ErrSignedOut) {
+				return nil, fmt.Errorf("%s's sign-in has expired or was revoked: sign in again: %s [--device-code]", name, again)
+			}
+			return nil, fmt.Errorf("%v: sign in again: %s [--device-code]", err, again)
+		}
+		if c.Route == chatgpt.RouteDevice {
+			fmt.Println(chatgpt.DeviceWarning)
+		}
+	} else if device {
 		fmt.Println(chatgpt.DeviceWarning)
 		if c, err = chatgpt.DeviceLogin(ctx, os.Stdout); err != nil {
 			return nil, err

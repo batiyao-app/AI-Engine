@@ -535,7 +535,18 @@ func TestDeviceCode(t *testing.T) {
 		t.Fatalf("credentials: %+v", c)
 	}
 	home := t.TempDir()
+	if _, err := Renew(context.Background(), acct(home)); err == nil {
+		t.Error("renewed an account that isn't connected")
+	}
+	c.Models = c.Models[:1] // as if signed in before the plan had the second model
 	_ = Save(acct(home), c)
+	// --refresh: the saved sign-in, the plan's models asked for again.
+	if rc, err := Renew(context.Background(), acct(home)); err != nil || len(rc.Models) != 2 || rc.Route != RouteDevice || rc.AccountID != "acc-1" {
+		t.Fatalf("renew: %+v %v", rc, err)
+	} else {
+		c = rc
+		_ = Save(acct(home), c)
+	}
 	r := mcp(t, home,
 		map[string]any{"name": "generate_gpt-codex-test", "arguments": map[string]any{"prompt": "a"}},
 		map[string]any{"name": "generate_gpt-codex-test", "arguments": map[string]any{"prompt": "b"}})

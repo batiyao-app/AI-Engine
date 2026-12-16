@@ -592,3 +592,27 @@ func jwk(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 	}
 	return nil, errors.New("OpenAI's signing key for the ID token wasn't found")
 }
+
+// Renew is an account's saved sign-in made current, for enrolling its tools
+// again without a new sign-in (add chatgpt --refresh): tokens renewed, and
+// the plan's models asked for again.
+func Renew(ctx context.Context, a Account) (*Credentials, error) {
+	if _, err := Load(a); err != nil {
+		return nil, fmt.Errorf("%s isn't connected", a.Name)
+	}
+	c, err := Refresh(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	var models []Model
+	if c.Route == RouteDevice {
+		models, err = listCodexModels(ctx, c)
+	} else {
+		models, err = ListModels(ctx, c.AccessToken)
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.Models = models
+	return c, nil
+}
