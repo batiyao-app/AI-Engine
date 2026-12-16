@@ -186,7 +186,7 @@ arrive inline**, never as links:
 ```
 
 They are already prepared on the person's device (location removed,
-re-encoded), at most 50 MB each. Your server needs no internet access and
+re-encoded), at most 100 MB each. Your server needs no internet access and
 never sees Batiyao's links or who the person is.
 
 A call may take as long as the work takes; Batiyao waits up to 15 minutes.

@@ -57,7 +57,7 @@ Tag it with `"_meta": {"batiyao/kind": "music.accompany", "batiyao/model": "<you
     },
     "track": {
       "additionalProperties": false,
-      "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 50 MB.",
+      "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB.",
       "properties": {
         "data": {
           "contentEncoding": "base64",

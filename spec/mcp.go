@@ -155,7 +155,7 @@ func inlineFile(name string, defs map[string]any) map[string]any {
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []any{"data", "mime_type"},
-		"description":          "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 50 MB.",
+		"description":          "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB.",
 		"properties": map[string]any{
 			"data":      map[string]any{"type": "string", "contentEncoding": "base64"},
 			"mime_type": mime,
