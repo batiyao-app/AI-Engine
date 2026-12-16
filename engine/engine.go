@@ -56,6 +56,9 @@ type EnrolledTool struct {
 	Model       string          `json:"model"`
 	InputSchema json.RawMessage `json:"input_schema"`
 	Languages   []string        `json:"languages,omitempty"`
+	// Host is where the work runs (_meta batiyao/host): "" for this machine,
+	// "remote" or "external:<provider>". See protocol.ParseHost.
+	Host string `json:"host,omitempty"`
 }
 
 // ID is how Batiyao names the tool in a task.
@@ -113,7 +116,7 @@ func Open(home string) (*Engine, error) {
 	}
 	for _, t := range cfg.Tools {
 		e.byID[t.ID()] = t
-		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages})
+		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages, Host: t.Host})
 	}
 	e.slots = make(chan struct{}, e.Capacity())
 	host := strings.TrimPrefix(strings.Split(strings.TrimPrefix(cfg.Server, "https://"), "/")[0], "")
@@ -423,6 +426,13 @@ func (e *Engine) Capacity() int {
 	}
 	if most := protocol.MaxConcurrent(DetectHardware()); n > most {
 		n = most
+	}
+	// Batiyao can't see a remote server's or a provider's hardware: a
+	// machine with any such tool takes one request at a time.
+	for _, t := range e.cfg.Tools {
+		if t.Host != "" && t.Host != "local" {
+			return 1
+		}
 	}
 	return n
 }

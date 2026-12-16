@@ -2,7 +2,7 @@
 // connects the supplier's own MCP server to Batiyao.
 //
 //	batiyao-engine enrol                 this machine's identity (approve in the browser)
-//	batiyao-engine add <url>             enrol the tools of an MCP server on this machine (Streamable HTTP)
+//	batiyao-engine add <url>             enrol the tools of an MCP server (Streamable HTTP): on this machine, or https elsewhere
 //	batiyao-engine add -- <command...>   ... or one the engine starts (stdio)
 //	batiyao-engine check                 try every enrolled tool with a sample request
 //	batiyao-engine list                  the servers and tools enrolled
@@ -26,7 +26,9 @@ import (
 
 const usage = `usage:
   batiyao-engine enrol                  this machine's identity (approve in the browser)
-  batiyao-engine add [--name N] [--no-try] <url>          enrol an MCP server's tools (Streamable HTTP)
+  batiyao-engine add [--name N] [--no-try] [--header "K: V"]... <url>
+                                                          enrol an MCP server's tools (Streamable HTTP):
+                                                          on this machine, or https on a server of yours elsewhere
   batiyao-engine add [--name N] [--no-try] -- <command>   ... or one the engine starts (stdio)
   batiyao-engine check                  try every enrolled tool with a sample request
   batiyao-engine list                   the servers and tools enrolled
@@ -96,7 +98,7 @@ func main() {
 			fmt.Printf("\n%s  %s\n", s.Name, s)
 			for _, t := range cfg.Tools {
 				if t.Server == s.Name {
-					fmt.Printf("  %-18s %-28s %s\n", t.Kind, t.Model, t.Name)
+					fmt.Printf("  %-18s %-28s %-24s %s\n", t.Kind, t.Model, t.Name, hostLabel(t.Host))
 				}
 			}
 		}
@@ -119,6 +121,17 @@ func main() {
 	}
 }
 
+// hostLabel is where a tool runs, as `list` shows it.
+func hostLabel(h string) string {
+	switch {
+	case h == "":
+		return "this machine"
+	case strings.HasPrefix(h, "external:"):
+		return "via " + strings.TrimPrefix(h, "external:")
+	}
+	return h
+}
+
 func parseAdd(args []string) (engine.MCPServer, bool, error) {
 	var s engine.MCPServer
 	live := true
@@ -126,9 +139,21 @@ func parseAdd(args []string) (engine.MCPServer, bool, error) {
 		switch a := args[0]; {
 		case a == "--name" && len(args) > 1:
 			s.Name, args = args[1], args[2:]
+		case a == "--header" && len(args) > 1:
+			k, v, ok := strings.Cut(args[1], ":")
+			if k = strings.TrimSpace(k); !ok || k == "" || strings.ContainsAny(k, " \t") {
+				return s, live, fmt.Errorf("--header takes \"Name: value\", e.g. \"Authorization: Bearer $MY_TOKEN\"")
+			}
+			if s.Headers == nil {
+				s.Headers = map[string]string{}
+			}
+			s.Headers[k], args = strings.TrimSpace(v), args[2:]
 		case a == "--no-try":
 			live, args = false, args[1:]
 		case a == "--":
+			if len(s.Headers) > 0 {
+				return s, live, fmt.Errorf("--header is for a server reached by URL; a command gets its credentials from its own environment")
+			}
 			if len(args) < 2 {
 				return s, live, fmt.Errorf("give the command after --")
 			}
@@ -143,7 +168,7 @@ func parseAdd(args []string) (engine.MCPServer, bool, error) {
 	if s.URL == "" {
 		return s, live, fmt.Errorf("give the MCP server's URL, or -- and the command that starts it")
 	}
-	return s, live, nil
+	return s, live, s.CheckURL()
 }
 
 // printReports prints each tool's outcome and returns how many passed.
@@ -156,6 +181,9 @@ func printReports(reports []engine.ToolReport) int {
 			mark, ok = "✓", ok+1
 		}
 		line := fmt.Sprintf("%s %-20s %-18s %s", mark, r.Tool, r.Kind, r.Model)
+		if r.Host != "" {
+			line += "  [" + hostLabel(r.Host) + "]"
+		}
 		if r.Seconds > 0 {
 			line += fmt.Sprintf("  (%.1f s)", r.Seconds)
 		}

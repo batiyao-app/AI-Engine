@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/batiyao-app/AI-Engine/protocol"
 	"github.com/batiyao-app/AI-Engine/spec"
 )
 
@@ -25,6 +26,7 @@ type ToolReport struct {
 	Tool    string
 	Kind    string
 	Model   string
+	Host    string // _meta batiyao/host as declared; "" for this machine
 	OK      bool
 	Problem string
 	Seconds float64
@@ -38,6 +40,9 @@ type ToolReport struct {
 func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(string)) ([]ToolReport, error) {
 	if srv.Name == "" {
 		srv.Name = serverName(srv)
+	}
+	if err := srv.CheckURL(); err != nil {
+		return nil, err
 	}
 	c, err := dialMCP(ctx, srv)
 	if err != nil {
@@ -55,9 +60,20 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		if kind == "" {
 			continue
 		}
-		r := ToolReport{Tool: t.Name, Kind: kind, Model: model}
+		host := strings.TrimSpace(t.metaString("batiyao/host"))
+		r := ToolReport{Tool: t.Name, Kind: kind, Model: model, Host: host}
+		class, provider, herr := protocol.ParseHost(host)
+		switch {
+		case herr != nil:
+			r.Problem = "_meta " + herr.Error()
+		case class == "" && !srv.OnThisMachine():
+			r.Problem = "this server isn't on this machine: _meta batiyao/host must say remote, or external:<provider> (e.g. external:openai)"
+		}
+		if class == "" {
+			host = ""
+		}
 		var langs []string
-		if raw, ok := t.Meta["batiyao/languages"]; ok && json.Unmarshal(raw, &langs) != nil {
+		if raw, ok := t.Meta["batiyao/languages"]; ok && r.Problem == "" && json.Unmarshal(raw, &langs) != nil {
 			r.Problem = "_meta batiyao/languages must be a list of language codes, e.g. [\"hi\", \"my\"]"
 		}
 		for _, l := range langs {
@@ -71,6 +87,8 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 			r.Problem = "unknown capability " + kind + " (see docs/capabilities)"
 		case !modelName.MatchString(model):
 			r.Problem = "_meta batiyao/model must name the model: letters, digits, . _ : / -, 2 to 80 characters"
+		case class == protocol.HostingExternal && !strings.HasPrefix(model, provider+"/"):
+			r.Problem = "_meta batiyao/model must name the provider too, e.g. " + provider + "/" + strings.TrimPrefix(model, "/")
 		default:
 			if err := e.spec.CheckToolSchema(kind, t.InputSchema); err != nil {
 				r.Problem = err.Error()
@@ -82,7 +100,7 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		}
 		r.OK = r.Problem == ""
 		if r.OK {
-			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs})
+			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs, Host: host})
 		}
 		reports = append(reports, r)
 	}
@@ -117,7 +135,7 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 	}
 	var reports []ToolReport
 	for _, t := range e.cfg.Tools {
-		r := ToolReport{Tool: t.ID(), Kind: t.Kind, Model: t.Model}
+		r := ToolReport{Tool: t.ID(), Kind: t.Kind, Model: t.Model, Host: t.Host}
 		c, err := e.client(ctx, t.Server)
 		if err != nil {
 			r.Problem = err.Error()

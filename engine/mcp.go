@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
@@ -16,11 +18,62 @@ import (
 )
 
 // MCPServer is a supplier's MCP server as the engine reaches it: a command
-// it starts (stdio) or a URL on this machine (Streamable HTTP).
+// it starts (stdio), or a URL (Streamable HTTP) on this machine or, over
+// HTTPS only, on a server of the supplier's elsewhere.
 type MCPServer struct {
 	Name    string   `json:"name"`
 	Command []string `json:"command,omitempty"`
 	URL     string   `json:"url,omitempty"`
+	// Headers are sent on every request to URL: the credentials the server
+	// needs (e.g. Authorization). They stay with the engine on this machine,
+	// in its config (readable by its owner only), and are never shown.
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+// mcpTransport carries Streamable HTTP requests (tests swap it).
+var mcpTransport http.RoundTripper = http.DefaultTransport
+
+// OnThisMachine says whether the server runs on the engine's own machine:
+// a command the engine starts, or a URL on a loopback address.
+func (s MCPServer) OnThisMachine() bool {
+	if s.URL == "" {
+		return len(s.Command) > 0
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+// CheckURL says whether the engine may reach a server at this URL: plain
+// http only on this machine, https anywhere, and no credentials in the URL.
+func (s MCPServer) CheckURL() error {
+	if s.URL == "" {
+		return nil
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("%q is not a URL", s.URL)
+	}
+	if u.User != nil {
+		return errors.New("put credentials in a header (--header), not in the URL")
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+		if s.OnThisMachine() {
+			return nil
+		}
+		return fmt.Errorf("a server that isn't on this machine must use https: %s", s.URL)
+	}
+	return fmt.Errorf("%q is not an http or https URL", s.URL)
 }
 
 func (s MCPServer) String() string {
@@ -77,7 +130,10 @@ type rpcReply struct {
 func dialMCP(ctx context.Context, srv MCPServer) (*mcpClient, error) {
 	c := &mcpClient{srv: srv, pending: map[int]chan json.RawMessage{}}
 	if srv.URL != "" {
-		c.http = &http.Client{Timeout: 16 * time.Minute}
+		if err := srv.CheckURL(); err != nil {
+			return nil, err
+		}
+		c.http = &http.Client{Timeout: 16 * time.Minute, Transport: mcpTransport}
 	} else if len(srv.Command) > 0 {
 		if err := c.startStdio(); err != nil {
 			return nil, err
@@ -141,8 +197,9 @@ func (c *mcpClient) Close() {
 	}
 	if c.http != nil && c.session != "" {
 		req, _ := http.NewRequest(http.MethodDelete, c.srv.URL, nil)
+		c.setHeaders(req)
 		req.Header.Set("Mcp-Session-Id", c.session)
-		if resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req); err == nil {
+		if resp, err := (&http.Client{Timeout: 5 * time.Second, Transport: mcpTransport}).Do(req); err == nil {
 			resp.Body.Close()
 		}
 	}
@@ -225,6 +282,7 @@ func (c *mcpClient) post(ctx context.Context, msg []byte, id int) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
+	c.setHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("MCP-Protocol-Version", mcpVersion)
@@ -269,6 +327,13 @@ func (c *mcpClient) post(ctx context.Context, msg []byte, id int) ([]byte, error
 		return nil, errors.New("the event stream ended without a reply")
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 700<<20))
+}
+
+// setHeaders adds the supplier's own headers (credentials) for the server.
+func (c *mcpClient) setHeaders(req *http.Request) {
+	for k, v := range c.srv.Headers {
+		req.Header.Set(k, v)
+	}
 }
 
 // listTools pages through tools/list.
