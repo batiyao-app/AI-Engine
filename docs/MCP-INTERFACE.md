@@ -71,9 +71,13 @@ any device and paste back the address it lands on, forward the port with
 the `ssh -N -L <port>:127.0.0.1:<port> <server>` command the engine prints,
 or sign in elsewhere and bring the sign-in file here with `--import FILE`
 (OpenAI's documented flow). Several ChatGPT accounts can be connected; each
-keeps its own client ID and sign-in. A device-code sign-in is not offered:
-OpenAI documents none for Sign in with ChatGPT, and borrowing another app's
-login is ruled out (section 6). Its tools, `generate_<model>` and
+keeps its own client ID and sign-in. `batiyao-engine add chatgpt --device-code` (engine 0.12.0 and later) signs
+in with a code you enter on any device instead, as OpenClaw does, so the
+machine needs no browser at all.
+
+> **`--device-code` is not Sign in with ChatGPT.** It uses the Codex CLI's sign-in and ChatGPT's own Codex endpoint (`chatgpt.com/backend-api`). OpenAI doesn't document or offer these to other apps, it may stop working at any time, and OpenAI may restrict an account that uses it. Whether to use it is yours, under your own agreement with OpenAI. The engine prints this when you connect.
+
+The stateless rules below apply unchanged on this route. Its tools, `generate_<model>` and
 `transform_<model>`, serve `text.generate` and `text.transform` (text, PDFs
 and pictures), with `batiyao/host` `external:openai` and `batiyao/model`
 `openai/<model>`, one pair per model your plan offers. On connect the engine
@@ -83,10 +87,11 @@ limit is reached, manage it at
 
 **Stateless by design**, enforced by the engine for every built-in adapter:
 
-- Each request is one standalone call to the provider's official API in its
-  own session, closed after. For OpenAI: a Responses request with
-  `store: false` and no `previous_response_id`, `conversation`, hosted
-  tools, uploaded files or anything else the provider keeps.
+- Each request is one standalone call to the provider in its own session,
+  closed after. For OpenAI: a Responses request with `store: false` and no
+  `previous_response_id`, `conversation`, `prompt_cache_key`, session or
+  conversation headers, hosted tools, uploaded files or anything else the
+  provider keeps (on `--device-code` too).
 - Nothing links two requests: no shared session, thread, cache key, user id
   or memory.
 - People's words, files and answers stay in memory for the call only, and
@@ -231,7 +236,9 @@ of rotation for 30 minutes, and the person is refunded in full.
   you offer to other people.
 - **Official interfaces only.** Reach a provider only through its own
   documented API and sign-in, never through another app's login or an
-  internal endpoint it tells developers not to use.
+  internal endpoint it tells developers not to use. The one exception is a
+  built-in adapter's sign-in that this standard names, with its warning:
+  ChatGPT's `--device-code`. Servers you write yourself have no exception.
 - Every output carries a machine-readable AI-generated label, added by
   Batiyao. People's own voices and faces follow the rules on each capability
   page.
