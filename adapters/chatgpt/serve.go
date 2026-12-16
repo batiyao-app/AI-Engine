@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/batiyao-app/AI-Engine/protocol"
 	"github.com/batiyao-app/AI-Engine/spec"
 )
 
@@ -84,7 +85,7 @@ func Serve(ctx context.Context, a Account, in io.Reader, out io.Writer) error {
 	}
 	enc := json.NewEncoder(out)
 	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 1<<20), 320<<20)
+	sc.Buffer(make([]byte, 1<<20), protocol.MaxTask)
 	for sc.Scan() {
 		var m struct {
 			ID     json.RawMessage `json:"id,omitempty"`

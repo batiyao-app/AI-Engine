@@ -146,3 +146,9 @@ func ResultMessage(taskID string, result json.RawMessage, fileHashes []string) [
 	b, _ := json.Marshal([]any{taskID, json.RawMessage(result), fileHashes})
 	return b
 }
+
+// MaxTask is the most a task frame (or a tools/call carrying it) may come to.
+// The standard limits each file a person gives to 100 MB with no total per
+// call, and the most files a capability takes is music.accompany's 8:
+// 8 × 100 MB in base64 is about 1.07 GB, plus the rest of the call.
+const MaxTask = 1200 << 20

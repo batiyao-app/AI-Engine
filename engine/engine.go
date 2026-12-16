@@ -373,7 +373,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	e.mu.Lock()
 	e.dropConn = func() { _ = conn.Close() }
 	e.mu.Unlock()
-	conn.SetReadLimit(320 << 20) // a task carries the person's files inline
+	conn.SetReadLimit(protocol.MaxTask) // a task carries the person's files inline
 	var wmu sync.Mutex
 	send := func(f protocol.Frame) error {
 		wmu.Lock()

@@ -47,7 +47,7 @@ func main() {
 	}
 	out := json.NewEncoder(os.Stdout)
 	sc := bufio.NewScanner(os.Stdin)
-	sc.Buffer(make([]byte, 1<<20), 320<<20)
+	sc.Buffer(make([]byte, 1<<20), 1200<<20) // the largest call the standard allows
 	for sc.Scan() {
 		var m msg
 		if json.Unmarshal(sc.Bytes(), &m) != nil || m.ID == nil {

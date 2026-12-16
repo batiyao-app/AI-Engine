@@ -689,3 +689,25 @@ func TestDeviceCodeSwitchedOff(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// A call bigger than the old 320 MB limit still reaches the adapter: the
+// standard allows 100 MB per file with no total per call.
+func TestLargeCall(t *testing.T) {
+	if testing.Short() {
+		t.Skip("sends a 400 MB call")
+	}
+	f := newFake(t)
+	home := t.TempDir()
+	if err := Save(acct(home), login(t, f, home)); err != nil {
+		t.Fatal(err)
+	}
+	big := strings.Repeat("A", 400<<20)
+	in := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"no-such-tool","arguments":{"pad":"` + big + `"}}}` + "\n"
+	var out bytes.Buffer
+	if err := Serve(context.Background(), acct(home), strings.NewReader(in), &out); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if !strings.Contains(out.String(), `"id":1`) || !strings.Contains(out.String(), "no tool no-such-tool") {
+		t.Fatalf("no answer to the large call: %.300s", out.String())
+	}
+}
