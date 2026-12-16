@@ -258,13 +258,19 @@ batiyao-engine list                                      # your tools, and where
 ```
 
 **One engine per machine identity** (engine 0.13.0 and later).
-`batiyao-engine run` holds a lock in the engine's home while it runs. A
-second `run` with the same home refuses to start and says which process
-already runs it (e.g. the service) and how to restart that one. Batiyao
-also keeps only the newest connection for an identity, so a second copy
-would only knock the first offline. After `add` or `remove`, restart the
-running engine (for example `systemctl --user restart batiyao-engine`) so
-it offers the change.
+`batiyao-engine run` holds a lock in the engine's home while it runs. Every
+other call goes through that engine instead of starting a second copy,
+which Batiyao would knock offline: a second `run` tells the running engine
+to update and exits. The running engine picks up `add` and `remove` by
+itself. It finishes the requests it is running, then reconnects offering
+the changed tools. When its program file has been replaced, it restarts
+into the new version (Linux and macOS; on Windows, restart the service).
+
+`batiyao-engine update` installs the latest release from
+[github.com/batiyao-app/AI-Engine/releases](https://github.com/batiyao-app/AI-Engine/releases).
+It checks the file against the release's `SHA256SUMS`, replaces its own
+program, and the running engine restarts into it. `update --check` only
+says whether there is a newer one. The engine never updates itself unasked.
 
 `add` lists your tools, checks each tagged one against the published spec,
 calls it once with a standard sample request (in its first
