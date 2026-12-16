@@ -28,7 +28,7 @@ Any MCP server works (any language, any SDK), on one of two transports:
 | Transport | How the engine reaches it |
 |---|---|
 | **stdio** | The engine starts your server itself: `batiyao-engine add -- <command> [args...]` |
-| **Streamable HTTP** | On this machine (e.g. `http://127.0.0.1:9100/mcp`): `batiyao-engine add http://127.0.0.1:9100/mcp`. Or on a server of yours elsewhere, over **HTTPS** only: `batiyao-engine add https://gpu.example.com/mcp`. Every tool on a server that isn't this machine must say `remote` or `external:<provider>` in `batiyao/host` (section 2). Any credentials your server needs stay with the engine on this machine. |
+| **Streamable HTTP** | On this machine (e.g. `http://127.0.0.1:9100/mcp`): `batiyao-engine add http://127.0.0.1:9100/mcp`. Or on a server of yours elsewhere, over **HTTPS** only (plain `http` is for this machine): `batiyao-engine add --header "Authorization: Bearer $MY_TOKEN" https://gpu.example.com/mcp`. Every tool on a server that isn't this machine must say `remote` or `external:<provider>` in `batiyao/host` (section 2). Never put credentials in the URL: `--header "Name: value"` (repeatable) keeps them with the engine on this machine (its config file, readable only by you), sends them on every request, and never prints them. A stdio server takes its credentials from its own environment instead. Needs engine 0.8.5 or later. |
 
 The engine speaks MCP `2025-06-18`: `initialize`, `notifications/initialized`,
 `tools/list` and `tools/call`.
@@ -170,13 +170,19 @@ of rotation for 30 minutes, and the person is refunded in full.
 ```sh
 curl -fsSL https://batiyao.com/engine/install.sh | sh     # identity + approval in your browser
 batiyao-engine add http://127.0.0.1:9100/mcp             # or: batiyao-engine add -- python my_server.py
+batiyao-engine add --header "Authorization: Bearer $MY_TOKEN" https://gpu.example.com/mcp   # a server of yours elsewhere
 batiyao-engine check                                     # sample calls against your tools, checked like Batiyao checks them
+batiyao-engine list                                      # your tools, and where each runs
 ```
 
 `add` lists your tools, checks each tagged one against the published spec,
 calls it once with a standard sample request (in its first
 `batiyao/languages`, if it lists any), checks the answer the way Batiyao
-checks results, and tells you which are enrolled and why any are not. A
+checks results, and tells you which are enrolled and why any are not, and
+where each runs (this machine, remote, or via its provider). A tool on a
+server elsewhere that doesn't say `remote` or `external:<provider>`, or an
+external tool whose `batiyao/model` doesn't name its provider
+(`openai/gpt-5.5`), isn't enrolled. A
 sample answered with an error isn't enrolled: if a tool can't do the
 standard sample, narrow it with `batiyao/languages` or fix it. The engine then runs
 in the background and passes Batiyao's calls to your server.
