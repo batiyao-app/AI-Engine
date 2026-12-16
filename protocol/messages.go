@@ -123,6 +123,10 @@ type Frame struct {
 	// Protocol is, on hello, how the instance runs tasks: "mcp" (a task is
 	// an MCP tools/call, a result the MCP CallToolResult).
 	Protocol string `json:"protocol,omitempty"`
+	// ReleaseHash is, on hello, the sha256 of the running executable
+	// ("sha256:<hex>", as at enrolment). Batiyao takes only builds it signed
+	// (protocol.ReleaseKey); it is the engine's own report.
+	ReleaseHash string `json:"release_hash,omitempty"`
 }
 
 // FileData carries one result file's bytes on the connection.
