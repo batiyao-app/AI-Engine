@@ -257,6 +257,15 @@ batiyao-engine check                                     # sample calls against 
 batiyao-engine list                                      # your tools, and where each runs
 ```
 
+**One engine per machine identity** (engine 0.13.0 and later).
+`batiyao-engine run` holds a lock in the engine's home while it runs. A
+second `run` with the same home refuses to start and says which process
+already runs it (e.g. the service) and how to restart that one. Batiyao
+also keeps only the newest connection for an identity, so a second copy
+would only knock the first offline. After `add` or `remove`, restart the
+running engine (for example `systemctl --user restart batiyao-engine`) so
+it offers the change.
+
 `add` lists your tools, checks each tagged one against the published spec,
 calls it once with a standard sample request (in its first
 `batiyao/languages`, if it lists any), checks the answer the way Batiyao
