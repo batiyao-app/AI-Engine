@@ -90,9 +90,9 @@ The call:
   "method": "tools/call",
   "params": {
     "arguments": {
-      "end_s": 20,
+      "end_s": 3,
       "prompt": "a softer bridge",
-      "start_s": 10,
+      "start_s": 0,
       "track": {
         "data": "\u003cbase64\u003e",
         "mime_type": "audio/mpeg"
