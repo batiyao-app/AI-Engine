@@ -11,6 +11,8 @@ import (
 	"os"
 	"sync"
 	"testing"
+
+	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
 )
 
 // With BATIYAO_TEST_STDIO_MCP set, the test binary is a tiny stdio MCP
@@ -18,6 +20,15 @@ import (
 func TestMain(m *testing.M) {
 	if os.Getenv("BATIYAO_TEST_STDIO_MCP") != "" {
 		serveStdioPID()
+		return
+	}
+	if len(os.Args) == 4 && os.Args[1] == "adapter" && os.Args[2] == ChatGPTServer {
+		// The engine started its built-in adapter (here: the test binary).
+		chatgpt.APIBase, chatgpt.AuthBase = os.Getenv("BATIYAO_TEST_OPENAI_API"), os.Getenv("BATIYAO_TEST_OPENAI_AUTH")
+		if err := chatgpt.Serve(context.Background(), os.Args[3], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		return
 	}
 	os.Exit(m.Run())

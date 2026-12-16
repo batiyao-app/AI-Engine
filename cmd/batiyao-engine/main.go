@@ -4,6 +4,7 @@
 //	batiyao-engine enrol                 this machine's identity (approve in the browser)
 //	batiyao-engine add <url>             enrol the tools of an MCP server (Streamable HTTP): on this machine, or https elsewhere
 //	batiyao-engine add -- <command...>   ... or one the engine starts (stdio)
+//	batiyao-engine add chatgpt --client-id <id>   connect your ChatGPT plan (built-in adapter)
 //	batiyao-engine check                 try every enrolled tool with a sample request
 //	batiyao-engine list                  the servers and tools enrolled
 //	batiyao-engine remove <server>       forget a server and its tools
@@ -16,10 +17,13 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 
+	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
 	"github.com/batiyao-app/AI-Engine/engine"
 	"github.com/batiyao-app/AI-Engine/protocol"
 )
@@ -30,9 +34,11 @@ const usage = `usage:
                                                           enrol an MCP server's tools (Streamable HTTP):
                                                           on this machine, or https on a server of yours elsewhere
   batiyao-engine add [--name N] [--no-try] -- <command>   ... or one the engine starts (stdio)
+  batiyao-engine add chatgpt --client-id <your OpenAI app's client ID> [--redirect-uri U] [--import FILE] [--no-try]
+                                                          connect your ChatGPT plan (built-in adapter, off until you do)
   batiyao-engine check                  try every enrolled tool with a sample request
   batiyao-engine list                   the servers and tools enrolled
-  batiyao-engine remove <server>        forget a server and its tools
+  batiyao-engine remove <server>        forget a server and its tools (remove chatgpt also deletes its sign-in)
   batiyao-engine run                    stay connected and pass Batiyao's calls to the tools
   batiyao-engine version`
 
@@ -45,6 +51,17 @@ func main() {
 	defer stop()
 	if os.Args[1] == "version" {
 		fmt.Println("batiyao-engine", engine.Version, engine.ReleaseHash())
+		return
+	}
+	if os.Args[1] == "adapter" {
+		// A built-in adapter as a stdio MCP server; the engine starts it.
+		if len(os.Args) != 4 || os.Args[2] != engine.ChatGPTServer {
+			os.Exit(2)
+		}
+		if err := chatgpt.Serve(ctx, os.Args[3], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		return
 	}
 	e, err := engine.Open(engine.Home())
@@ -66,6 +83,18 @@ func main() {
 		}
 		fmt.Printf("Enrolled as %s. Now add your MCP server: batiyao-engine add <url>  (or: add -- <command>)\n", cert.Certificate.Name)
 	case "add":
+		if len(os.Args) > 2 && os.Args[2] == engine.ChatGPTServer {
+			reports, err := addChatGPT(ctx, e, os.Args[3:], say)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			if printReports(reports) == 0 {
+				os.Exit(1)
+			}
+			fmt.Println("\nRestart the engine to offer them: systemctl --user restart batiyao-engine (or run: batiyao-engine run)")
+			return
+		}
 		srv, live, err := parseAdd(os.Args[2:])
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err, "\n\n"+usage)
@@ -106,6 +135,13 @@ func main() {
 	case "remove":
 		if len(os.Args) < 3 {
 			log.Fatal("say which server: batiyao-engine remove <server>")
+		}
+		if os.Args[2] == engine.ChatGPTServer {
+			if err := e.RemoveChatGPT(ctx); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("Removed chatgpt and deleted its sign-in")
+			return
 		}
 		if err := e.Remove(os.Args[2]); err != nil {
 			log.Fatal(err)
@@ -194,4 +230,63 @@ func printReports(reports []engine.ToolReport) int {
 	}
 	fmt.Printf("\n%d of %d tool(s) passed.\n", ok, len(reports))
 	return ok
+}
+
+// addChatGPT signs in with the supplier's own OpenAI app (or takes the
+// sign-in made on another machine) and enrols the adapter's tools.
+func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(string)) ([]engine.ToolReport, error) {
+	var clientID, redirect, imp string
+	live := true
+	for len(args) > 0 {
+		switch a := args[0]; {
+		case a == "--client-id" && len(args) > 1:
+			clientID, args = args[1], args[2:]
+		case a == "--redirect-uri" && len(args) > 1:
+			redirect, args = args[1], args[2:]
+		case a == "--import" && len(args) > 1:
+			imp, args = args[1], args[2:]
+		case a == "--no-try":
+			live, args = false, args[1:]
+		default:
+			return nil, fmt.Errorf("unknown argument %q\n\n%s", a, usage)
+		}
+	}
+	if err := chatgpt.CheckClientID(clientID); err != nil {
+		return nil, err
+	}
+	fmt.Println(chatgpt.Agreement)
+	var c *chatgpt.Credentials
+	var err error
+	if imp != "" {
+		// OpenAI's flow for a machine without a browser: sign in on another
+		// machine, then bring its sign-in here over a secure channel. This
+		// machine keeps its own host id.
+		if c, err = chatgpt.Import(ctx, imp, clientID); err != nil {
+			return nil, err
+		}
+	} else {
+		c, err = chatgpt.Login(ctx, chatgpt.LoginOptions{ClientID: clientID, RedirectURI: redirect, Home: engine.Home(),
+			Out: os.Stdout, Pasted: os.Stdin, Open: openBrowser})
+		if err != nil {
+			return nil, err
+		}
+	}
+	fmt.Printf("Signed in to ChatGPT%s. Your plan offers %d model(s).\n", map[bool]string{true: " as " + c.Email, false: ""}[c.Email != ""], len(c.Models))
+	return e.AddChatGPT(ctx, c, live, say)
+}
+
+func openBrowser(url string) error {
+	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" && runtime.GOOS == "linux" {
+		return fmt.Errorf("no display")
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	return cmd.Start()
 }

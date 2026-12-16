@@ -1,0 +1,382 @@
+package chatgpt
+
+import (
+	"bufio"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeOpenAI stands in for auth.openai.com and api.openai.com.
+type fakeOpenAI struct {
+	t         *testing.T
+	key       *rsa.PrivateKey
+	mu        sync.Mutex
+	challenge string
+	nonce     string
+	access    string // the valid access token
+	refresh   string // the valid refresh token
+	used      map[string]bool
+	deny401   bool // the next /responses answers 401
+	killGrant bool // refreshes fail with invalid_grant
+	bodies    []map[string]any
+	auth, api *httptest.Server
+}
+
+const clientID = "oaiapp_test123"
+
+func newFake(t *testing.T) *fakeOpenAI {
+	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	f := &fakeOpenAI{t: t, key: key, used: map[string]bool{}}
+	f.auth = httptest.NewServer(http.HandlerFunc(f.authHandler))
+	f.api = httptest.NewServer(http.HandlerFunc(f.apiHandler))
+	oldA, oldP := AuthBase, APIBase
+	AuthBase, APIBase = f.auth.URL, f.api.URL
+	t.Cleanup(func() { AuthBase, APIBase = oldA, oldP; f.auth.Close(); f.api.Close() })
+	return f
+}
+
+func (f *fakeOpenAI) idToken() string {
+	enc := func(v any) string { b, _ := json.Marshal(v); return base64.RawURLEncoding.EncodeToString(b) }
+	h := enc(map[string]any{"alg": "RS256", "kid": "k1"})
+	p := enc(map[string]any{"iss": "https://auth.openai.com", "sub": "user-1", "aud": clientID, "exp": time.Now().Add(time.Hour).Unix(), "nonce": f.nonce, "email": "s@example.com"})
+	sum := sha256.Sum256([]byte(h + "." + p))
+	sig, _ := rsa.SignPKCS1v15(rand.Reader, f.key, crypto.SHA256, sum[:])
+	return h + "." + p + "." + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+func (f *fakeOpenAI) issue() map[string]any {
+	f.access, f.refresh = "at-"+fmt.Sprint(time.Now().UnixNano()), "rt-"+fmt.Sprint(time.Now().UnixNano())
+	return map[string]any{"access_token": f.access, "refresh_token": f.refresh, "id_token": f.idToken(), "token_type": "Bearer", "expires_in": 3600,
+		"scope": "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"}
+}
+
+func (f *fakeOpenAI) authHandler(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch r.URL.Path {
+	case "/.well-known/jwks.json":
+		json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{"kty": "RSA", "kid": "k1",
+			"n": base64.RawURLEncoding.EncodeToString(f.key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(f.key.E)).Bytes())}}})
+	case "/api/accounts/oauth/token":
+		_ = r.ParseForm()
+		if r.Form.Get("client_id") != clientID || r.Form.Get("resource") != "https://api.openai.com/v1" {
+			w.WriteHeader(400)
+			json.NewEncoder(w).Encode(map[string]any{"error": "invalid_client"})
+			return
+		}
+		switch r.Form.Get("grant_type") {
+		case "authorization_code":
+			sum := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
+			if r.Form.Get("code") != "the-code" || base64.RawURLEncoding.EncodeToString(sum[:]) != f.challenge {
+				w.WriteHeader(400)
+				json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"})
+				return
+			}
+		case "refresh_token":
+			rt := r.Form.Get("refresh_token")
+			if f.killGrant || f.used[rt] || rt != f.refresh {
+				w.WriteHeader(400)
+				json.NewEncoder(w).Encode(map[string]any{"error": "refresh_token_reused"})
+				return
+			}
+			f.used[rt] = true
+		}
+		json.NewEncoder(w).Encode(f.issue())
+	case "/oauth/revoke":
+		w.WriteHeader(200)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+var forbidden = []string{"previous_response_id", "conversation", "user", "safety_identifier", "metadata", "prompt_cache_key", "prompt_cache_retention", "max_output_tokens", "tools", "background", "truncation", "temperature"}
+
+func (f *fakeOpenAI) apiHandler(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	ok := r.Header.Get("Authorization") == "Bearer "+f.access && !f.deny401
+	f.deny401 = false
+	f.mu.Unlock()
+	if !ok {
+		w.WriteHeader(401)
+		json.NewEncoder(w).Encode(map[string]any{"detail": "unauthorized"})
+		return
+	}
+	switch r.URL.Path {
+	case "/models":
+		json.NewEncoder(w).Encode(map[string]any{"models": []any{
+			map[string]any{"slug": "gpt-test", "display_name": "GPT Test", "visibility": "list"},
+			map[string]any{"slug": "hidden", "visibility": "hide"},
+			map[string]any{"slug": "limit", "visibility": "list"},
+		}})
+	case "/responses":
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		f.bodies = append(f.bodies, body)
+		f.mu.Unlock()
+		if body["model"] == "limit" {
+			w.WriteHeader(429)
+			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "subscription_sharing_usage_limit_exceeded", "message": "limit"}})
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		words := []string{"Hello", " from", " a", " fake", " model", " that", " goes", " on", " and", " on."}
+		for _, d := range words {
+			b, _ := json.Marshal(map[string]any{"type": "response.output_text.delta", "delta": d})
+			fmt.Fprintf(w, "event: response.output_text.delta\ndata: %s\n\n", b)
+		}
+		fmt.Fprint(w, "event: response.completed\ndata: {\"type\":\"response.completed\"}\n\n")
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// browser plays the person: it reads the authorize link and returns to the
+// loopback callback as OpenAI would.
+func (f *fakeOpenAI) browser(link string) error {
+	u, _ := url.Parse(link)
+	q := u.Query()
+	for k, want := range map[string]string{"client_id": clientID, "response_type": "code", "code_challenge_method": "S256",
+		"resource": "https://api.openai.com/v1", "scope": scopes} {
+		if q.Get(k) != want {
+			f.t.Errorf("authorize %s = %q, want %q", k, q.Get(k), want)
+		}
+	}
+	if !strings.HasPrefix(q.Get("ext_agent_host_id"), "urn:uuid:") {
+		f.t.Errorf("no host id: %q", q.Get("ext_agent_host_id"))
+	}
+	f.mu.Lock()
+	f.challenge, f.nonce = q.Get("code_challenge"), q.Get("nonce")
+	f.mu.Unlock()
+	go func() {
+		cb := q.Get("redirect_uri") + "?" + url.Values{"code": {"the-code"}, "state": {q.Get("state")}, "client_id": {clientID}}.Encode()
+		if resp, err := http.Get(cb); err == nil {
+			resp.Body.Close()
+		}
+	}()
+	return nil
+}
+
+func login(t *testing.T, f *fakeOpenAI, home string) *Credentials {
+	c, err := Login(context.Background(), LoginOptions{ClientID: clientID, RedirectURI: "http://127.0.0.1:0/auth/callback", Home: home, Out: io.Discard, Open: f.browser})
+	if err == nil {
+		return c
+	}
+	t.Fatal(err)
+	return nil
+}
+
+func TestLoginRefusesBadInputs(t *testing.T) {
+	if err := CheckClientID("app_EMoamEEZ73f0CkXaXp7hrann"); err == nil {
+		t.Error("accepted a client ID that isn't an OpenAI app's")
+	}
+	if err := CheckClientID(""); err == nil {
+		t.Error("accepted no client ID: the engine carries none")
+	}
+	for _, r := range []string{"http://localhost:1455/auth/callback", "https://127.0.0.1:1455/auth/callback", "http://127.0.0.1/auth/callback", "http://127.0.0.1:1455/cb"} {
+		if _, err := checkRedirect(r); err == nil {
+			t.Errorf("accepted redirect %s", r)
+		}
+	}
+}
+
+// mcp runs the adapter as the engine would and answers one call per run.
+func mcp(t *testing.T, home string, calls ...map[string]any) []map[string]any {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	go func() { _ = Serve(context.Background(), home, inR, outW); outW.Close() }()
+	enc := json.NewEncoder(inW)
+	dec := bufio.NewScanner(outR)
+	dec.Buffer(make([]byte, 1<<20), 16<<20)
+	var replies []map[string]any
+	send := func(id int, method string, params any) map[string]any {
+		_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+		if !dec.Scan() {
+			t.Fatal("no reply")
+		}
+		var r map[string]any
+		_ = json.Unmarshal(dec.Bytes(), &r)
+		return r
+	}
+	send(1, "initialize", map[string]any{})
+	replies = append(replies, send(2, "tools/list", map[string]any{}))
+	for i, c := range calls {
+		replies = append(replies, send(3+i, "tools/call", c))
+	}
+	inW.Close()
+	return replies
+}
+
+func result(r map[string]any) (text, code string) {
+	res, _ := r["result"].(map[string]any)
+	if sc, ok := res["structuredContent"].(map[string]any); ok {
+		code, _ = sc["code"].(string)
+	}
+	if c, ok := res["content"].([]any); ok && len(c) > 0 {
+		text, _ = c[0].(map[string]any)["text"].(string)
+	}
+	return
+}
+
+func TestConnectAndServeStateless(t *testing.T) {
+	f := newFake(t)
+	home := t.TempDir()
+	c := login(t, f, home)
+	if c.Subject != "user-1" || len(c.Models) != 2 || c.Models[0].Slug != "gpt-test" {
+		t.Fatalf("credentials: %+v", c)
+	}
+	if err := Save(home, c); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(Path(home)); st.Mode().Perm() != 0o600 {
+		t.Errorf("credentials readable by others: %v", st.Mode())
+	}
+
+	png := base64.StdEncoding.EncodeToString([]byte("\x89PNG fake"))
+	pdf := base64.StdEncoding.EncodeToString([]byte("%PDF-1.7 fake"))
+	txt := base64.StdEncoding.EncodeToString([]byte("plain words"))
+	r := mcp(t, home,
+		map[string]any{"name": "generate_gpt-test", "arguments": map[string]any{"prompt": "Say hello", "language": "hi"}},
+		map[string]any{"name": "generate_gpt-test", "arguments": map[string]any{"prompt": "Again", "max_tokens": 2}},
+		map[string]any{"name": "transform_gpt-test", "arguments": map[string]any{"instruction": "Describe", "files": []any{
+			map[string]any{"data": png, "mime_type": "image/png", "name": "a.png"},
+			map[string]any{"data": pdf, "mime_type": "application/pdf", "name": "b.pdf"},
+			map[string]any{"data": txt, "mime_type": "text/plain", "name": "c.txt"}}}},
+		map[string]any{"name": "generate_limit", "arguments": map[string]any{"prompt": "x"}},
+	)
+
+	// Tools: one per kind and model, labelled external:openai.
+	tl := r[0]["result"].(map[string]any)["tools"].([]any)
+	if len(tl) != 4 {
+		t.Fatalf("%d tools, want 4 (hidden model left out)", len(tl))
+	}
+	for _, x := range tl {
+		meta := x.(map[string]any)["_meta"].(map[string]any)
+		if meta["batiyao/host"] != "external:openai" || !strings.HasPrefix(meta["batiyao/model"].(string), "openai/") {
+			t.Errorf("tool meta: %v", meta)
+		}
+	}
+	if text, code := result(r[1]); code != "" || text != "Hello from a fake model that goes on and on." {
+		t.Errorf("generate: %q %q", text, code)
+	}
+	if text, _ := result(r[2]); len([]rune(text)) > 8 {
+		t.Errorf("max_tokens 2 not kept: %q", text)
+	}
+	if _, code := result(r[4]); code != "UNSUPPORTED" {
+		t.Errorf("usage limit = %q, want UNSUPPORTED", code)
+	}
+
+	// Every request stood alone, kept nothing at OpenAI, carried nothing
+	// that links it to another.
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.bodies) != 4 {
+		t.Fatalf("%d requests", len(f.bodies))
+	}
+	for _, b := range f.bodies {
+		if b["store"] != false || b["stream"] != true {
+			t.Errorf("store/stream: %v", b)
+		}
+		for _, k := range forbidden {
+			if _, ok := b[k]; ok {
+				t.Errorf("request carries %s", k)
+			}
+		}
+		in := b["input"].([]any)
+		if len(in) != 1 || in[0].(map[string]any)["role"] != "user" {
+			t.Errorf("input isn't one standalone message: %v", in)
+		}
+	}
+	if !strings.Contains(f.bodies[0]["instructions"].(string), "hi") {
+		t.Error("language not passed")
+	}
+	parts := f.bodies[2]["input"].([]any)[0].(map[string]any)["content"].([]any)
+	types := []string{}
+	for _, p := range parts {
+		types = append(types, p.(map[string]any)["type"].(string))
+	}
+	if strings.Join(types, ",") != "input_text,input_image,input_file,input_text" {
+		t.Errorf("transform parts: %v", types)
+	}
+
+	// Nothing but the sign-in and the host id is on disk.
+	ents, _ := os.ReadDir(home)
+	for _, e := range ents {
+		if e.Name() != credFile && e.Name() != hostIDFile {
+			t.Errorf("left on disk: %s", e.Name())
+		}
+	}
+}
+
+func TestRefreshAndSignOut(t *testing.T) {
+	f := newFake(t)
+	home := t.TempDir()
+	c := login(t, f, home)
+	_ = Save(home, c)
+
+	// OpenAI turns the token down once: the adapter renews it and goes on.
+	f.mu.Lock()
+	f.deny401 = true
+	f.mu.Unlock()
+	r := mcp(t, home, map[string]any{"name": "generate_gpt-test", "arguments": map[string]any{"prompt": "hi"}})
+	if _, code := result(r[1]); code != "" {
+		t.Fatalf("after a refused token: %q", code)
+	}
+	c2, _ := Load(home)
+	if c2.RefreshToken == c.RefreshToken || c2.AccessToken == c.AccessToken {
+		t.Error("tokens not rotated and saved")
+	}
+
+	// The sign-in can no longer be refreshed: signed out, UNSUPPORTED.
+	f.mu.Lock()
+	f.deny401, f.killGrant = true, true
+	f.mu.Unlock()
+	r = mcp(t, home, map[string]any{"name": "generate_gpt-test", "arguments": map[string]any{"prompt": "hi"}})
+	if _, code := result(r[1]); code != "UNSUPPORTED" {
+		t.Errorf("expired sign-in = %q, want UNSUPPORTED", code)
+	}
+	if !SignedOut(home) {
+		t.Error("not marked signed out")
+	}
+}
+
+func TestImportKeepsThisHost(t *testing.T) {
+	f := newFake(t)
+	laptop, vm := t.TempDir(), t.TempDir()
+	c := login(t, f, laptop)
+	_ = Save(laptop, c)
+	vmID, _ := HostID(vm)
+	got, err := Import(context.Background(), Path(laptop), clientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefreshToken == c.RefreshToken {
+		t.Error("imported sign-in not refreshed here")
+	}
+	if id, _ := HostID(vm); id != vmID {
+		t.Error("the VM's host id changed")
+	}
+	laptopID, _ := HostID(laptop)
+	if laptopID == vmID {
+		t.Error("two machines share a host id")
+	}
+	if _, err := Import(context.Background(), Path(laptop), "oaiapp_other"); err == nil {
+		t.Error("imported a sign-in made with another client ID")
+	}
+}

@@ -73,6 +73,7 @@ type Engine struct {
 	tools    []protocol.Tool
 	byID     map[string]EnrolledTool
 	clients  map[string]*mcpClient // local-only stdio servers, by name, started on first use
+	dropConn func()                // ends the current connection to Batiyao
 	http     *http.Client
 	mu       sync.Mutex
 	inflight map[string]context.CancelFunc
@@ -340,6 +341,9 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return err
 	}
 	defer conn.Close()
+	e.mu.Lock()
+	e.dropConn = func() { _ = conn.Close() }
+	e.mu.Unlock()
 	conn.SetReadLimit(320 << 20) // a task carries the person's files inline
 	var wmu sync.Mutex
 	send := func(f protocol.Frame) error {
@@ -356,7 +360,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	if err != nil {
 		return err
 	}
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.tools, Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp"}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp"}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame
@@ -435,6 +439,30 @@ func (e *Engine) Capacity() int {
 		}
 	}
 	return n
+}
+
+// offered is what this instance offers Batiyao now: its enrolled tools,
+// less those of a built-in adapter whose sign-in expired.
+func (e *Engine) offered() []protocol.Tool {
+	var out []protocol.Tool
+	for _, t := range e.tools {
+		if et, ok := e.byID[t.Name]; ok && e.withdrawn(et.Server) {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// reconnect ends the connection so the engine says hello again.
+func (e *Engine) reconnect() {
+	e.mu.Lock()
+	drop := e.dropConn
+	e.mu.Unlock()
+	if drop != nil {
+		log.Printf("ChatGPT sign-in expired: its tools leave rotation until you run batiyao-engine add chatgpt again")
+		drop()
+	}
 }
 
 // DrainFor is how long a stopping instance keeps working on what it has.
@@ -573,6 +601,12 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 	}
 	res, err := e.runTool(tctx, t, call.Arguments)
 	<-e.slots
+	if e.withdrawn(t.Server) {
+		// A built-in adapter's sign-in expired: its tools leave rotation.
+		// The answer goes first; then the engine reconnects and offers
+		// Batiyao only what still works.
+		defer e.reconnect()
+	}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			fail("TIMEOUT", "The request took too long on this instance.")
