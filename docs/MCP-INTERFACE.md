@@ -70,8 +70,12 @@ default). On a machine without a browser, either open the printed link on
 any device and paste back the address it lands on, forward the port with
 the `ssh -N -L <port>:127.0.0.1:<port> <server>` command the engine prints,
 or sign in elsewhere and bring the sign-in file here with `--import FILE`
-(OpenAI's documented flow). Several ChatGPT accounts can be connected; each
-keeps its own client ID and sign-in. `batiyao-engine add chatgpt --device-code` (engine 0.12.0 and later) signs
+(OpenAI's documented flow; it keeps the file's own client ID, and a
+`--device-code` sign-in can't be imported). Several ChatGPT accounts can be
+connected with `--account LABEL` (it becomes the server `chatgpt-<label>`);
+each keeps its own client ID and sign-in, and one whose sign-in expires
+withdraws only its own tools. `batiyao-engine remove chatgpt-<label>`
+revokes and deletes that one. `batiyao-engine add chatgpt --device-code` (engine 0.12.0 and later) signs
 in with a code you enter on any device instead, as OpenClaw does, so the
 machine needs no browser at all.
 
