@@ -186,8 +186,10 @@ arrive inline**, never as links:
 ```
 
 They are already prepared on the person's device (location removed,
-re-encoded), at most 100 MB each. Your server needs no internet access and
-never sees Batiyao's links or who the person is.
+re-encoded), at most 100 MB each. All the files in one call together come
+to at most 200 MB (Batiyao refuses a bigger request before sending it).
+Your server needs no internet access and never sees Batiyao's links or who
+the person is.
 
 A call may take as long as the work takes; Batiyao waits up to 15 minutes.
 If the person cancels, the engine stops waiting for your answer (a stdio

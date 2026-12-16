@@ -28,7 +28,7 @@ Tag it with `"_meta": {"batiyao/kind": "audio.voice", "batiyao/model": "<your mo
     },
     "voice_sample": {
       "additionalProperties": false,
-      "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB.",
+      "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB; all of a call's files together at most 200 MB.",
       "properties": {
         "data": {
           "contentEncoding": "base64",
