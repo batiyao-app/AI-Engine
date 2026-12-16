@@ -50,21 +50,41 @@ an MCP server for them. Each is off until you connect it. Whether to
 connect is yours, under your own agreement with the provider; Batiyao is
 not a party to it.
 
-`batiyao-engine add chatgpt --client-id <your OpenAI app's client ID>`
-connects your ChatGPT plan through OpenAI's official **Sign in with
-ChatGPT**, using **your own app registration with OpenAI** (the engine
-carries no Batiyao client ID and takes only an `oaiapp_…` client ID;
-whatever OpenAI requires of an app, such as approval for plan usage, is
-between you and OpenAI). Sign-in works in a browser on this machine
-(`--redirect-uri`, which must be `http://127.0.0.1:<port>/auth/callback`,
-port 1455 by default). On a machine without a browser, use OpenAI's
-documented flow: sign in on another machine and bring the sign-in file here
-with `--import FILE` (or paste the address the browser landed on). Its
-tools, `generate_<model>` and `transform_<model>`, serve `text.generate`
-and `text.transform` (text, PDFs and pictures), with `batiyao/host`
-`external:openai` and `batiyao/model` `openai/<model>`, one pair per model
-your plan offers. On connect the engine prints: "Use is under your own
-agreement with OpenAI."
+`batiyao-engine add chatgpt` connects your ChatGPT plan through OpenAI's
+official **Sign in with ChatGPT**. Without `--client-id` (engine 0.12.0 and
+later), OpenAI registers the engine for you on first sign-in, as OpenAI
+documents for open-source apps on your own machine, and issues **your own**
+client ID, which is kept with your sign-in; the consent screen names it
+"Batiyao AI Engine". With `--client-id <your OpenAI app's client ID>`
+(`oaiapp_…`), it uses an app you registered with OpenAI. Either way the
+engine carries no Batiyao client ID, and whatever OpenAI requires of an app
+(such as approval for plan usage, or its terms for paid or hosted use) is
+between you and OpenAI.
+
+> OpenAI's own words for the no-registration sign-in: "These docs explain
+> ChatGPT plan usage for open-source and locally hosted apps. If you're
+> interested in offering it in a paid or remotely hosted app, complete the
+> interest form." Serving other people for BuckBuck is paid use: settle it
+> with OpenAI ([interest form](https://openai.com/form/sign-in-with-chatgpt-interest/))
+> before you offer your plan to others. Batiyao doesn't check this; it's yours.
+
+Signing in: without `--client-id` the browser's callback uses any free port
+on `127.0.0.1`; `--redirect-uri` is only for an app you registered with
+OpenAI, and must match it (`http://127.0.0.1:<port>/auth/callback`, 1455 by
+default). On a machine without a browser, either open the printed link on
+any device and paste back the address it lands on, forward the port with
+the `ssh -N -L <port>:127.0.0.1:<port> <server>` command the engine prints,
+or sign in elsewhere and bring the sign-in file here with `--import FILE`
+(OpenAI's documented flow). Several ChatGPT accounts can be connected; each
+keeps its own client ID and sign-in. A device-code sign-in is not offered:
+OpenAI documents none for Sign in with ChatGPT, and borrowing another app's
+login is ruled out (section 6). Its tools, `generate_<model>` and
+`transform_<model>`, serve `text.generate` and `text.transform` (text, PDFs
+and pictures), with `batiyao/host` `external:openai` and `batiyao/model`
+`openai/<model>`, one pair per model your plan offers. On connect the engine
+prints: "Use is under your own agreement with OpenAI." When your plan's
+limit is reached, manage it at
+[chatgpt.com/settings/usage](https://chatgpt.com/settings/usage).
 
 **Stateless by design**, enforced by the engine for every built-in adapter:
 
