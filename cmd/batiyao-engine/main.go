@@ -43,8 +43,10 @@ const usage = `usage:
   batiyao-engine check                  try every enrolled tool with a sample request
   batiyao-engine list                   the servers and tools enrolled
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in)
-  batiyao-engine run                    stay connected and pass Batiyao's calls to the tools
-                                        (one per machine: if it already runs, this updates it)
+  batiyao-engine run [--max-call SIZE]  stay connected and pass Batiyao's calls to the tools
+                                        (one per machine: if it already runs, this updates it);
+                                        --max-call: the largest call to take, 64MB to 1.2GB
+                                        (default an eighth of memory, 256MB to 1.2GB)
   batiyao-engine update [--check]       install the latest release; the running engine restarts into it
   batiyao-engine version`
 
@@ -146,6 +148,11 @@ func main() {
 			}
 		}
 		fmt.Printf("\nRequests at once: %d\n", e.Capacity())
+		if n, set := e.MaxCall(); set {
+			fmt.Printf("Largest call: %s (set with run --max-call)\n", engine.Size(n))
+		} else {
+			fmt.Printf("Largest call: %s (an eighth of this machine's memory; change with run --max-call <size>)\n", engine.Size(n))
+		}
 	case "remove":
 		if len(os.Args) < 3 {
 			log.Fatal("say which server: batiyao-engine remove <server>")
@@ -168,6 +175,21 @@ func main() {
 		fmt.Println("Removed", os.Args[2])
 		fmt.Println(applied)
 	case "run":
+		args := os.Args[2:]
+		if len(args) > 0 {
+			if len(args) != 2 || args[0] != "--max-call" {
+				fmt.Fprintln(os.Stderr, "run takes only --max-call <size>, for example --max-call 300MB\n\n"+usage)
+				os.Exit(2)
+			}
+			n, err := engine.ParseSize(args[1])
+			if err == nil {
+				err = e.SetMaxCall(n)
+			}
+			if err != nil {
+				log.Fatal(err)
+			}
+			fmt.Printf("This engine now takes calls up to %s; Batiyao sends it nothing larger.\n", engine.Size(n))
+		}
 		run(ctx, e)
 
 	default:

@@ -46,6 +46,9 @@ type Config struct {
 	// never above protocol.MaxConcurrent of this machine: consumer hardware
 	// takes 1.
 	MaxConcurrent int `json:"max_concurrent,omitempty"`
+	// MaxCallBytes is the largest call this engine takes, set by its owner
+	// (run --max-call). 0: an eighth of the machine's memory (MaxCall).
+	MaxCallBytes int64 `json:"max_call_bytes,omitempty"`
 }
 
 // EnrolledTool is one of the supplier's MCP tools that passed the checks.
@@ -373,7 +376,8 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	e.mu.Lock()
 	e.dropConn = func() { _ = conn.Close() }
 	e.mu.Unlock()
-	conn.SetReadLimit(protocol.MaxTask) // a task carries the person's files inline
+	maxCall, _ := e.MaxCall()
+	conn.SetReadLimit(maxCall) // a task carries the person's files inline; Batiyao sends nothing larger
 	var wmu sync.Mutex
 	send := func(f protocol.Frame) error {
 		wmu.Lock()
@@ -389,7 +393,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	if err != nil {
 		return err
 	}
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash()}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash(), MaxCallBytes: maxCall}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame
