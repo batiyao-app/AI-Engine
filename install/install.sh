@@ -5,7 +5,7 @@
 #   curl -fsSL https://batiyao.com/engine/install.sh | sh -s -- http://127.0.0.1:9100/mcp
 #   curl -fsSL https://batiyao.com/engine/install.sh | sh -s -- -- python3 my_server.py
 #
-# Downloads the latest release and checks its checksum, gives this machine
+# Downloads the latest release, checks its checksum and that Batiyao signed it, gives this machine
 # its Batiyao identity (you approve it in your browser), enrols the tools of
 # your MCP server if you name one (checked against Batiyao's published spec),
 # and runs the engine in the background. See
@@ -37,6 +37,10 @@ want=$(grep " $bin\$" "$tmp/SHA256SUMS" | awk '{print $1}')
 [ -n "$want" ] || fail "no checksum for $bin in the release"
 if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tmp/$bin" | awk '{print $1}'); else got=$(shasum -a 256 "$tmp/$bin" | awk '{print $1}'); fi
 [ "$got" = "$want" ] || fail "checksum does not match; not installing"
+# Only builds Batiyao signed: its list holds every build whose release
+# signature verified against Batiyao's release key.
+signed=$(curl -fsSL https://api.batiyao.com/api/v1/engine/releases) || fail "couldn't reach Batiyao to check the build; try again in a minute"
+printf '%s' "$signed" | grep -q "\"$bin\":\"$got\"" || fail "this build isn't one Batiyao signed; not installing (a new release may not be signed yet: try again later)"
 
 if [ "$(id -u)" = "0" ]; then dest=/usr/local/bin; else dest="$HOME/.local/bin"; mkdir -p "$dest"; fi
 install -m 755 "$tmp/$bin" "$dest/batiyao-engine"

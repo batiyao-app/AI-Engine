@@ -314,6 +314,20 @@ for example `--max-call 300MB` on a small machine. An engine that doesn't
 send `max_call_bytes` (before 0.16.0) is treated as 300 MB, or 1.2 GB from
 0.15.2.
 
+**Running in the background** (engine 0.17.0 and later). The installer always
+sets up the background service (launchd on a Mac, systemd on Linux), with or
+without tools. `batiyao-engine run` keeps running even before the machine has
+an identity or any tools: it waits, and starts taking calls once they're
+there. The running engine picks up changes to its tools and updates to its
+program by itself; a second `run` only says the engine is already running and
+changes nothing. A server started by a command (`add -- <command>`) runs with
+the PATH of the shell that added it. On a Mac, the engine keeps the machine
+from sleeping while it's plugged in (on battery it sleeps as usual; the
+display may still turn off), and writes its log to
+`~/Library/Logs/batiyao-engine.log`. After installing, `batiyao-engine` works
+in your Terminal right away: the installer adds it to your PATH; if it says
+to, paste the one line it prints, or open a new Terminal.
+
 **Signed releases.** Every release's `SHA256SUMS` is signed by Batiyao
 (`SHA256SUMS.sig`, Ed25519 and ML-DSA-65 together); the public key is pinned
 in the engine. The installers check a download against Batiyao's list of

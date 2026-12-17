@@ -23,6 +23,9 @@ if (-not $line) { throw "No checksum for $bin in the release." }
 $want = ($line -split '\s+')[0].ToLower()
 $got = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
 if ($got -ne $want) { Remove-Item $tmp; throw 'Checksum does not match; not installing.' }
+# Only builds Batiyao signed (every build whose release signature verified).
+$signed = (Invoke-WebRequest 'https://api.batiyao.com/api/v1/engine/releases' -UseBasicParsing).Content
+if (-not $signed.Contains('"' + $bin + '":"' + $got + '"')) { Remove-Item $tmp; throw "This build isn't one Batiyao signed; not installing (a new release may not be signed yet: try again later)." }
 # A running engine holds its .exe open: stop it before replacing it.
 if (Get-ScheduledTask -TaskName 'Batiyao AI Engine' -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName 'Batiyao AI Engine' }
 Get-Process batiyao-engine -ErrorAction SilentlyContinue | Stop-Process -Force
