@@ -111,7 +111,7 @@ func TestRefusedUnsigned(t *testing.T) {
 	}
 }
 
-// add/remove (config) and a second run (nudge) stop the running engine
+// add/remove (config) and enrol (certificate) stop the running engine
 // with a Reload.
 func TestWatchReloads(t *testing.T) {
 	old := WatchEvery
@@ -119,7 +119,7 @@ func TestWatchReloads(t *testing.T) {
 	defer func() { WatchEvery = old }()
 	for _, change := range []func(home string){
 		func(h string) { os.WriteFile(filepath.Join(h, "config.json"), []byte(`{"server":"x"}`), 0o600) },
-		func(h string) { Nudge(h) },
+		func(h string) { os.WriteFile(filepath.Join(h, "certificate.json"), []byte(`{}`), 0o600) },
 	} {
 		home := t.TempDir()
 		os.WriteFile(filepath.Join(home, "config.json"), []byte(`{}`), 0o600)

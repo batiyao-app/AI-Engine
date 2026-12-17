@@ -41,6 +41,9 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 	if srv.Name == "" {
 		srv.Name = serverName(srv)
 	}
+	if len(srv.Command) > 0 && srv.Path == "" {
+		srv.Path = os.Getenv("PATH") // the adding shell's: the service has a bare one
+	}
 	if err := srv.CheckURL(); err != nil {
 		return nil, err
 	}

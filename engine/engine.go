@@ -329,13 +329,20 @@ func (e *Engine) Run(parent context.Context) error {
 }
 
 func (e *Engine) run(ctx context.Context) error {
+	// Before an identity or any tools there is nothing to serve: wait. The
+	// watch restarts the engine once enrol or add writes them.
 	cert, err := e.certificate()
 	if err != nil {
-		return err
+		log.Printf("waiting: %v", err)
+		<-ctx.Done()
+		return nil
 	}
 	if len(e.tools) == 0 {
-		return errors.New("no tools enrolled yet: add your MCP server with `batiyao-engine add <url>` or `batiyao-engine add -- <command>`")
+		log.Printf("waiting: no tools enrolled yet: add one with `batiyao-engine add chatgpt --account codex --device-code`, `batiyao-engine add <url>` or `batiyao-engine add -- <command>`")
+		<-ctx.Done()
+		return nil
 	}
+	defer keepAwake()()
 	backoff := time.Second
 	for ctx.Err() == nil {
 		start := time.Now()

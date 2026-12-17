@@ -11,7 +11,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +32,61 @@ type MCPServer struct {
 	// needs (e.g. Authorization). They stay with the engine on this machine,
 	// in its config (readable by its owner only), and are never shown.
 	Headers map[string]string `json:"headers,omitempty"`
+	// Path is the PATH of the shell that added a Command server: it runs
+	// with that, not the background service's bare PATH (standard §7).
+	Path string `json:"path,omitempty"`
+}
+
+// searchPath is the PATH a Command server runs with: the one it was added
+// with, or, for one saved before 0.17.0, this process's PATH and, on a Mac,
+// Homebrew's folders.
+func (s MCPServer) searchPath() string {
+	if s.Path != "" {
+		return s.Path
+	}
+	p := os.Getenv("PATH")
+	if runtime.GOOS == "darwin" {
+		for _, d := range []string{"/opt/homebrew/bin", "/usr/local/bin"} {
+			if !slices.Contains(filepath.SplitList(p), d) {
+				p += string(os.PathListSeparator) + d
+			}
+		}
+	}
+	return p
+}
+
+// lookIn finds a command the way a shell with that PATH would.
+func lookIn(name, path string) string {
+	if strings.ContainsRune(name, os.PathSeparator) || strings.ContainsRune(name, '/') {
+		return name
+	}
+	exts := []string{""}
+	if runtime.GOOS == "windows" {
+		exts = []string{"", ".exe", ".cmd", ".bat", ".com"}
+	}
+	for _, d := range filepath.SplitList(path) {
+		if d == "" {
+			continue
+		}
+		for _, x := range exts {
+			f := filepath.Join(d, name+x)
+			if fi, err := os.Stat(f); err == nil && !fi.IsDir() && (runtime.GOOS == "windows" || fi.Mode()&0o111 != 0) {
+				return f
+			}
+		}
+	}
+	return name
+}
+
+// withPath is env with PATH set to path.
+func withPath(env []string, path string) []string {
+	out := make([]string, 0, len(env)+1)
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); !strings.EqualFold(k, "PATH") {
+			out = append(out, kv)
+		}
+	}
+	return append(out, "PATH="+path)
 }
 
 // mcpTransport carries Streamable HTTP requests (tests swap it).
@@ -160,7 +219,9 @@ func dialMCP(ctx context.Context, srv MCPServer) (*mcpClient, error) {
 }
 
 func (c *mcpClient) startStdio() error {
-	cmd := exec.Command(c.srv.Command[0], c.srv.Command[1:]...)
+	path := c.srv.searchPath()
+	cmd := exec.Command(lookIn(c.srv.Command[0], path), c.srv.Command[1:]...)
+	cmd.Env = withPath(os.Environ(), path)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

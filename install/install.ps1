@@ -2,7 +2,8 @@
 #
 #   irm https://batiyao.com/engine/install.ps1 | iex
 #
-# Downloads the latest release, checks its checksum, gives this machine its
+# Downloads the latest release, checks its checksum and that Batiyao signed it,
+# puts batiyao-engine on your PATH, gives this machine its
 # Batiyao identity (you approve it in your browser), enrols your MCP server's
 # tools if $env:BATIYAO_MCP names it, and runs the engine at every logon.
 $ErrorActionPreference = 'Stop'
@@ -32,16 +33,19 @@ Get-Process batiyao-engine -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 Move-Item -Force $tmp $exe
 $env:BATIYAO_ENGINE_HOME = Join-Path $env:APPDATA 'batiyao-engine'
+# batiyao-engine works right away: in this window, and (User PATH, added
+# once) in every new one.
+$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (-not (($userPath -split ';') -contains $dir)) {
+  [Environment]::SetEnvironmentVariable('Path', ((@($userPath, $dir) | Where-Object { $_ }) -join ';'), 'User')
+}
+if (-not (($env:Path -split ';') -contains $dir)) { $env:Path = "$env:Path;$dir" }
 & $exe version
 & $exe enrol
 if ($LASTEXITCODE -ne 0) { throw 'Enrolment did not finish.' }
 if ($env:BATIYAO_MCP) { & $exe add $env:BATIYAO_MCP }
-if (-not ((& $exe list) -match '^  ')) {
-  Write-Host ''
-  Write-Host 'No tools enrolled yet. Add your MCP server, then run this installer again:'
-  Write-Host "  $exe add http://127.0.0.1:<port>/mcp"
-  return
-}
+# The background task, always: the engine waits for an identity and tools,
+# and starts taking calls once they're there.
 $action = New-ScheduledTaskAction -Execute $exe -Argument 'run'
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -49,3 +53,8 @@ Register-ScheduledTask -TaskName 'Batiyao AI Engine' -Action $action -Trigger $t
 [Environment]::SetEnvironmentVariable('BATIYAO_ENGINE_HOME', $env:BATIYAO_ENGINE_HOME, 'User')
 Start-ScheduledTask -TaskName 'Batiyao AI Engine'
 Write-Host 'Running in the background (Task Scheduler: Batiyao AI Engine).'
+Write-Host ''
+Write-Host 'Next, connect your ChatGPT plan. First turn on device code sign-in at'
+Write-Host 'https://chatgpt.com/#settings/Security, then run:'
+Write-Host '  batiyao-engine add chatgpt --account codex --device-code'
+Write-Host "See what's enrolled with: batiyao-engine list"

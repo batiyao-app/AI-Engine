@@ -20,9 +20,11 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
 	"github.com/batiyao-app/AI-Engine/engine"
@@ -44,7 +46,8 @@ const usage = `usage:
   batiyao-engine list                   the servers and tools enrolled
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in)
   batiyao-engine run [--max-call SIZE]  stay connected and pass Batiyao's calls to the tools
-                                        (one per machine: if it already runs, this updates it);
+                                        (one per machine; it waits for an identity and tools,
+                                        and picks up changes and updates by itself);
                                         --max-call: the largest call to take, 64MB to 1.2GB
                                         (default an eighth of memory, 256MB to 1.2GB)
   batiyao-engine update [--check]       install the latest release; the running engine restarts into it
@@ -148,6 +151,9 @@ func main() {
 			}
 		}
 		fmt.Printf("\nRequests at once: %d\n", e.Capacity())
+		if p := logPath(); p != "" {
+			fmt.Println("Log:", p)
+		}
 		if n, set := e.MaxCall(); set {
 			fmt.Printf("Largest call: %s (set with run --max-call)\n", engine.Size(n))
 		} else {
@@ -199,21 +205,34 @@ func main() {
 }
 
 // applied tells the supplier how a change reaches the running engine.
-const applied = "\nThe running engine picks this up within a few seconds, after finishing what it's doing. (Not running? Start it: systemctl --user start batiyao-engine, or batiyao-engine run)"
+var applied = "\nThe running engine picks this up within a few seconds, after finishing what it's doing. (Not running? Start it: " + startHint() + ")"
 
-// run keeps the one engine of this home running. If it already runs, it
-// asks that one to update and leaves it be.
+// run keeps the one engine of this home running. If one already runs, a
+// second run changes nothing (standard §7): in a Terminal it says so and
+// ends; started by launchd, systemd or Task Scheduler it waits quietly and
+// takes over if that one stops, so the service never restarts in a loop.
 func run(ctx context.Context, e *engine.Engine) {
+	told := false
 	for {
 		err := e.Run(ctx)
 		var busy *engine.ErrRunning
 		if errors.As(err, &busy) {
-			if nerr := engine.Nudge(engine.Home()); nerr != nil {
-				log.Fatal(nerr)
+			if interactive() {
+				fmt.Printf("This machine's engine is already running (pid %d). It picks up changes to its tools and updates by itself; nothing else to do. Only one engine runs per machine.\n", busy.PID)
+				return
 			}
-			fmt.Printf("This machine's engine is already running (pid %d): it will update now, after finishing what it's doing. Only one engine runs per machine.\n", busy.PID)
-			return
+			if !told {
+				log.Printf("this machine's engine is already running (pid %d); waiting to take over if it stops", busy.PID)
+				told = true
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(engine.WatchEvery):
+			}
+			continue
 		}
+		told = false
 		r, ok := engine.IsReload(err)
 		if !ok {
 			if err != nil {
@@ -230,6 +249,33 @@ func run(ctx context.Context, e *engine.Engine) {
 			log.Fatal(err)
 		}
 	}
+}
+
+// interactive says whether run was started in a Terminal rather than by a
+// background service (whose output goes to a file or the journal).
+func interactive() bool {
+	fi, err := os.Stdout.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// startHint is how to start the background service on this system.
+func startHint() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "launchctl kickstart gui/$(id -u)/com.batiyao.engine, or batiyao-engine run"
+	case "windows":
+		return "Start-ScheduledTask -TaskName 'Batiyao AI Engine', or batiyao-engine run"
+	}
+	return "systemctl --user start batiyao-engine, or batiyao-engine run"
+}
+
+// logPath is where the background engine writes its log on a Mac.
+func logPath() string {
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	h, _ := os.UserHomeDir()
+	return filepath.Join(h, "Library", "Logs", "batiyao-engine.log")
 }
 
 func update(ctx context.Context, checkOnly bool) {
