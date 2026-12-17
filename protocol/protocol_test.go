@@ -94,3 +94,24 @@ func TestResultMessageWithoutFiles(t *testing.T) {
 		t.Fatal("no files signs differently from an empty list")
 	}
 }
+
+// An engine from 0.18.0 accepts a certificate with a 10-character name (the
+// check it runs at enrol), and still one named before.
+func TestCertificateNameLengths(t *testing.T) {
+	ca, _ := NewCA(bytes.Repeat([]byte{7}, 32))
+	s, _ := NewSoftwareSigner()
+	for _, n := range []int{NameLength, 5} {
+		name, _ := NewName(n)
+		sc, err := ca.Issue(Certificate{Name: name, InstanceID: "i1", PublicKey: s.PublicKey(), KeyStore: "software", IssuedAt: time.Now().UTC(), Serial: "1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyCertificate(ca.PublicKey(), sc); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	sc, _ := ca.Issue(Certificate{Name: "Batiyao-ABCDEFGHJ", InstanceID: "i1", PublicKey: s.PublicKey(), KeyStore: "software", IssuedAt: time.Now().UTC(), Serial: "1"})
+	if VerifyCertificate(ca.PublicKey(), sc) == nil {
+		t.Error("a 9-character name verified")
+	}
+}
