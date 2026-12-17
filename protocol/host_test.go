@@ -26,3 +26,23 @@ func TestHosting(t *testing.T) {
 		t.Error("ParseHost accepted an unknown class")
 	}
 }
+
+func TestTenCharacterNames(t *testing.T) {
+	for _, n := range []string{"Batiyao-JTYXW", "Batiyao-2XW39", "Batiyao-ABCD", "Batiyao-ABCDEF", "Batiyao-7K3MQ9X2TD"} {
+		if !ValidName(n) {
+			t.Errorf("%s should be valid", n)
+		}
+	}
+	for _, n := range []string{"Batiyao-ABCDEFG", "Batiyao-ABCDEFGHJ", "Batiyao-ABCDEFGHJKM", "Batiyao-7K3MQ9X2TI", "Batiyao-abc"} {
+		if ValidName(n) {
+			t.Errorf("%s should be refused", n)
+		}
+	}
+	n, err := NewName(NameLength)
+	if err != nil || len(n) != len("Batiyao-")+10 || !ValidName(n) {
+		t.Errorf("NewName(10) = %q, %v", n, err)
+	}
+	if n, _ := NewName(5); len(n) != len("Batiyao-")+5 {
+		t.Errorf("NewName(5) = %q", n)
+	}
+}

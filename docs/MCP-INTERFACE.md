@@ -287,6 +287,13 @@ batiyao-engine check                                     # sample calls against 
 batiyao-engine list                                      # your tools, and where each runs
 ```
 
+**Machine names.** A machine's name is `Batiyao-` and 10 letters and digits
+(Crockford: digits and capitals without I, L, O, U), for example
+`Batiyao-7K3MQ9X2TD`. Names given before engine 0.18.0 (4 to 6 characters)
+stay valid and unchanged; an engine before 0.18.0 is still given a
+5-character name, since it can't check a longer one. `batiyao-engine enrol
+--again` gives a machine a new identity, and with it a new name.
+
 **One engine per machine identity** (engine 0.13.0 and later).
 `batiyao-engine run` holds a lock in the engine's home while it runs. Every
 other call goes through that engine instead of starting a second copy,

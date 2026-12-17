@@ -4,7 +4,7 @@ The Batiyao AI Engine is the open-source app that compute providers run to
 serve Batiyao's AI tools: text, pictures, video, speech and music, with
 and without a reference file. People use these tools inside Batiyao; every
 request reaches an engine instance through Batiyao, and every instance is
-named by Batiyao (`Batiyao-7KQ2X`) and bound to the hardware it runs on.
+named by Batiyao (`Batiyao-7K3MQ9X2TD`: 10 letters and digits; machines named before engine 0.18.0 keep their 4 to 6) and bound to the hardware it runs on.
 
 **Status: phase 0, under construction.** This repository holds Tool Spec v1
 today. The engine app (Linux, Windows, macOS), enrolment and the conformance
