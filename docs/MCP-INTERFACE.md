@@ -17,9 +17,13 @@ Batiyao app (on-device LLM) ──> Batiyao server (orchestrator) ══ one out
   copies, and handles money.
 - **AI Engine** creates your machine's identity (post-quantum keys,
   approved by you on batiyao.com), enrols your tools, and passes each call
-  to your MCP server unchanged, signing the answer. It opens no port: it
-  connects out to Batiyao.
-- **Your MCP server** does one thing: turn a call into a result.
+  to your MCP server unchanged, signing the answer. It opens no port to the
+  network: it connects out to Batiyao. (From 0.19.0 it also answers this
+  machine's own apps on loopback, section 8.)
+- **Your MCP server** does one thing: turn a call into a result. The engine
+  never runs a model for Batiyao's calls; those always go to your server.
+  From 0.19.0 it may run one local model, only for the machine owner's own
+  agent (section 9).
 
 ## 1. Your MCP server
 
@@ -369,13 +373,67 @@ tool, in BuckBuck per request, from 0 (free) to 1000.
 
 - People see your price beside your tool's measured speed and success rate,
   and agree to it before they ask.
-- The price is held from their balance when the request starts. You are
-  paid only when your result passes Batiyao's checks; Batiyao keeps a 0.05%
-  fee.
+- **Batiyao's fee is added on top of your price**, so you are paid your
+  whole price: people pay your price plus 0.05% (at least 0.001 BB). A
+  price of 0.010 BB costs them 0.011 BB; 10 BB costs them 10.005 BB.
+- What they pay is held from their balance when the request starts. You are
+  paid only when your result passes Batiyao's checks.
 - If your tool fails, your machine drops the request, or the person cancels,
-  the whole price goes back to them, and nothing is paid. A failure or a
+  everything held goes back to them, fee included, and nothing is paid. A failure or a
   drop still makes your machine sit out for 30 minutes.
 - Earnings collect in your engine's wallet. Move them to your own Batiyao
   balance from the same page. BuckBuck stays inside Batiyao; it can't be
   cashed out.
 - A new price applies to requests from then on, never to one already running.
+
+## 8. The local control API (engine 0.19.0 and later)
+
+The engine answers **apps on this machine** (the Batiyao desktop app, or a
+script of yours) so they can see and manage it. The command line uses the
+same functions, so anything one can do, the other can.
+
+- **Loopback only.** It listens on `127.0.0.1` and `::1`, on a port picked
+  at start and written to `<engine home>/control.port`. Never on any other
+  address, and there is no setting to change that.
+- **A token on every request.** `Authorization: Bearer <token>`, with the
+  token from `<engine home>/control.token`: 32 random bytes made at first
+  start, readable only by the user who runs the engine (mode 0600; on
+  Windows an ACL for that user only). A wrong or missing token is `401`.
+  Delete the file and restart the engine for a new one.
+- **Nothing from a browser or another host.** A request whose `Host` isn't
+  `127.0.0.1:<port>`, `[::1]:<port>` or `localhost:<port>`, or that carries
+  an `Origin` that isn't one of those, is refused. That stops web pages and
+  DNS rebinding. It sends no CORS headers, ever.
+- **What it covers:** the engine's status (name, version, connected,
+  calls running, largest call it takes); tools (list, add, check, remove);
+  sign-ins for the built-in adapters (add, with the code and link streamed
+  so an app can show them; refresh; remove); settings such as `--max-call`;
+  updates (check and install, with the same signature checks as
+  `batiyao-engine update`); the log, streamed; and the local model (section
+  9). Streams are Server-Sent Events. The routes and their JSON are in
+  `docs/CONTROL-API.md` in the engine's repository, from 0.19.0.
+- **What it never gives out:** the machine's private keys, sign-in tokens,
+  `--header` values or anything a Batiyao call carries. A call from Batiyao
+  can't be seen, changed or answered through it.
+
+## 9. A local model for the machine owner's own agent (engine 0.19.0 and later)
+
+Batiyao's calls always go to your MCP server (section 1); the engine never
+answers one with a model of its own. Separately, the engine may run **one
+local model for the machine owner's own agent** (the Batiyao desktop app's
+assistant), so that assistant works on the machine itself.
+
+- **Only what Batiyao pins.** A llama.cpp server build and a model, each
+  named with its SHA-256 in the engine release. The engine downloads them
+  once, checks the hash before every start, and runs nothing else. Which
+  model, at which size for how much memory, is listed here once chosen.
+- **On this machine only.** The model server listens on loopback, on a port
+  only the engine knows; the control API (section 8) is the only way to it.
+  It is never offered to Batiyao as a tool and is never reachable from the
+  network.
+- **Started on first use, stopped with the engine.** It uses this machine's
+  CPU or GPU. `batiyao-engine model remove` deletes its files.
+- **Other tools for that agent are the machine owner's choice.** Whether
+  their own agent may use this machine's MCP tools and built-in adapters
+  (such as ChatGPT) is a switch the machine owner sets in the desktop app.
+  It applies to their own agent only, never to anyone else's request.
