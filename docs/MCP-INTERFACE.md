@@ -411,7 +411,10 @@ same functions, so anything one can do, the other can.
   an `Origin` that isn't one of those, is refused. That stops web pages and
   DNS rebinding. It sends no CORS headers, ever.
 - **What it covers:** the engine's status (name, version, connected,
-  calls running, largest call it takes); tools (list, add, check, remove);
+  calls running, largest call it takes); approving this computer (enrol,
+  from engine 0.20.0: the approval link and code streamed so an app can show
+  them, then the machine's name; asking again with an identity already
+  there just answers its name); tools (list, add, check, remove);
   sign-ins for the built-in adapters (add, with the code and link streamed
   so an app can show them; refresh; remove); settings such as `--max-call`;
   updates (check and install, with the same signature checks as
