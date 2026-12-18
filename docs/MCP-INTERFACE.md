@@ -411,7 +411,7 @@ same functions, so anything one can do, the other can.
   updates (check and install, with the same signature checks as
   `batiyao-engine update`); the log, streamed; and the local model (section
   9). Streams are Server-Sent Events. The routes and their JSON are in
-  `docs/CONTROL-API.md` in the engine's repository, from 0.19.0.
+  [CONTROL-API.md](CONTROL-API.md) in the engine's repository (engine 0.19.0).
 - **What it never gives out:** the machine's private keys, sign-in tokens,
   `--header` values or anything a Batiyao call carries. A call from Batiyao
   can't be seen, changed or answered through it.
