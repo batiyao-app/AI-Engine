@@ -21,9 +21,7 @@ Batiyao app (on-device LLM) ──> Batiyao server (orchestrator) ══ one out
   network: it connects out to Batiyao. (From 0.19.0 it also answers this
   machine's own apps on loopback, section 8.)
 - **Your MCP server** does one thing: turn a call into a result. The engine
-  never runs a model for Batiyao's calls; those always go to your server.
-  From 0.19.0 it may run one local model, only for the machine owner's own
-  agent (section 9).
+  runs no models: Batiyao's calls always go to your server.
 
 ## 1. Your MCP server
 
@@ -283,6 +281,14 @@ of rotation for 30 minutes, and the person is refunded in full.
 
 ## 7. Getting on Batiyao
 
+The engine comes two ways, the same signed releases either way:
+
+- **In the Batiyao desktop app** (Mac, Windows, Linux): the app bundles the
+  engine, runs it in the background and keeps it updated, checking
+  Batiyao's signature before it installs a new one. Nothing else to install.
+- **On its own**, for a server or any machine without a display, with the
+  installer below. It installs only the engine.
+
 ```sh
 curl -fsSL https://batiyao.com/engine/install.sh | sh     # identity + approval in your browser
 batiyao-engine add http://127.0.0.1:9100/mcp             # or: batiyao-engine add -- python my_server.py
@@ -409,31 +415,8 @@ same functions, so anything one can do, the other can.
   sign-ins for the built-in adapters (add, with the code and link streamed
   so an app can show them; refresh; remove); settings such as `--max-call`;
   updates (check and install, with the same signature checks as
-  `batiyao-engine update`); the log, streamed; and the local model (section
-  9). Streams are Server-Sent Events. The routes and their JSON are in
+  `batiyao-engine update`); and the log, streamed. Streams are Server-Sent Events. The routes and their JSON are in
   [CONTROL-API.md](CONTROL-API.md) in the engine's repository (engine 0.19.0).
 - **What it never gives out:** the machine's private keys, sign-in tokens,
   `--header` values or anything a Batiyao call carries. A call from Batiyao
   can't be seen, changed or answered through it.
-
-## 9. A local model for the machine owner's own agent (engine 0.19.0 and later)
-
-Batiyao's calls always go to your MCP server (section 1); the engine never
-answers one with a model of its own. Separately, the engine may run **one
-local model for the machine owner's own agent** (the Batiyao desktop app's
-assistant), so that assistant works on the machine itself.
-
-- **Only what Batiyao pins.** A llama.cpp server build and a model, each
-  named with its SHA-256 in the engine release. The engine downloads them
-  once, checks the hash before every start, and runs nothing else. Which
-  model, at which size for how much memory, is listed here once chosen.
-- **On this machine only.** The model server listens on loopback, on a port
-  only the engine knows; the control API (section 8) is the only way to it.
-  It is never offered to Batiyao as a tool and is never reachable from the
-  network.
-- **Started on first use, stopped with the engine.** It uses this machine's
-  CPU or GPU. `batiyao-engine model remove` deletes its files.
-- **Other tools for that agent are the machine owner's choice.** Whether
-  their own agent may use this machine's MCP tools and built-in adapters
-  (such as ChatGPT) is a switch the machine owner sets in the desktop app.
-  It applies to their own agent only, never to anyone else's request.
