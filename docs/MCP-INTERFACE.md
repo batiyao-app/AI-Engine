@@ -373,6 +373,12 @@ capability pages you want to offer.
 
 ### Getting paid
 
+**Your own machine is free for you.** Everything on it costs you nothing,
+from any of your devices, and your requests that name no machine use it
+first. Each tool is either **shared**, so other people can use it and you
+earn its price, or **Just for me**, so nobody else sees it; switch it in
+Settings → AI engines (`PUT /api/v1/engine/instances/:id/sharing`).
+
 Every tool is free until you price it. In **Settings → AI engines** on
 batiyao.com (`/settings/engines`), open your engine and set a price per
 tool, in BuckBuck per request, from 0 (free) to 1000.
