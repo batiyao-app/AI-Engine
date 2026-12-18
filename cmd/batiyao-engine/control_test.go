@@ -180,8 +180,8 @@ func TestControlRoutes(t *testing.T) {
 		t.Errorf("check stream: %s %q", resp.Header.Get("Content-Type"), body)
 	}
 
-	if _, body := call(t, c, "GET", "/v1/model", "", nil); !strings.Contains(body, `"available":false`) {
-		t.Errorf("model: %s", body)
+	if resp, _ := call(t, c, "GET", "/v1/model", "", nil); resp.StatusCode != 404 {
+		t.Errorf("model route: %d (the engine runs no models)", resp.StatusCode)
 	}
 }
 

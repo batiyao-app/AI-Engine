@@ -163,7 +163,6 @@ func (c *control) routes() http.Handler {
 	m.HandleFunc("GET /v1/update", c.checkUpdate)
 	m.HandleFunc("POST /v1/update", c.installUpdate)
 	m.HandleFunc("GET /v1/log", c.streamLog)
-	m.HandleFunc("GET /v1/model", c.model)
 	return m
 }
 
@@ -561,12 +560,6 @@ func (c *control) streamLog(w http.ResponseWriter, r *http.Request) {
 			s.mu.Unlock()
 		}
 	}
-}
-
-// model: standard §9. Which model runs is listed in the standard once
-// chosen; until then there is none.
-func (c *control) model(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"available": false, "reason": "Batiyao hasn't chosen the local model yet"})
 }
 
 // logRing keeps the engine's recent log lines and passes new ones on.

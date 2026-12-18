@@ -156,12 +156,6 @@ it takes effect at the next start (`restarts: false`).
 The engine's last 500 log lines as `line` events, then each new line as it
 happens. A keep-alive comment comes every 30 seconds.
 
-### `GET /v1/model`
-
-The local model for the machine owner's own agent (section 9). Until
-Batiyao names the model: `{"available": false, "reason": "..."}`. Its
-routes come with the release that adds it.
-
 ## What it never gives out
 
 The machine's private keys, sign-in tokens, `--header` values, or anything
