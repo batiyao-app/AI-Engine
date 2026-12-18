@@ -1,0 +1,169 @@
+# The engine's local control API
+
+From engine 0.19.0. The rules are in [MCP-INTERFACE.md section 8](MCP-INTERFACE.md#8-the-local-control-api-engine-0190-and-later);
+this page lists the routes and their JSON.
+
+The running engine (`batiyao-engine run`, usually the background service)
+answers apps on **this machine only**: the Batiyao desktop app, or a script
+of yours. The command line and the control API use the same functions.
+
+## Reaching it
+
+| | |
+|---|---|
+| Address | `http://127.0.0.1:<port>` or `http://[::1]:<port>`. Never any other address. |
+| Port | In `<engine home>/control.port`, written at start (the same port as last time when it's free) and removed when the engine stops. |
+| Token | In `<engine home>/control.token`: 32 random bytes as 64 hex characters, readable only by the user who runs the engine. Send `Authorization: Bearer <token>` on every request. Delete the file and restart the engine for a new one. |
+| Refused | `401` without the right token. `403` when `Host` isn't `127.0.0.1:<port>`, `[::1]:<port>` or `localhost:<port>`, or when an `Origin` is sent that isn't `http://` one of those. No CORS headers are ever sent, so web pages can't use it. |
+
+The engine home is `~/Library/Application Support/batiyao-engine` on a Mac,
+`$XDG_CONFIG_HOME/batiyao-engine` (or `~/.config/batiyao-engine`) on Linux,
+`%APPDATA%\batiyao-engine` on Windows, or `$BATIYAO_ENGINE_HOME`.
+
+```sh
+H="$HOME/Library/Application Support/batiyao-engine"
+curl -H "Authorization: Bearer $(cat "$H/control.token")" "http://127.0.0.1:$(cat "$H/control.port")/v1/status"
+```
+
+Errors are JSON: `{"error": "<what went wrong>"}`, with `400` for a bad
+request, `404` for something that isn't there, `502` when GitHub can't be
+reached, and `503` while the engine is starting.
+
+## Streams
+
+Long work (adding, checking, signing in, updating, the log) answers with
+**Server-Sent Events** (`text/event-stream`). Each event is one of:
+
+| Event | Data |
+|---|---|
+| `line` | `{"text": "..."}`: a line the person would read in the terminal. |
+| `code` | `{"link": "https://...", "code": "ABCD-1234"}`: a sign-in code to show, with the page to enter it on. |
+| `done` | The result (see each route). Ends the stream. |
+| `error` | `{"message": "..."}`. Ends the stream. |
+
+Closing the connection cancels the work.
+
+## Routes
+
+### `GET /v1/status`
+
+```json
+{
+  "name": "Batiyao-7K3MQ9X2TD", "enrolled": true,
+  "version": "0.19.0", "release_hash": "sha256:...",
+  "state": "connected",
+  "calls_running": 0, "calls_at_once": 1,
+  "max_call_bytes": 1073741824, "max_call_set": false,
+  "log_path": "/Users/you/Library/Logs/batiyao-engine.log"
+}
+```
+
+`state` is `waiting_for_identity` (not enrolled yet), `waiting_for_tools`,
+`connecting`, `connected` or `stopped`. `log_path` is empty except on a Mac.
+
+### `GET /v1/tools`
+
+```json
+{
+  "servers": [
+    {"name": "my-mcp", "url": "http://127.0.0.1:9100/mcp", "headers": ["Authorization"]},
+    {"name": "chatgpt-codex", "adapter": "chatgpt"}
+  ],
+  "tools": [
+    {"server": "chatgpt-codex", "name": "generate_image_gpt-image-2", "kind": "image.generate",
+     "model": "openai/gpt-image-2", "host": "external:openai"}
+  ]
+}
+```
+
+`headers` lists names only; values are never given out. `host` is `local`,
+`remote` or `external:<provider>`.
+
+### `POST /v1/tools` (stream)
+
+Enrols an MCP server's tools, like `batiyao-engine add`.
+
+```json
+{"name": "my-mcp", "url": "http://127.0.0.1:9100/mcp", "headers": {"Authorization": "Bearer ..."}, "try": true}
+{"name": "my-mcp", "command": ["python3", "server.py"], "path": "/opt/homebrew/bin:/usr/bin:/bin"}
+```
+
+Give `url` or `command`, not both. `path` is the PATH a command server runs
+with (default: the engine's). `try: false` skips the sample calls. The
+`done` event:
+
+```json
+{"passed": 1, "total": 1, "reports": [
+  {"tool": "generate_qwen", "kind": "text.generate", "model": "qwen2.5", "host": "local", "ok": true, "problem": "", "seconds": 1.4}
+]}
+```
+
+### `POST /v1/tools/check` (stream)
+
+Tries every enrolled tool with a sample request, like `batiyao-engine check`.
+`done` as above.
+
+### `DELETE /v1/tools/{server}`
+
+Forgets a server and its tools: `{"removed": "my-mcp"}`. For a ChatGPT
+account (`chatgpt` or `chatgpt-<label>`) it also revokes and deletes the
+sign-in: `{"removed": "chatgpt-codex", "sign_in_deleted": true, "revoked": true}`.
+
+### `POST /v1/adapters/chatgpt` (stream)
+
+Connects a ChatGPT account, like `batiyao-engine add chatgpt`.
+
+```json
+{"account": "codex", "method": "device-code", "try": true}
+```
+
+`method` is:
+
+- `device-code`: the warning comes as `line` events, then a `code` event
+  with the link and code to show the person. It waits up to 15 minutes for
+  them to enter it.
+- `browser`: Sign in with ChatGPT, opened in this machine's browser.
+- `refresh`: enrols the account's tools again from its saved sign-in, with
+  no new code.
+
+`account` is the label (empty for the default `chatgpt`). `done` carries
+the tool reports, as for `POST /v1/tools`.
+
+### `GET /v1/settings`, `PATCH /v1/settings`
+
+```json
+{"max_call_bytes": 314572800, "max_call_set": true, "max_call_default": 1073741824}
+```
+
+`PATCH` with `{"max_call_bytes": 314572800}` sets the largest call this
+engine takes (64 MB to 1.2 GB, where 1 MB is 2^20 bytes and 1 GB is
+1000 MB); `{"max_call_bytes": null}` goes back to the default. It answers
+with the settings. The running engine picks a change up within a few
+seconds.
+
+### `GET /v1/update`, `POST /v1/update` (stream)
+
+`GET`: `{"current": "0.19.0", "latest": "0.19.1", "newer": true}`.
+
+`POST` installs the latest release with the same checks as
+`batiyao-engine update` (Batiyao's signature on `SHA256SUMS`, then the
+file's hash). `done`: `{"updated": true, "version": "0.19.1", "restarts": true}`.
+The engine then restarts into it, so the app should reconnect. On Windows
+it takes effect at the next start (`restarts: false`).
+
+### `GET /v1/log` (stream)
+
+The engine's last 500 log lines as `line` events, then each new line as it
+happens. A keep-alive comment comes every 30 seconds.
+
+### `GET /v1/model`
+
+The local model for the machine owner's own agent (section 9). Until
+Batiyao names the model: `{"available": false, "reason": "..."}`. Its
+routes come with the release that adds it.
+
+## What it never gives out
+
+The machine's private keys, sign-in tokens, `--header` values, or anything
+a call from Batiyao carries. A call from Batiyao can't be seen, changed or
+answered through it.

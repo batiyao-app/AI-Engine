@@ -1,0 +1,620 @@
+package main
+
+// The local control API (standard §8, engine 0.19.0): apps on this machine
+// (the Batiyao desktop app, or a script of the owner's) see and manage the
+// engine. Loopback only, a token on every request, nothing from a browser
+// or another host. Routes and JSON: docs/CONTROL-API.md.
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
+	"github.com/batiyao-app/AI-Engine/engine"
+)
+
+const (
+	tokenFile = "control.token"
+	portFile  = "control.port"
+)
+
+type control struct {
+	home  string
+	port  int
+	token string
+	cur   atomic.Pointer[engine.Engine] // the engine that's running now
+	ops   sync.Mutex                    // one change at a time, like one command at a time
+	logs  *logRing
+}
+
+// controlToken reads the token, or makes one: 32 random bytes, readable
+// only by this user. A token file others can read is replaced.
+func controlToken(home string) (string, error) {
+	p := filepath.Join(home, tokenFile)
+	if fi, err := os.Stat(p); err == nil && (runtime.GOOS == "windows" || fi.Mode().Perm()&0o077 == 0) {
+		if b, err := os.ReadFile(p); err == nil {
+			if t := strings.TrimSpace(string(b)); len(t) == 64 {
+				if _, err := hex.DecodeString(t); err == nil {
+					return t, nil
+				}
+			}
+		}
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	t := hex.EncodeToString(b)
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return "", err
+	}
+	_ = os.Remove(p)
+	if err := os.WriteFile(p, []byte(t+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	return t, os.Chmod(p, 0o600)
+}
+
+// startControl listens on 127.0.0.1 and ::1 (the same port as last time
+// when it's free) and serves until ctx ends.
+func startControl(ctx context.Context, home string, logs *logRing) (*control, error) {
+	token, err := controlToken(home)
+	if err != nil {
+		return nil, err
+	}
+	want := 0
+	if b, err := os.ReadFile(filepath.Join(home, portFile)); err == nil {
+		want, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(want)))
+	if err != nil && want != 0 {
+		ln, err = net.Listen("tcp", "127.0.0.1:0")
+	}
+	if err != nil {
+		return nil, err
+	}
+	c := &control{home: home, port: ln.Addr().(*net.TCPAddr).Port, token: token, logs: logs}
+	srv := &http.Server{Handler: c.guard(c.routes()), ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	if ln6, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(c.port))); err == nil {
+		go func() { _ = srv.Serve(ln6) }()
+	}
+	if err := os.WriteFile(filepath.Join(home, portFile), []byte(strconv.Itoa(c.port)+"\n"), 0o600); err != nil {
+		_ = srv.Close()
+		return nil, err
+	}
+	go func() {
+		<-ctx.Done()
+		_ = os.Remove(filepath.Join(home, portFile))
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(sctx)
+	}()
+	log.Printf("control API on 127.0.0.1:%d and [::1]:%d (this machine only)", c.port, c.port)
+	return c, nil
+}
+
+// guard refuses anything not from this machine's own apps: a Host other
+// than loopback (DNS rebinding), an Origin other than loopback (a web
+// page), or a wrong token. It never sends CORS headers.
+func (c *control) guard(next http.Handler) http.Handler {
+	p := strconv.Itoa(c.port)
+	hosts := map[string]bool{"127.0.0.1:" + p: true, "[::1]:" + p: true, "localhost:" + p: true}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ip := net.ParseIP(hostOnly(r.RemoteAddr)); ip == nil || !ip.IsLoopback() {
+			http.Error(w, "this machine only", http.StatusForbidden)
+			return
+		}
+		if !hosts[strings.ToLower(r.Host)] {
+			http.Error(w, "this machine only", http.StatusForbidden)
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" {
+			if u := strings.TrimPrefix(strings.ToLower(o), "http://"); u == strings.ToLower(o) || !hosts[u] {
+				http.Error(w, "not from a web page", http.StatusForbidden)
+				return
+			}
+		}
+		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(c.token)) != 1 {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="batiyao-engine"`)
+			http.Error(w, "a token from "+tokenFile+" is needed", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func hostOnly(addr string) string {
+	h, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	return h
+}
+
+func (c *control) routes() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /v1/status", c.status)
+	m.HandleFunc("GET /v1/tools", c.listTools)
+	m.HandleFunc("POST /v1/tools", c.addTools)
+	m.HandleFunc("POST /v1/tools/check", c.checkTools)
+	m.HandleFunc("DELETE /v1/tools/{server}", c.removeTools)
+	m.HandleFunc("POST /v1/adapters/chatgpt", c.signInChatGPT)
+	m.HandleFunc("GET /v1/settings", c.getSettings)
+	m.HandleFunc("PATCH /v1/settings", c.setSettings)
+	m.HandleFunc("GET /v1/update", c.checkUpdate)
+	m.HandleFunc("POST /v1/update", c.installUpdate)
+	m.HandleFunc("GET /v1/log", c.streamLog)
+	m.HandleFunc("GET /v1/model", c.model)
+	return m
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+// fresh opens the engine anew for a change, the way a separate command
+// would; the running engine picks the change up from its files.
+func (c *control) fresh() (*engine.Engine, error) { return engine.Open(c.home) }
+
+func (c *control) status(w http.ResponseWriter, r *http.Request) {
+	e := c.cur.Load()
+	if e == nil {
+		fail(w, http.StatusServiceUnavailable, "starting")
+		return
+	}
+	name, enrolled := e.Enrolled()
+	n, set := e.MaxCall()
+	writeJSON(w, 200, map[string]any{
+		"name": name, "enrolled": enrolled,
+		"version": engine.Version, "release_hash": engine.ReleaseHash(),
+		"state":         e.State(),
+		"calls_running": e.InFlight(), "calls_at_once": e.Capacity(),
+		"max_call_bytes": n, "max_call_set": set,
+		"log_path": logPath(),
+	})
+}
+
+type serverJSON struct {
+	Name    string   `json:"name"`
+	URL     string   `json:"url,omitempty"`
+	Command []string `json:"command,omitempty"`
+	Headers []string `json:"headers,omitempty"` // names only, never values
+	Adapter string   `json:"adapter,omitempty"`
+}
+
+type toolJSON struct {
+	Server    string   `json:"server"`
+	Name      string   `json:"name"`
+	Kind      string   `json:"kind"`
+	Model     string   `json:"model"`
+	Host      string   `json:"host"`
+	Languages []string `json:"languages,omitempty"`
+}
+
+func (c *control) listTools(w http.ResponseWriter, r *http.Request) {
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	cfg := e.Config()
+	out := struct {
+		Servers []serverJSON `json:"servers"`
+		Tools   []toolJSON   `json:"tools"`
+	}{Servers: []serverJSON{}, Tools: []toolJSON{}}
+	for _, s := range cfg.Servers {
+		j := serverJSON{Name: s.Name, URL: s.URL}
+		if chatgpt.IsAccountName(s.Name) {
+			j.Adapter = "chatgpt" // its command carries the engine's own paths
+		} else {
+			j.Command = s.Command
+		}
+		for k := range s.Headers {
+			j.Headers = append(j.Headers, k)
+		}
+		out.Servers = append(out.Servers, j)
+	}
+	for _, t := range cfg.Tools {
+		out.Tools = append(out.Tools, toolJSON{Server: t.Server, Name: t.Name, Kind: t.Kind, Model: t.Model, Host: hostName(t.Host), Languages: t.Languages})
+	}
+	writeJSON(w, 200, out)
+}
+
+// hostName is where a tool runs: "local", "remote" or "external:<provider>".
+func hostName(h string) string {
+	if h == "" {
+		return "local"
+	}
+	return h
+}
+
+// sse is one Server-Sent Events stream. Its Write sends each line the
+// person would read as a "line" event; ShowCode sends a device code.
+type sse struct {
+	w   http.ResponseWriter
+	f   http.Flusher
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func newSSE(w http.ResponseWriter) (*sse, bool) {
+	f, ok := w.(http.Flusher)
+	if !ok {
+		return nil, false
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(200)
+	f.Flush()
+	return &sse{w: w, f: f}, true
+}
+
+func (s *sse) event(name string, v any) {
+	b, _ := json.Marshal(v)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", name, b)
+	s.f.Flush()
+}
+
+func (s *sse) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	s.buf.Write(p)
+	text := s.buf.String()
+	i := strings.LastIndexByte(text, '\n')
+	var lines []string
+	if i >= 0 {
+		lines = strings.Split(text[:i], "\n")
+		s.buf.Reset()
+		s.buf.WriteString(text[i+1:])
+	}
+	s.mu.Unlock()
+	for _, l := range lines {
+		s.event("line", map[string]string{"text": l})
+	}
+	return len(p), nil
+}
+
+func (s *sse) say(line string) { s.event("line", map[string]string{"text": line}) }
+
+func (s *sse) ShowCode(link, code string) {
+	s.event("code", map[string]string{"link": link, "code": code})
+}
+
+func (s *sse) done(reports []engine.ToolReport, err error) {
+	if rest := s.buf.String(); rest != "" {
+		s.buf.Reset()
+		s.say(rest)
+	}
+	if err != nil {
+		s.event("error", map[string]string{"message": err.Error()})
+		return
+	}
+	out := []map[string]any{}
+	passed := 0
+	for _, r := range reports {
+		if r.OK {
+			passed++
+		}
+		out = append(out, map[string]any{"tool": r.Tool, "kind": r.Kind, "model": r.Model, "host": hostName(r.Host), "ok": r.OK, "problem": r.Problem, "seconds": r.Seconds})
+	}
+	s.event("done", map[string]any{"reports": out, "passed": passed, "total": len(reports)})
+}
+
+func (c *control) addTools(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name    string            `json:"name"`
+		URL     string            `json:"url"`
+		Command []string          `json:"command"`
+		Headers map[string]string `json:"headers"`
+		Path    string            `json:"path"`
+		Try     *bool             `json:"try"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
+		fail(w, 400, "not JSON: "+err.Error())
+		return
+	}
+	if (in.URL == "") == (len(in.Command) == 0) {
+		fail(w, 400, "give url or command, not both")
+		return
+	}
+	if chatgpt.IsAccountName(in.Name) {
+		fail(w, 400, "chatgpt names are for the built-in adapter: POST /v1/adapters/chatgpt")
+		return
+	}
+	srv := engine.MCPServer{Name: in.Name, URL: in.URL, Command: in.Command, Headers: in.Headers, Path: in.Path}
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	reports, err := e.Add(r.Context(), srv, in.Try == nil || *in.Try, s.say)
+	s.done(reports, err)
+}
+
+func (c *control) checkTools(w http.ResponseWriter, r *http.Request) {
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	reports, err := e.Check(r.Context(), s.say)
+	s.done(reports, err)
+}
+
+func (c *control) removeTools(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("server")
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	if chatgpt.IsAccountName(name) {
+		revoked, err := e.RemoveChatGPT(r.Context(), name)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"removed": name, "sign_in_deleted": true, "revoked": revoked})
+		return
+	}
+	if err := e.Remove(name); err != nil {
+		fail(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"removed": name})
+}
+
+// signInChatGPT connects a ChatGPT account: method "device-code" (the code
+// and link come as a "code" event), "browser" (Sign in with ChatGPT, opened
+// on this machine) or "refresh" (enrol again from the saved sign-in).
+func (c *control) signInChatGPT(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Account string `json:"account"`
+		Method  string `json:"method"`
+		Try     *bool  `json:"try"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in); err != nil {
+		fail(w, 400, "not JSON: "+err.Error())
+		return
+	}
+	var args []string
+	if in.Account != "" {
+		args = append(args, "--account", in.Account)
+	}
+	switch in.Method {
+	case "device-code":
+		args = append(args, "--device-code")
+	case "refresh":
+		args = append(args, "--refresh")
+	case "browser":
+	default:
+		fail(w, 400, `method is "device-code", "browser" or "refresh"`)
+		return
+	}
+	if in.Try != nil && !*in.Try {
+		args = append(args, "--no-try")
+	}
+	if _, err := chatgpt.AccountName(in.Account); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	reports, err := addChatGPT(r.Context(), e, args, s.say, s, nil)
+	s.done(reports, err)
+}
+
+func (c *control) getSettings(w http.ResponseWriter, r *http.Request) {
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	n, set := e.MaxCall()
+	writeJSON(w, 200, map[string]any{"max_call_bytes": n, "max_call_set": set, "max_call_default": engine.DefaultMaxCall(engine.MachineMemory())})
+}
+
+// setSettings changes settings: max_call_bytes (a number, or null for the
+// default). The running engine picks it up within a few seconds.
+func (c *control) setSettings(w http.ResponseWriter, r *http.Request) {
+	var in map[string]json.RawMessage
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in); err != nil {
+		fail(w, 400, "not JSON: "+err.Error())
+		return
+	}
+	for k := range in {
+		if k != "max_call_bytes" {
+			fail(w, 400, "unknown setting "+k)
+			return
+		}
+	}
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	if raw, ok := in["max_call_bytes"]; ok {
+		if string(raw) == "null" {
+			err = e.ResetMaxCall()
+		} else {
+			var n int64
+			if err = json.Unmarshal(raw, &n); err == nil {
+				err = e.SetMaxCall(n)
+			}
+		}
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+	}
+	c.getSettings(w, r)
+}
+
+func (c *control) checkUpdate(w http.ResponseWriter, r *http.Request) {
+	l, err := engine.CheckLatest(r.Context())
+	if err != nil {
+		fail(w, 502, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"current": engine.Version, "latest": l.Version, "newer": l.Newer})
+}
+
+// installUpdate installs the latest release, with the same signature checks
+// as `batiyao-engine update`; the running engine restarts into it.
+func (c *control) installUpdate(w http.ResponseWriter, r *http.Request) {
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	l, err := engine.CheckLatest(r.Context())
+	if err != nil {
+		s.done(nil, err)
+		return
+	}
+	if !l.Newer {
+		s.event("done", map[string]any{"updated": false, "version": engine.Version, "latest": l.Version})
+		return
+	}
+	s.say("Installing " + l.Version + " (checking Batiyao's signature and the release's SHA256SUMS)...")
+	if _, err := engine.Update(r.Context(), l); err != nil {
+		s.done(nil, err)
+		return
+	}
+	s.event("done", map[string]any{"updated": true, "version": l.Version, "restarts": runtime.GOOS != "windows"})
+}
+
+func (c *control) streamLog(w http.ResponseWriter, r *http.Request) {
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	past, ch, stop := c.logs.follow()
+	defer stop()
+	for _, l := range past {
+		s.event("line", map[string]string{"text": l})
+	}
+	keep := time.NewTicker(30 * time.Second)
+	defer keep.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case l := <-ch:
+			s.event("line", map[string]string{"text": l})
+		case <-keep.C:
+			s.mu.Lock()
+			fmt.Fprint(s.w, ": keep-alive\n\n")
+			s.f.Flush()
+			s.mu.Unlock()
+		}
+	}
+}
+
+// model: standard §9. Which model runs is listed in the standard once
+// chosen; until then there is none.
+func (c *control) model(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{"available": false, "reason": "Batiyao hasn't chosen the local model yet"})
+}
+
+// logRing keeps the engine's recent log lines and passes new ones on.
+type logRing struct {
+	mu    sync.Mutex
+	max   int
+	lines []string
+	part  strings.Builder
+	subs  map[chan string]struct{}
+}
+
+func newLogRing(max int) *logRing { return &logRing{max: max, subs: map[chan string]struct{}{}} }
+
+func (l *logRing) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.part.Write(p)
+	text := l.part.String()
+	i := strings.LastIndexByte(text, '\n')
+	if i < 0 {
+		return len(p), nil
+	}
+	l.part.Reset()
+	l.part.WriteString(text[i+1:])
+	for _, line := range strings.Split(text[:i], "\n") {
+		l.lines = append(l.lines, line)
+		if len(l.lines) > l.max {
+			l.lines = l.lines[len(l.lines)-l.max:]
+		}
+		for ch := range l.subs {
+			select {
+			case ch <- line:
+			default: // a slow reader misses lines rather than stalling the engine
+			}
+		}
+	}
+	return len(p), nil
+}
+
+func (l *logRing) follow() ([]string, chan string, func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ch := make(chan string, 256)
+	l.subs[ch] = struct{}{}
+	past := append([]string(nil), l.lines...)
+	return past, ch, func() {
+		l.mu.Lock()
+		delete(l.subs, ch)
+		l.mu.Unlock()
+	}
+}

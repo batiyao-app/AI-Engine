@@ -50,6 +50,12 @@ func (e *Engine) SetMaxCall(n int64) error {
 	return e.save()
 }
 
+// ResetMaxCall goes back to the default (an eighth of memory).
+func (e *Engine) ResetMaxCall() error {
+	e.cfg.MaxCallBytes = 0
+	return e.save()
+}
+
 // ParseSize reads "300MB", "1.2GB", "300M" or a number of bytes.
 func ParseSize(s string) (int64, error) {
 	t := strings.ToUpper(strings.TrimSpace(s))

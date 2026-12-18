@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/batiyao-app/AI-Engine/protocol"
@@ -81,6 +82,37 @@ type Engine struct {
 	mu       sync.Mutex
 	inflight map[string]context.CancelFunc
 	slots    chan struct{} // one per request it may run at once
+	state    atomic.Value  // State: what the running engine is doing now
+	// OnLock, if set, runs once Run holds the machine's run lock: this is
+	// the engine that serves (the control API starts here).
+	OnLock func(*Engine)
+}
+
+// State is what a running engine is doing, for the control API's status.
+type State string
+
+const (
+	StateStopped         State = "stopped"
+	StateWaitingIdentity State = "waiting_for_identity"
+	StateWaitingTools    State = "waiting_for_tools"
+	StateConnecting      State = "connecting"
+	StateConnected       State = "connected"
+)
+
+// State is what this engine is doing now.
+func (e *Engine) State() State {
+	if s, ok := e.state.Load().(State); ok {
+		return s
+	}
+	return StateStopped
+}
+
+// InFlight is how many of Batiyao's calls it is running now.
+func (e *Engine) InFlight() int {
+	if e.slots == nil {
+		return 0
+	}
+	return len(e.slots)
 }
 
 // Home is where the engine keeps its config, keys and certificate.
@@ -312,6 +344,9 @@ func (e *Engine) Run(parent context.Context) error {
 		return err
 	}
 	defer release()
+	if e.OnLock != nil {
+		e.OnLock(e) // this is the machine's one running engine
+	}
 	ctx, stop := context.WithCancel(parent)
 	defer stop()
 	why := make(chan *Reload, 1)
@@ -331,13 +366,16 @@ func (e *Engine) Run(parent context.Context) error {
 func (e *Engine) run(ctx context.Context) error {
 	// Before an identity or any tools there is nothing to serve: wait. The
 	// watch restarts the engine once enrol or add writes them.
+	defer e.state.Store(StateStopped)
 	cert, err := e.certificate()
 	if err != nil {
+		e.state.Store(StateWaitingIdentity)
 		log.Printf("waiting: %v", err)
 		<-ctx.Done()
 		return nil
 	}
 	if len(e.tools) == 0 {
+		e.state.Store(StateWaitingTools)
 		log.Printf("waiting: no tools enrolled yet: add one with `batiyao-engine add chatgpt --account codex --device-code`, `batiyao-engine add <url>` or `batiyao-engine add -- <command>`")
 		<-ctx.Done()
 		return nil
@@ -346,6 +384,7 @@ func (e *Engine) run(ctx context.Context) error {
 	backoff := time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
+		e.state.Store(StateConnecting)
 		err := e.session(ctx, cert)
 		if ctx.Err() != nil {
 			return nil
@@ -411,6 +450,8 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return refusal(welcome)
 	}
 	log.Printf("connected to Batiyao as %s", welcome.Name)
+	e.state.Store(StateConnected)
+	defer e.state.Store(StateConnecting)
 	// Tasks don't stop with the process's stop signal: on it the instance
 	// tells Batiyao it is draining, finishes what it has (up to DrainFor),
 	// and only then closes. Batiyao sends a draining instance nothing new

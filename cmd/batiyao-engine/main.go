@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -103,7 +104,7 @@ func main() {
 		fmt.Printf("Enrolled as %s. Now add your MCP server: batiyao-engine add <url>  (or: add -- <command>)\n", cert.Certificate.Name)
 	case "add":
 		if len(os.Args) > 2 && os.Args[2] == "chatgpt" {
-			reports, err := addChatGPT(ctx, e, os.Args[3:], say)
+			reports, err := addChatGPT(ctx, e, os.Args[3:], say, os.Stdout, os.Stdin)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
@@ -212,6 +213,22 @@ var applied = "\nThe running engine picks this up within a few seconds, after fi
 // ends; started by launchd, systemd or Task Scheduler it waits quietly and
 // takes over if that one stops, so the service never restarts in a loop.
 func run(ctx context.Context, e *engine.Engine) {
+	logs := newLogRing(500)
+	log.SetOutput(io.MultiWriter(os.Stderr, logs))
+	var ctl *control
+	serve := func(x *engine.Engine) {
+		x.OnLock = func(x *engine.Engine) {
+			if ctl == nil {
+				var err error
+				if ctl, err = startControl(ctx, engine.Home(), logs); err != nil {
+					log.Printf("control API not started: %v", err)
+					return
+				}
+			}
+			ctl.cur.Store(x)
+		}
+	}
+	serve(e)
 	told := false
 	for {
 		err := e.Run(ctx)
@@ -248,6 +265,7 @@ func run(ctx context.Context, e *engine.Engine) {
 		if e, err = engine.Open(engine.Home()); err != nil {
 			log.Fatal(err)
 		}
+		serve(e)
 	}
 }
 
@@ -381,7 +399,10 @@ func printReports(reports []engine.ToolReport) int {
 // addChatGPT signs in to ChatGPT (OpenAI registers the engine for the
 // supplier, or with their own registered app) or takes a sign-in made on
 // another machine, and enrols the adapter's tools for that account.
-func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(string)) ([]engine.ToolReport, error) {
+// addChatGPT signs a ChatGPT account in (or renews it) and enrols its
+// tools. out gets what the person reads (the terminal, or a control API
+// stream); pasted, when not nil, is read for a redirect address.
+func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(string), out io.Writer, pasted io.Reader) ([]engine.ToolReport, error) {
 	var label, clientID, redirect, imp string
 	live, device, refresh := true, false, false
 	for len(args) > 0 {
@@ -434,11 +455,11 @@ func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(s
 			return nil, fmt.Errorf("%v: sign in again: %s [--device-code]", err, again)
 		}
 		if c.Route == chatgpt.RouteDevice {
-			fmt.Println(chatgpt.DeviceWarning)
+			fmt.Fprintln(out, chatgpt.DeviceWarning)
 		}
 	} else if device {
-		fmt.Println(chatgpt.DeviceWarning)
-		if c, err = chatgpt.DeviceLogin(ctx, os.Stdout); err != nil {
+		fmt.Fprintln(out, chatgpt.DeviceWarning)
+		if c, err = chatgpt.DeviceLogin(ctx, out); err != nil {
 			return nil, err
 		}
 	} else if imp != "" {
@@ -449,7 +470,7 @@ func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(s
 			return nil, err
 		}
 	} else {
-		o := chatgpt.LoginOptions{ClientID: clientID, RedirectURI: redirect, Home: engine.Home(), Out: os.Stdout, Pasted: os.Stdin, Open: openBrowser}
+		o := chatgpt.LoginOptions{ClientID: clientID, RedirectURI: redirect, Home: engine.Home(), Out: out, Pasted: pasted, Open: openBrowser}
 		if prev, err := e.ChatGPTSignIn(name); err == nil && clientID == "" && !prev.Registered && prev.Route == "" {
 			o.Issued = prev.ClientID // sign in again with the ID OpenAI issued this account
 		}
@@ -457,15 +478,15 @@ func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(s
 			return nil, err
 		}
 	}
-	fmt.Println(chatgpt.Agreement)
+	fmt.Fprintln(out, chatgpt.Agreement)
 	if c.Route == "" && !c.Registered {
-		fmt.Println(chatgpt.PaidUse)
+		fmt.Fprintln(out, chatgpt.PaidUse)
 	}
 	who := ""
 	if c.Email != "" {
 		who = " as " + c.Email
 	}
-	fmt.Printf("Signed in to ChatGPT%s (%s). Your plan offers %d model(s).\n", who, name, len(c.Models))
+	fmt.Fprintf(out, "Signed in to ChatGPT%s (%s). Your plan offers %d model(s).\n", who, name, len(c.Models))
 	return e.AddChatGPT(ctx, name, c, live, say)
 }
 

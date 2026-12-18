@@ -54,6 +54,12 @@ func postJSON(ctx context.Context, u string, body any) (int, []byte, error) {
 }
 
 // DeviceLogin signs in with a code the person enters on any device.
+// CodeShower is an out that shows the device code itself (the desktop app,
+// through the control API), not only as text.
+type CodeShower interface {
+	ShowCode(link, code string)
+}
+
 func DeviceLogin(ctx context.Context, out io.Writer) (*Credentials, error) {
 	st, b, err := postJSON(ctx, AuthBase+"/api/accounts/deviceauth/usercode", map[string]string{"client_id": codexClientID})
 	if err != nil {
@@ -88,6 +94,9 @@ func DeviceLogin(ctx context.Context, out io.Writer) (*Credentials, error) {
 		}
 	}
 	fmt.Fprintf(out, "\nOn any device, open %s and enter the code:\n\n  %s\n\nWaiting (up to 15 minutes)...\n", deviceVerifyURL, uc.UserCode)
+	if s, ok := out.(CodeShower); ok {
+		s.ShowCode(deviceVerifyURL, uc.UserCode)
+	}
 
 	deadline := time.Now().Add(15 * time.Minute)
 	var code, verifier string
