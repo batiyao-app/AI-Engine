@@ -31,13 +31,13 @@ reached, and `503` while the engine is starting.
 
 ## Streams
 
-Long work (adding, checking, signing in, updating, the log) answers with
+Long work (approving this computer, adding, checking, signing in, updating, the log) answers with
 **Server-Sent Events** (`text/event-stream`). Each event is one of:
 
 | Event | Data |
 |---|---|
 | `line` | `{"text": "..."}`: a line the person would read in the terminal. |
-| `code` | `{"link": "https://...", "code": "ABCD-1234"}`: a sign-in code to show, with the page to enter it on. |
+| `code` | `{"link": "https://...", "code": "ABCD-1234"}`: a code to show, with the page to enter it on (enrol adds `expires_at`). |
 | `done` | The result (see each route). Ends the stream. |
 | `error` | `{"message": "..."}`. Ends the stream. |
 
@@ -60,6 +60,22 @@ Closing the connection cancels the work.
 
 `state` is `waiting_for_identity` (not enrolled yet), `waiting_for_tools`,
 `connecting`, `connected` or `stopped`. `log_path` is empty except on a Mac.
+
+### `POST /v1/enrol` (stream, from 0.20.0)
+
+Approves this computer with a Batiyao account, like `batiyao-engine enrol`.
+The body is empty, `{}`, or `{"again": true}` to enrol again as a new
+instance. The stream sends:
+
+- `code`: `{"link": "https://batiyao.com/...", "code": "ABCD-1234", "expires_at": "2026-12-18T14:05:00Z"}`.
+  Show both: the person opens the link while signed in to Batiyao and
+  approves this computer. It waits until they do, the code expires, or the
+  connection is closed.
+- `done`: `{"name": "Batiyao-7K3MQ9X2TD", "enrolled_now": true}`. If this
+  computer already has an identity (and `again` isn't set), `done` comes at
+  once with its name and `"enrolled_now": false`.
+
+The running engine picks the new identity up within a few seconds.
 
 ### `GET /v1/tools`
 

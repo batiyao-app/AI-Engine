@@ -180,6 +180,12 @@ func TestControlRoutes(t *testing.T) {
 		t.Errorf("check stream: %s %q", resp.Header.Get("Content-Type"), body)
 	}
 
+	for _, bad := range []string{`{"again":"yes"}`, `{"colour":"red"}`, `nope`} {
+		if resp, body := call(t, c, "POST", "/v1/enrol", bad, nil); resp.StatusCode != 400 {
+			t.Errorf("enrol %s: %d %s", bad, resp.StatusCode, body)
+		}
+	}
+
 	if resp, _ := call(t, c, "GET", "/v1/model", "", nil); resp.StatusCode != 404 {
 		t.Errorf("model route: %d (the engine runs no models)", resp.StatusCode)
 	}

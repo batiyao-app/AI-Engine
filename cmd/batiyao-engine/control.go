@@ -27,6 +27,7 @@ import (
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
 	"github.com/batiyao-app/AI-Engine/engine"
+	"github.com/batiyao-app/AI-Engine/protocol"
 )
 
 const (
@@ -153,6 +154,7 @@ func hostOnly(addr string) string {
 func (c *control) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /v1/status", c.status)
+	m.HandleFunc("POST /v1/enrol", c.enrol)
 	m.HandleFunc("GET /v1/tools", c.listTools)
 	m.HandleFunc("POST /v1/tools", c.addTools)
 	m.HandleFunc("POST /v1/tools/check", c.checkTools)
@@ -213,6 +215,48 @@ type toolJSON struct {
 	Model     string   `json:"model"`
 	Host      string   `json:"host"`
 	Languages []string `json:"languages,omitempty"`
+}
+
+// enrol approves this computer with a Batiyao account, like
+// `batiyao-engine enrol`: the approval link and code come as a `code` event
+// for the app to show, then `done` with the machine's name. With an
+// identity already here it answers that name, unless asked to enrol again
+// as a new instance. The running engine picks the new certificate up.
+func (c *control) enrol(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Again bool `json:"again"`
+	}
+	if r.ContentLength != 0 {
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			fail(w, 400, "the body must be {} or {\"again\": true}")
+			return
+		}
+	}
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	if name, ok := e.Enrolled(); ok && !in.Again {
+		s.event("done", map[string]any{"name": name, "enrolled_now": false})
+		return
+	}
+	cert, err := e.Enrol(r.Context(), func(st protocol.EnrolStartReply) {
+		s.event("code", map[string]any{"link": st.ApproveURL, "code": st.UserCode, "expires_at": st.ExpiresAt})
+	})
+	if err != nil {
+		s.done(nil, err)
+		return
+	}
+	s.event("done", map[string]any{"name": cert.Certificate.Name, "enrolled_now": true})
 }
 
 func (c *control) listTools(w http.ResponseWriter, r *http.Request) {
