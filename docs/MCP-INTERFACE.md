@@ -353,7 +353,12 @@ Batiyao refuses to enrol an engine build it didn't sign. From engine 0.14.0,
 `update` installs only a release whose signature verifies against the
 pinned key, and the engine reports its build when it connects, so Batiyao
 refuses an unsigned one there too. Check a release yourself with
-`release-sign -verify -tag <tag>` (in `cmd/release-sign`).
+`release-sign -verify -tag <tag>` (in `cmd/release-sign`). From engine 0.20.1 the macOS
+builds (`darwin-arm64`, `darwin-amd64`) are also Developer ID signed (team
+98AJLZS3DZ, hardened runtime, secure timestamp) and notarized by Apple
+before `SHA256SUMS` is computed, so the published file is exactly what
+Gatekeeper accepts and what the desktop app carries; nothing re-signs it
+afterwards. Linux and Windows builds are unchanged.
 
 `add` lists your tools, checks each tagged one against the published spec,
 calls it once with a standard sample request (in its first
