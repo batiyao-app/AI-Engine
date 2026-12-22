@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-layout",
+  "set": {
+    "/card/package/1/bytes": 10485760
+  },
+  "error": "the package is"
+}

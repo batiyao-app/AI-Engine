@@ -29,8 +29,10 @@ import (
 // say where its tool draws the person (overlay); 1.10 names a supplier's
 // cover and preview as files its tool serves, which Batiyao fetches
 // through the engine (CardFiles, the file frame); 1.11 does the same for
-// its example and the example's poster.
-const Version = "1.11"
+// its example and the example's poster; 1.12 lets a supplier's card carry
+// a layout and its package, so the phone makes the template itself
+// (CheckTemplatePackage).
+const Version = "1.12"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.

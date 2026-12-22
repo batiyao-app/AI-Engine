@@ -78,6 +78,7 @@ type card struct {
 	Layout   *struct {
 		File string `json:"file"`
 	} `json:"layout"`
+	Package []plate `json:"package"` // a supplier's layout package (1.12)
 }
 
 // plate is a cover or preview: a file the supplier's tool serves (1.10),
@@ -151,6 +152,13 @@ func (c *card) files() []NamedFile {
 			all = append(all, named{"example_poster", *p})
 		}
 	}
+	for _, p := range c.Package {
+		role := "package"
+		if c.Layout != nil && p.File == c.Layout.File {
+			role = "layout"
+		}
+		all = append(all, named{role, p})
+	}
 	var out []NamedFile
 	for _, n := range all {
 		if n.p.File != "" {
@@ -170,8 +178,81 @@ func CheckNamedFile(f NamedFile, data []byte) error {
 	case hex.EncodeToString(sum[:]) != f.SHA256:
 		return fmt.Errorf("the %s %s doesn't match the card's sha256", f.Role, f.Name)
 	}
+	if f.MimeType == "application/json" {
+		if !json.Valid(data) {
+			return fmt.Errorf("the %s %s isn't JSON", f.Role, f.Name)
+		}
+		return nil
+	}
 	if err := CheckFileType(f.MimeType, data); err != nil {
 		return fmt.Errorf("the %s %s: %v", f.Role, f.Name, err)
+	}
+	return nil
+}
+
+// checkPackage checks a supplier's layout package as the card lists it
+// (1.12): a layout comes with its package, which holds the layout as JSON
+// and is at most MaxPackageBytes in all. CheckTemplatePackage checks the
+// layout itself, once its file is read.
+func (c *card) checkPackage() error {
+	total := 0
+	var layout *plate
+	for i, p := range c.Package {
+		total += p.Bytes
+		if c.Layout != nil && p.File == c.Layout.File {
+			layout = &c.Package[i]
+		}
+	}
+	switch {
+	case c.Layout == nil && c.Package != nil:
+		return errors.New("a package comes with a layout")
+	case c.Layout == nil:
+		return nil
+	case layout == nil:
+		return fmt.Errorf("the package lists no %s, the layout", c.Layout.File)
+	case layout.MimeType != "application/json":
+		return fmt.Errorf("the layout %s is application/json", c.Layout.File)
+	case total > MaxPackageBytes:
+		return fmt.Errorf("the package is %d bytes; at most %d", total, MaxPackageBytes)
+	}
+	return nil
+}
+
+// CheckTemplatePackage checks a supplier's layout (1.12), read from its
+// tool, against its card: the layout can be drawn for the card
+// (CheckLayout), it draws no video layers (the apps don't yet), and the
+// package lists exactly the layout and the files it names.
+func (s *Spec) CheckTemplatePackage(cardRaw, layoutRaw []byte) error {
+	c, err := s.parseCard(cardRaw)
+	if err != nil {
+		return err
+	}
+	if c.Layout == nil {
+		return errors.New("the card has no layout")
+	}
+	if err := s.CheckLayout(layoutRaw, cardRaw); err != nil {
+		return fmt.Errorf("layout %s: %v", c.Layout.File, err)
+	}
+	l, _ := s.parseLayout(layoutRaw)
+	for i, ly := range l.Layers {
+		if ly.Type == "video" {
+			return fmt.Errorf("layout %s: layer %d is a video layer, which the apps don't draw yet", c.Layout.File, i+1)
+		}
+	}
+	names, _, _ := s.LayoutFiles(layoutRaw)
+	listed := map[string]bool{}
+	for _, p := range c.Package {
+		listed[p.File] = true
+	}
+	for _, n := range names {
+		if !listed[n] {
+			return fmt.Errorf("the layout draws %s, which the package doesn't list", n)
+		}
+		delete(listed, n)
+	}
+	delete(listed, c.Layout.File)
+	for n := range listed {
+		return fmt.Errorf("the package lists %s, which the layout doesn't use", n)
 	}
 	return nil
 }
@@ -263,9 +344,10 @@ func (s *Spec) parseCard(raw []byte) (*card, error) {
 // the schema, then the rules it can't say. The slots use only the common
 // types, each as its x-batiyao-slot says; in a zero-step template Batiyao
 // hosts the photo and the name are never required (a supplier's card may
-// require any slot: it's their tool). A supplier's card has no steps, layout
-// or fee (its tool's price is its price) and its music is Batiyao's
-// library's or its own with a credit. Steps are engine kinds whose inputs
+// require any slot: it's their tool). A supplier's card has no fee (its
+// tool's price is its price), may carry a layout with its package (1.12),
+// and steps only with a layout; its music is Batiyao's library's or its own
+// with a credit. Steps are engine kinds whose inputs
 // come from slots, earlier steps or literals, and make valid requests. A
 // video is 720 by 1280. audience is Batiyao's to write (TemplateAudience).
 func (s *Spec) CheckTemplate(raw []byte) error {
@@ -292,11 +374,12 @@ func (s *Spec) checkCard(c *card) error {
 	}
 	switch c.Author.Type {
 	case "engine":
+		if err := c.checkPackage(); err != nil {
+			return err
+		}
 		switch {
-		case len(c.Steps) > 0:
-			return errors.New("steps are for templates Batiyao hosts: a supplier's template runs on its own machine, as one tool")
-		case c.Layout != nil:
-			return errors.New("layout is for templates Batiyao hosts")
+		case len(c.Steps) > 0 && c.Layout == nil:
+			return errors.New("steps in a supplier's template need a layout: the phone runs the steps, then draws the layout; without one the template is one tool on the supplier's machine")
 		case c.FeeMillis != nil:
 			return errors.New("a supplier's template is priced by its tool's price, not fee_millis")
 		case c.Music.Source == "author_owned" && c.Music.Credit == "":
@@ -308,6 +391,8 @@ func (s *Spec) checkCard(c *card) error {
 			return errors.New("fee_millis is required (0 is free)")
 		case c.Author.Instance != "":
 			return errors.New("author.instance is for a supplier's template")
+		case c.Package != nil:
+			return errors.New("package is for a supplier's template: Batiyao keeps a hosted template's package itself")
 		case len(c.Steps) == 0 && c.Layout == nil:
 			return errors.New("a template without steps needs a layout")
 		}

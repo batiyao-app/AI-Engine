@@ -185,13 +185,15 @@ def main():
         check(meta["batiyao/kind"] == "template", "batiyao/kind template")
         check(meta["batiyao/model"] == card["id"] == "tpl_reference_greeting", "batiyao/model is the card's id")
         check(t["inputSchema"] == card["slots"], "inputSchema is the card's slots")
-        check(card["author"]["type"] == "engine" and not any(k in card for k in ("steps", "layout", "fee_millis", "audience")),
-              "author engine; no steps, layout, fee or audience")
+        check(card["author"]["type"] == "engine" and not any(k in card for k in ("steps", "fee_millis", "audience")),
+              "author engine; no steps, fee or audience")
+        check(card["layout"] == {"format": "batiyao-layout/1", "file": "layout.json"}
+              and [p["file"] for p in card["package"]] == ["layout.json", "background.jpg"], "a layout the phone draws, with its package")
         check(card["output"] == {"mime_types": ["video/mp4"], "width": 720, "height": 1280, "max_seconds": 6}, "output 720x1280 mp4, max 6 s")
         check(card["cover"]["bytes"] <= 102400 and card["preview"]["bytes"] <= 409600
               and "url" not in card["cover"] and "url" not in card["preview"], "cover and preview within limits, as files")
         import hashlib
-        for plate in (card["cover"], card["preview"]):
+        for plate in [card["cover"], card["preview"]] + card["package"]:
             uri = "batiyao-file://reference_greeting/" + plate["file"]
             rr = s.request("resources/read", {"uri": uri})
             blob = base64.b64decode(rr["result"]["contents"][0]["blob"])

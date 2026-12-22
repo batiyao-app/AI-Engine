@@ -1,0 +1,12 @@
+{
+  "base": "rangoli-layout",
+  "set": {
+    "/card/package/3": {
+      "file": "lamp.png",
+      "mime_type": "image/png",
+      "bytes": 18342,
+      "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+    }
+  },
+  "error": "the layout draws diya.png, which the package doesn't list"
+}

@@ -1,0 +1,20 @@
+{
+  "base": "rangoli-layout",
+  "set": {
+    "/layout/layers/2": {
+      "type": "text",
+      "text": "{name}",
+      "font": "noto-sans-devanagari-bold",
+      "box": {
+        "x": 0.1,
+        "y": 0.05,
+        "w": 0.8,
+        "h": 0.08
+      },
+      "max_px": 40,
+      "color": "#FFFFFF",
+      "when_missing": "hide"
+    }
+  },
+  "error": "the package lists diya.png, which the layout doesn't use"
+}

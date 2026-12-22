@@ -1,0 +1,18 @@
+{
+  "base": "rangoli-layout",
+  "set": {
+    "/layout/layers/2": {
+      "type": "video",
+      "source": {
+        "file": "diya.png"
+      },
+      "box": {
+        "x": 0.42,
+        "y": 0.06,
+        "w": 0.16,
+        "h": 0.09
+      }
+    }
+  },
+  "error": "video layer"
+}

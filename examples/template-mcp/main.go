@@ -164,8 +164,39 @@ func (p plate) uri() string { return "batiyao-file://" + toolName + "/" + p.name
 //go:embed testdata/plates/cover.jpg testdata/plates/preview.mp4
 var builtinPlates embed.FS
 
+type cardLayout struct {
+	Format string `json:"format"`
+	File   string `json:"file"`
+}
+
+// buildLayout is the same greeting as batiyao-layout/1 (Tool Spec 1.12),
+// so the phone can make it itself: the clean frame as the background, then
+// the photo, the name and the greeting where this tool draws them (see
+// buildOverlay). The tool stays for when the phone can't.
+func buildLayout() []byte {
+	o := buildOverlay()
+	layers := []map[string]any{}
+	for i, ly := range o.Layers {
+		l := map[string]any{}
+		for k, v := range ly {
+			l[k] = v
+		}
+		l["start_ms"], l["in"] = []int{350, 900, 1600}[i], []string{"pop", "fade", "fade"}[i]
+		layers = append(layers, l)
+	}
+	b, _ := json.MarshalIndent(map[string]any{
+		"format":     "batiyao-layout/1",
+		"canvas":     map[string]int{"width": outW, "height": outH, "fps": fps, "duration_ms": frames * 1000 / fps, "still_at_ms": 3000},
+		"background": map[string]string{"file": "background.jpg", "type": "picture"},
+		"layers":     layers,
+		"text_plain": map[string]string{"hi": "{greeting} {name}", "en": "{greeting} {name}"},
+	}, "", "  ")
+	return append(b, '\n')
+}
+
 // loadPlates reads the cover and preview: from dir (made by -plates), or
-// the ones built in.
+// the ones built in. The layout's package follows them: the layout, and
+// the clean frame (the cover's picture) as its background.
 func loadPlates(dir string) ([]plate, error) {
 	var out []plate
 	for _, p := range []plate{{name: "cover.jpg", mime: "image/jpeg"}, {name: "preview.mp4", mime: "video/mp4"}} {
@@ -183,6 +214,7 @@ func loadPlates(dir string) ([]plate, error) {
 	if len(out[0].data) > 102400 || len(out[1].data) > 409600 {
 		return nil, fmt.Errorf("the cover is at most 102400 bytes and the preview 409600; these are %d and %d", len(out[0].data), len(out[1].data))
 	}
+	out = append(out, plate{name: "layout.json", mime: "application/json", data: buildLayout()}, plate{name: "background.jpg", mime: "image/jpeg", data: out[0].data})
 	return out, nil
 }
 
@@ -227,6 +259,8 @@ type card struct {
 	Output      cardOutput        `json:"output"`
 	Cover       cardPlate         `json:"cover"`
 	Preview     cardPlate         `json:"preview"`
+	Layout      *cardLayout       `json:"layout,omitempty"`
+	Package     []cardPlate       `json:"package,omitempty"`
 	Overlay     *overlay          `json:"overlay,omitempty"`
 	Music       cardMusic         `json:"music"`
 }
@@ -262,6 +296,8 @@ func buildCard(cfg *config) card {
 		},
 		Cover:   cfg.plates[0].card(),
 		Preview: cfg.plates[1].card(),
+		Layout:  &cardLayout{Format: "batiyao-layout/1", File: "layout.json"},
+		Package: []cardPlate{cfg.plates[2].card(), cfg.plates[3].card()},
 		Overlay: buildOverlay(),
 		Music:   cardMusic{Source: "none"},
 	}

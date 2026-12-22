@@ -1,0 +1,9 @@
+{
+  "name only": {
+    "name": "Asha",
+    "model": "tpl_rangoli_layout"
+  },
+  "nothing": {
+    "model": "tpl_rangoli_layout"
+  }
+}

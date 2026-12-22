@@ -28,7 +28,7 @@ func TestTemplateSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	audience := map[string]string{"diwali-lamps": "all", "diwali-lamps-ai": "adults", "birthday-balloons": "all", "kite-festival": "adults", "rangoli-face-low": "adults", "good-morning-top": "adults"}
+	audience := map[string]string{"diwali-lamps": "all", "diwali-lamps-ai": "adults", "birthday-balloons": "all", "kite-festival": "adults", "rangoli-face-low": "adults", "good-morning-top": "adults", "rangoli-layout": "adults"}
 	for base, want := range audience {
 		card, layout := templateSample(t, base)
 		if err := s.CheckTemplate(card); err != nil {
@@ -37,6 +37,11 @@ func TestTemplateSamples(t *testing.T) {
 		if layout != nil {
 			if err := s.CheckLayout(layout, card); err != nil {
 				t.Errorf("%s: layout refused: %v", base, err)
+			}
+			if strings.Contains(string(card), `"package"`) {
+				if err := s.CheckTemplatePackage(card, layout); err != nil {
+					t.Errorf("%s: package refused: %v", base, err)
+				}
 			}
 		}
 		if got, _ := s.TemplateAudience(card); got != want {
@@ -191,9 +196,14 @@ func TestTemplateInvalidSamples(t *testing.T) {
 		}
 		card, _ = json.Marshal(doc["card"])
 		err := s.CheckTemplate(card)
-		if err == nil && strings.HasPrefix(strings.Join(keys(bad.Set), ""), "/layout") {
+		if err == nil && layout != nil {
+			// A supplier's layout is checked with its package (1.12).
 			layout, _ = json.Marshal(doc["layout"])
-			err = s.CheckLayout(layout, card)
+			if strings.Contains(string(card), `"package"`) {
+				err = s.CheckTemplatePackage(card, layout)
+			} else if strings.HasPrefix(strings.Join(keys(bad.Set), ""), "/layout") {
+				err = s.CheckLayout(layout, card)
+			}
 		}
 		if err == nil {
 			t.Errorf("%s: accepted", e.Name())

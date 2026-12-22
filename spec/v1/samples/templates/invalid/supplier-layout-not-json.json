@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-layout",
+  "set": {
+    "/card/package/0/mime_type": "image/png"
+  },
+  "error": "is application/json"
+}

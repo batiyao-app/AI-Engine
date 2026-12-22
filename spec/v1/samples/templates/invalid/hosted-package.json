@@ -1,0 +1,14 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/package": [
+      {
+        "file": "layout.json",
+        "mime_type": "application/json",
+        "bytes": 10,
+        "sha256": "acac86c0e609ca906f632b0e2dacccb2b77d22b0621f20ebece1a4835b93f6f0"
+      }
+    ]
+  },
+  "error": "package is for a supplier's template"
+}

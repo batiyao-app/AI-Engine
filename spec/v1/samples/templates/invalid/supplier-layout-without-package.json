@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-layout",
+  "set": {
+    "/card/package": null
+  },
+  "error": "the package lists no layout.json"
+}

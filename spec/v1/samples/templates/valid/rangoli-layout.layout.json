@@ -1,0 +1,87 @@
+{
+  "format": "batiyao-layout/1",
+  "canvas": {
+    "width": 720,
+    "height": 1280,
+    "fps": 30,
+    "duration_ms": 6000,
+    "still_at_ms": 3000
+  },
+  "background": {
+    "file": "rangoli.mp4",
+    "type": "video",
+    "fit": "cover"
+  },
+  "music": {
+    "file": "diya.m4a",
+    "gain": 0.8,
+    "fade_in_ms": 300,
+    "fade_out_ms": 800
+  },
+  "layers": [
+    {
+      "type": "photo",
+      "source": {
+        "slot": "photo"
+      },
+      "box": {
+        "x": 0.36,
+        "y": 0.66,
+        "w": 0.28,
+        "h": 0.16
+      },
+      "start_ms": 400,
+      "in": "pop",
+      "cutout": "preferred",
+      "fallback_frame": "circle",
+      "border": {
+        "width_px": 6,
+        "color": "#FFFFFF"
+      },
+      "when_missing": "hide"
+    },
+    {
+      "type": "text",
+      "text": "{name}",
+      "font": "noto-sans-devanagari-bold",
+      "box": {
+        "x": 0.1,
+        "y": 0.84,
+        "w": 0.8,
+        "h": 0.08
+      },
+      "start_ms": 1200,
+      "in": "fade",
+      "min_px": 28,
+      "max_px": 56,
+      "max_lines": 1,
+      "align": "center",
+      "fit": "shrink",
+      "color": "#FFF4D6",
+      "pad_top": 12,
+      "scripts": [
+        "Deva",
+        "Latn"
+      ],
+      "when_missing": "hide"
+    },
+    {
+      "type": "picture",
+      "source": {
+        "file": "diya.png"
+      },
+      "box": {
+        "x": 0.42,
+        "y": 0.06,
+        "w": 0.16,
+        "h": 0.09
+      },
+      "start_ms": 0,
+      "in": "fade"
+    }
+  ],
+  "text_plain": {
+    "hi": "शुभ दीपावली, {name}",
+    "en": "Happy Diwali, {name}"
+  }
+}

@@ -105,6 +105,14 @@ A new template tool is reviewed by Batiyao before it is listed, and only adults
 are sent it. Its price is the tool's price per request, set in Settings → AI
 engines. The card has no fee.
 
+### Layout
+
+The card also carries the greeting as a `batiyao-layout/1` layout (Tool Spec
+1.12): the clean frame as a picture background, then the photo, the name and
+the greeting where this tool draws them. Its package is `layout.json` and
+`background.jpg`, served as resources like the cover. With it, the phone can
+make the greeting itself; Batiyao calls this tool when it can't.
+
 ### Cover and preview
 
 The card's `cover` and `preview` are clean plates: the design without anyone's

@@ -122,8 +122,13 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			each(r, false)
 			fctx, cancel := context.WithTimeout(ctx, FileTimeout)
 			start := time.Now()
-			if _, err := readNamedFile(fctx, c, srv, t.Name, f); err != nil {
+			if data, err := readNamedFile(fctx, c, srv, t.Name, f); err != nil {
 				r.Problem = err.Error()
+			} else if f.Role == "layout" {
+				// The phone draws the template from it (Tool Spec 1.12).
+				if err := e.spec.CheckTemplatePackage(t.Template, data); err != nil {
+					r.Problem = err.Error()
+				}
 			}
 			cancel()
 			r.Seconds = time.Since(start).Seconds()

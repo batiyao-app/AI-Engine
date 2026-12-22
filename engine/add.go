@@ -222,8 +222,11 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name,
 		files, _ := e.spec.CardFiles(card)
 		for _, f := range files {
 			fctx, cancel := context.WithTimeout(ctx, FileTimeout)
-			_, ferr := readNamedFile(fctx, c, srv, name, f)
+			data, ferr := readNamedFile(fctx, c, srv, name, f)
 			cancel()
+			if ferr == nil && f.Role == "layout" {
+				ferr = e.spec.CheckTemplatePackage(card, data)
+			}
 			if ferr != nil {
 				return 0, ferr.Error()
 			}

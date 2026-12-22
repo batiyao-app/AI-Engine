@@ -41,6 +41,18 @@ func TestTemplateTools(t *testing.T) {
 		sum := sha256.Sum256(b.Bytes())
 		c[strings.TrimSuffix(name, ".png")] = map[string]any{"file": name, "mime_type": "image/png", "bytes": b.Len(), "sha256": hex.EncodeToString(sum[:])}
 	}
+	// A layout the phone can draw it from (Tool Spec 1.12), with its
+	// package: the layout and its background, both served the same way.
+	layout := []byte(`{"format": "batiyao-layout/1", "canvas": {"width": 96, "height": 120}, "background": {"file": "bg.png", "type": "picture"}, "layers": [{"type": "text", "text": "{name}", "font": "noto-sans-devanagari-bold", "box": {"x": 0.1, "y": 0.8, "w": 0.8, "h": 0.15}, "max_px": 20, "color": "#FFFFFF", "when_missing": "hide"}], "text_plain": {"hi": "{name}"}}`)
+	var bg bytes.Buffer
+	_ = png.Encode(&bg, image.NewRGBA(image.Rect(0, 0, 96, 120)))
+	plates["layout.json"], plates["bg.png"] = layout, bg.Bytes()
+	var pkg []any
+	for _, f := range []struct{ name, mime string }{{"layout.json", "application/json"}, {"bg.png", "image/png"}} {
+		sum := sha256.Sum256(plates[f.name])
+		pkg = append(pkg, map[string]any{"file": f.name, "mime_type": f.mime, "bytes": len(plates[f.name]), "sha256": hex.EncodeToString(sum[:])})
+	}
+	c["layout"], c["package"] = map[string]any{"format": "batiyao-layout/1", "file": "layout.json"}, pkg
 	card, _ := json.Marshal(c)
 	schema, err := s.TemplateInputSchema(card)
 	if err != nil {
@@ -134,7 +146,7 @@ func TestTemplateTools(t *testing.T) {
 	for _, c := range cases {
 		results[c.Tool] = append(results[c.Tool], c.Case+":"+map[bool]string{true: "ok", false: c.Problem}[c.OK])
 	}
-	if got := strings.Join(results["kites"], " | "); got != "serves its cover cover.png:ok | serves its preview preview.png:ok | serves its example example.png:ok | no optional slots:ok | with friends, 1 friends:ok | with friends, 2 friends:ok | with photo:ok | with friends, photo, 1 friends:ok | with friends, photo, 2 friends:ok" {
+	if got := strings.Join(results["kites"], " | "); got != "serves its cover cover.png:ok | serves its preview preview.png:ok | serves its example example.png:ok | serves its layout layout.json:ok | serves its package bg.png:ok | no optional slots:ok | with friends, 1 friends:ok | with friends, 2 friends:ok | with photo:ok | with friends, photo, 1 friends:ok | with friends, photo, 2 friends:ok" {
 		t.Errorf("kites: %s", got)
 	}
 	if got := strings.Join(results["kites_small"], " | "); !strings.Contains(got, "the picture is 64 by 64; the card's output is 96 by 120") {
