@@ -1,6 +1,8 @@
 package spec
 
 import (
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"strings"
 	"testing"
@@ -153,5 +155,101 @@ func TestAppKind(t *testing.T) {
 	d, _ := s.AppKind("image.edit")
 	if !strings.Contains(string(d.InputSchema), `"url"`) || strings.Contains(string(d.InputSchema), "contentEncoding") || !strings.Contains(string(d.InputSchema), `"model"`) {
 		t.Fatalf("app schema: %s", d.InputSchema)
+	}
+}
+
+// Owner, 2026-12-22: reusable pieces, not one-off capabilities. An input a
+// kind marks x-batiyao-optional may be left out of a tool's inputSchema;
+// Batiyao sends it only to tools that list it. video.animate's end_image is
+// the first.
+func TestOptionalInputs(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Version != "1.4" || Version != "1.4" {
+		t.Fatalf("spec %s, package %s; want 1.4", s.Version, Version)
+	}
+	for _, k := range s.Kinds() {
+		got := strings.Join(s.OptionalInputs(k.Kind), ",")
+		want := map[string]string{"video.animate": "end_image"}[k.Kind]
+		if got != want {
+			t.Errorf("%s: optional inputs %q, want %q", k.Kind, got, want)
+		}
+	}
+	full, _ := s.MCPKind("video.animate")
+	if strings.Join(full.OptionalInputs, ",") != "end_image" || !strings.Contains(string(full.InputSchema), `"end_image":{`) {
+		t.Fatalf("MCP kind: %v %s", full.OptionalInputs, full.InputSchema)
+	}
+	var schema map[string]any
+	_ = json.Unmarshal(full.InputSchema, &schema)
+	end := schema["properties"].(map[string]any)["end_image"].(map[string]any)
+	if end["required"] == nil || !strings.Contains(fmt.Sprint(end), "base64") {
+		t.Errorf("end_image is not an inline file for MCP: %v", end)
+	}
+	app, _ := s.AppKind("video.animate")
+	if !strings.Contains(string(app.InputSchema), `"end_image":{`) || !strings.Contains(string(app.InputSchema), `"url"`) {
+		t.Errorf("app kind lacks end_image as a link: %s", app.InputSchema)
+	}
+
+	without := func(drop string, require ...string) json.RawMessage {
+		var m map[string]any
+		_ = json.Unmarshal(full.InputSchema, &m)
+		delete(m["properties"].(map[string]any), drop)
+		if require != nil {
+			m["required"] = require
+		}
+		b, _ := json.Marshal(m)
+		return b
+	}
+	if err := s.CheckToolSchema("video.animate", full.InputSchema); err != nil {
+		t.Errorf("a tool that takes end_image refused: %v", err)
+	}
+	old := without("end_image")
+	if err := s.CheckToolSchema("video.animate", old); err != nil {
+		t.Errorf("a tool without the optional end_image refused: %v", err)
+	}
+	if err := s.CheckToolSchema("video.animate", without("frame")); err == nil || !strings.Contains(err.Error(), "lacks frame") {
+		t.Errorf("a tool without frame (not optional) accepted: %v", err)
+	}
+	if err := s.CheckToolSchema("video.animate", without("", "image", "prompt", "duration_s", "end_image")); err == nil || !strings.Contains(err.Error(), "requires end_image") {
+		t.Errorf("a tool requiring the optional end_image accepted: %v", err)
+	}
+	if got := s.Takes("video.animate", full.InputSchema); strings.Join(got, ",") != "end_image" {
+		t.Errorf("Takes(full) = %v", got)
+	}
+	if got := s.Takes("video.animate", old); len(got) != 0 {
+		t.Errorf("Takes(without end_image) = %v", got)
+	}
+	if got := s.Takes("image.edit", full.InputSchema); len(got) != 0 {
+		t.Errorf("Takes on a kind with no optional inputs = %v", got)
+	}
+
+	req := func(inputs string) []byte {
+		return []byte(`{"kind":"video.animate","spec":"1.4","inputs":` + inputs + `}`)
+	}
+	img := `{"url":"https://api.batiyao.com/api/v1/supplier-tasks/inputs/x?exp=1&sig=x","mime_type":"image/png"}`
+	for inputs, ok := range map[string]bool{
+		`{"image":` + img + `,"end_image":` + img + `,"prompt":"p","duration_s":5}`:                                                 true,
+		`{"image":` + img + `,"end_image":` + img + `,"frame":"first","prompt":"p","duration_s":5}`:                                 true,
+		`{"image":` + img + `,"end_image":` + img + `,"frame":"last","prompt":"p","duration_s":5}`:                                  false,
+		`{"image":` + img + `,"frame":"last","prompt":"p","duration_s":5}`:                                                          true,
+		`{"image":` + img + `,"end_image":{"url":"https://example.com/a.png","mime_type":"image/png"},"prompt":"p","duration_s":5}`: false,
+	} {
+		if err := s.CheckRequest(req(inputs)); (err == nil) != ok {
+			t.Errorf("%s: accepted=%v, want %v (%v)", inputs, err == nil, ok, err)
+		}
+	}
+	if got := s.Needs("video.animate", json.RawMessage(`{"image":`+img+`,"end_image":`+img+`}`)); strings.Join(got, ",") != "end_image" {
+		t.Errorf("Needs with end_image = %v", got)
+	}
+	if got := s.Needs("video.animate", json.RawMessage(`{"image":`+img+`,"end_image":null}`)); len(got) != 0 {
+		t.Errorf("Needs with end_image null = %v", got)
+	}
+
+	plain, _ := s.SampleArguments("video.animate")
+	both, err := s.SampleArgumentsFor("video.animate", "", s.Takes("video.animate", full.InputSchema))
+	if err != nil || strings.Contains(string(plain), "end_image") || !strings.Contains(string(both), `"end_image":{"data":`) {
+		t.Errorf("samples: plain %.120s / with end_image %.160s (%v)", plain, both, err)
 	}
 }

@@ -8,6 +8,8 @@ A request is `{"kind": "image.generate", "spec": "1.0", "inputs": {...}}`. Input
 
 Versions only add: a new input or kind is a minor version (1.1); a breaking change is a new kind name.
 
+**Optional inputs** (since 1.4). An input marked `"x-batiyao-optional": true` may be left out of a tool's inputSchema. A tool that lists it takes it; Batiyao sends it only to tools that list it. An optional input is never required. The first is `video.animate`'s `end_image`.
+
 ## Tool kinds
 
 | Kind | Family | Reference | Priced per |
@@ -100,12 +102,13 @@ Returns: 1 file (video/mp4).
 
 ### video.animate
 
-Animate the person's picture into a short video, the picture as its first or last frame.
+Animate the person's picture into a short video: the picture as its first or last frame, or, with end_image, a video that starts on the picture and ends on the second one.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `image` | yes | picture file |
-| `frame` | no | first, last (default "first") |
+| `end_image` | no, optional for tools (1.4) | picture file: the video ends on it |
+| `frame` | no | first, last (default "first"); only first with `end_image` |
 | `prompt` | yes | text, up to 2,000 characters |
 | `duration_s` | yes | 5, 10, 15 |
 | `seed` | no | whole number |

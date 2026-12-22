@@ -20,7 +20,7 @@ These pages are generated from the Tool Spec (`go run ./cmd/capdocs`); don't edi
 | [`music.restyle`](music.restyle.md) | Give the person's own track, or one from Batiyao's music library, a new style or new vocals. | 1 file (audio/mpeg) |
 | [`text.generate`](text.generate.md) | Write text from a prompt: answers, writing, captions. | text |
 | [`text.transform`](text.transform.md) | Change the person's text, document or picture by an instruction: translate, summarise, rewrite, describe a picture. | text |
-| [`video.animate`](video.animate.md) | Animate the person's picture into a short video, the picture as its first or last frame. | 1 file (video/mp4) |
+| [`video.animate`](video.animate.md) | Animate the person's picture into a short video: the picture as its first or last frame, or, with end_image, a video that starts on the picture and ends on the second one. | 1 file (video/mp4) |
 | [`video.generate`](video.generate.md) | Make a short video from a prompt. | 1 file (video/mp4) |
 | [`video.motion`](video.motion.md) | The person in the picture performs the movements of the video (motion copy). | 1 file (video/mp4) |
 | [`video.restyle`](video.restyle.md) | Restyle the person's own clip (at most 30 seconds) by a prompt. | 1 file (video/mp4) |

@@ -17,8 +17,14 @@ import (
 
 // Version is the newest Tool Spec version this package reads. 1.1 added an
 // optional "model" to every kind; 1.2 added video.speak and video.motion;
-// 1.3 added music.repaint, music.layer, music.accompany and music details.
-const Version = "1.3"
+// 1.3 added music.repaint, music.layer, music.accompany and music details;
+// 1.4 added optional inputs (x-batiyao-optional), first video.animate's
+// end_image.
+const Version = "1.4"
+
+// Optional marks an input a tool may leave out of its inputSchema. A tool
+// that lists it takes it; Batiyao sends it only to tools that list it.
+const Optional = "x-batiyao-optional"
 
 //go:embed v1
 var files embed.FS
@@ -37,12 +43,13 @@ type Kind struct {
 
 // Spec is the loaded, compiled v1 spec.
 type Spec struct {
-	Version string
-	kinds   map[string]Kind
-	request map[string]*jsonschema.Schema
-	result  *jsonschema.Schema
-	offer   *jsonschema.Schema
-	errSch  *jsonschema.Schema
+	Version  string
+	kinds    map[string]Kind
+	optional map[string][]string // kind: its optional inputs, sorted
+	request  map[string]*jsonschema.Schema
+	result   *jsonschema.Schema
+	offer    *jsonschema.Schema
+	errSch   *jsonschema.Schema
 }
 
 // Load compiles every schema in v1.
@@ -76,13 +83,16 @@ func Load() (*Spec, error) {
 	if err := json.Unmarshal(raw, &index); err != nil {
 		return nil, err
 	}
-	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, request: map[string]*jsonschema.Schema{}}
+	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, request: map[string]*jsonschema.Schema{}}
 	for _, k := range index.Kinds {
 		sch, err := c.Compile(Base + k.Schema)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 		s.kinds[k.Kind], s.request[k.Kind] = k, sch
+		if s.optional[k.Kind], err = optionalInputs(k.Schema); err != nil {
+			return nil, fmt.Errorf("%s: %w", k.Kind, err)
+		}
 	}
 	for name, dst := range map[string]**jsonschema.Schema{"result.json": &s.result, "offer.json": &s.offer, "error.json": &s.errSch} {
 		if *dst, err = c.Compile(Base + name); err != nil {
@@ -99,6 +109,87 @@ func (s *Spec) Kinds() []Kind {
 		out = append(out, k)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
+	return out
+}
+
+// optionalInputs reads the inputs a kind marks optional for tools. An
+// optional input can't also be required: a tool that leaves it out could
+// never be sent the request.
+func optionalInputs(schema string) ([]string, error) {
+	raw, err := files.ReadFile("v1/" + schema)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Properties struct {
+			Inputs struct {
+				Required   []string                   `json:"required"`
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"inputs"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	in := doc.Properties.Inputs
+	var out []string
+	for name, p := range in.Properties {
+		var mark map[string]any
+		_ = json.Unmarshal(p, &mark)
+		if mark[Optional] == true {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	for _, name := range out {
+		for _, r := range in.Required {
+			if r == name {
+				return nil, fmt.Errorf("input %s is both required and %s", name, Optional)
+			}
+		}
+	}
+	return out, nil
+}
+
+// OptionalInputs lists the inputs of a kind that a tool may leave out of
+// its inputSchema, sorted; none for an unknown kind.
+func (s *Spec) OptionalInputs(kind string) []string {
+	return append([]string(nil), s.optional[kind]...)
+}
+
+// Takes lists the optional inputs of a kind that a tool's inputSchema
+// lists: the ones Batiyao may send it. Sorted; none if the schema isn't a
+// JSON object.
+func (s *Spec) Takes(kind string, toolSchema json.RawMessage) []string {
+	var got struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if json.Unmarshal(toolSchema, &got) != nil {
+		return nil
+	}
+	var out []string
+	for _, name := range s.optional[kind] {
+		if _, ok := got.Properties[name]; ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Needs lists the optional inputs a request's inputs carry (a JSON object,
+// the request's "inputs"), sorted. Only a tool that takes all of them can
+// be sent the request.
+func (s *Spec) Needs(kind string, inputs json.RawMessage) []string {
+	var got map[string]json.RawMessage
+	if json.Unmarshal(inputs, &got) != nil {
+		return nil
+	}
+	var out []string
+	for _, name := range s.optional[kind] {
+		if v, ok := got[name]; ok && string(v) != "null" {
+			out = append(out, name)
+		}
+	}
 	return out
 }
 

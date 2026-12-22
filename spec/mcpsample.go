@@ -25,7 +25,14 @@ var sampleText = map[string]string{
 // declares in _meta batiyao/languages): the language input, and the words
 // where the sample says some.
 func (s *Spec) SampleArgumentsIn(kind, lang string) (json.RawMessage, error) {
-	raw, err := s.SampleArguments(kind)
+	return s.SampleArgumentsFor(kind, lang, nil)
+}
+
+// SampleArgumentsFor is SampleArgumentsIn for a tool that takes the given
+// optional inputs (Takes): the sample keeps those of them it has, and
+// leaves out the rest.
+func (s *Spec) SampleArgumentsFor(kind, lang string, takes []string) (json.RawMessage, error) {
+	raw, err := s.sampleArguments(kind, takes)
 	if err != nil || lang == "" {
 		return raw, err
 	}
@@ -45,8 +52,15 @@ func (s *Spec) SampleArgumentsIn(kind, lang string) (json.RawMessage, error) {
 }
 
 // SampleArguments is a kind's sample request as the MCP arguments a tool
-// receives: files inline (small samples of the right type), no "model".
+// receives: files inline (small samples of the right type), no "model",
+// and none of the kind's optional inputs.
 func (s *Spec) SampleArguments(kind string) (json.RawMessage, error) {
+	return s.sampleArguments(kind, nil)
+}
+
+// sampleArguments reads a kind's valid sample, which carries every
+// optional input, and keeps only the optional inputs in takes.
+func (s *Spec) sampleArguments(kind string, takes []string) (json.RawMessage, error) {
 	raw, err := files.ReadFile("v1/samples/valid/" + kind + ".json")
 	if err != nil {
 		return nil, fmt.Errorf("no sample for %s", kind)
@@ -58,6 +72,15 @@ func (s *Spec) SampleArguments(kind string) (json.RawMessage, error) {
 		return nil, err
 	}
 	delete(sample.Inputs, "model")
+	keep := map[string]bool{}
+	for _, t := range takes {
+		keep[t] = true
+	}
+	for _, o := range s.optional[kind] {
+		if !keep[o] {
+			delete(sample.Inputs, o)
+		}
+	}
 	var walk func(any) (any, error)
 	walk = func(x any) (any, error) {
 		switch t := x.(type) {

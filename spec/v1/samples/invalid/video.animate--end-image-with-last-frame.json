@@ -1,0 +1,19 @@
+{
+  "kind": "video.animate",
+  "spec": "1.4",
+  "inputs": {
+    "image": {
+      "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+      "mime_type": "image/png",
+      "name": "kite.png"
+    },
+    "end_image": {
+      "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000002?exp=1&sig=x",
+      "mime_type": "image/png",
+      "name": "kite-landed.png"
+    },
+    "prompt": "The kite drifts left and lands in the grass",
+    "duration_s": 10,
+    "frame": "last"
+  }
+}

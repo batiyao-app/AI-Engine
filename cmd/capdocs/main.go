@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -25,7 +26,7 @@ var notes = map[string]string{
 	"image.generate":   "Draw `count` pictures (1 to 4) at `aspect_ratio`. Return them as PNG or JPEG, about a megapixel or more. `seed` must make the same picture again. `negative_prompt` and `style` are hints you may follow.",
 	"image.edit":       "Change the person's picture(s) as `prompt` says. `images[0]` is the one to change; the others are references (\"picture 2\"...). `operation`: `change` (default), `restyle`, `extend`, `upscale`, `remove_background` (return a PNG with transparency). Keep the framing unless asked. Edits of real people pass Batiyao's moderation before anyone sees them. Answer `UNSUPPORTED` for an operation or `mask` you don't do.",
 	"video.generate":   "Make a `duration_s` second video (5, 10 or 15) at `aspect_ratio` from the prompt. Return one MP4 (H.264, with sound if your model makes it).",
-	"video.animate":    "Animate the person's picture into a `duration_s` second MP4, the picture as its `frame` (first or last). Keep the person's look.",
+	"video.animate":    "Animate the person's picture into a `duration_s` second MP4, the picture as its `frame` (first or last). With `end_image`, the video starts on `image` and ends on `end_image` (`frame` is then `first` or left out). Keep the person's look.",
 	"video.speak":      "Make the person in `image` speak or sing `audio`, lip-synced; the audio is the soundtrack. With `second_audio`, two people side by side (`layout`), speaking in `sequence` or `together`. Return one MP4. Answer `UNSUPPORTED` for two speakers if your model takes one, and `INVALID_INPUT` if the audio is longer than your model allows.",
 	"video.motion":     "Make the person in `image` perform the movements of `video` (motion copy). Return one MP4.",
 	"video.restyle":    "Redraw the person's video in the style the prompt describes, keeping its motion. Return one MP4.",
@@ -62,7 +63,7 @@ func main() {
 		if err := os.WriteFile(filepath.Join(dir, k.Kind+".md"), []byte(page), 0o644); err != nil {
 			log.Fatal(err)
 		}
-		index = append(index, fmt.Sprintf("| [`%s`](%s.md) | %s | %s |", k.Kind, k.Kind, strings.TrimPrefix(firstSentence(d.Description), "Since 1.2. "), outputLine(d.Output)))
+		index = append(index, fmt.Sprintf("| [`%s`](%s.md) | %s | %s |", k.Kind, k.Kind, firstSentence(d.Description), outputLine(d.Output)))
 	}
 	readme := "# Capabilities\n\nEach page is everything a supplier's MCP tool needs for one capability: the exact `inputSchema`, what to return, and an example. Read [MCP-INTERFACE.md](../MCP-INTERFACE.md) first.\n\nThese pages are generated from the Tool Spec (`go run ./cmd/capdocs`); don't edit them by hand.\n\n| Capability | What it does | Returns |\n|---|---|---|\n" + strings.Join(index, "\n") + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(readme), 0o644); err != nil {
@@ -70,8 +71,11 @@ func main() {
 	}
 }
 
+// since is the "Since 1.x. " a newer kind's description starts with.
+var since = regexp.MustCompile(`^Since 1\.[0-9]+\. `)
+
 func firstSentence(s string) string {
-	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(s, "Since 1.2. "), "Since 1.3. "))
+	s = strings.TrimSpace(since.ReplaceAllString(strings.TrimSpace(s), ""))
 	if i := strings.Index(s, ". "); i > 0 {
 		return s[:i+1]
 	}
@@ -103,7 +107,15 @@ func render(d *spec.KindDoc) string {
 	_ = json.Unmarshal(d.InputSchema, &pretty)
 	ib, _ := json.MarshalIndent(pretty, "", "  ")
 	b.Write(ib)
-	b.WriteString("\n```\n\n## What to return\n\n")
+	b.WriteString("\n```\n\n")
+	if len(d.OptionalInputs) > 0 {
+		names := make([]string, len(d.OptionalInputs))
+		for i, n := range d.OptionalInputs {
+			names[i] = "`" + n + "`"
+		}
+		fmt.Fprintf(&b, "**Optional inputs:** %s (marked `\"x-batiyao-optional\": true`). Leave one out of your `inputSchema` if your model can't do it; Batiyao sends it only to tools that list it, and the example below shows them all.\n\n", strings.Join(names, ", "))
+	}
+	b.WriteString("## What to return\n\n")
 	switch {
 	case d.Output.Text:
 		b.WriteString("One `text` content item with the answer. No files.\n\n")

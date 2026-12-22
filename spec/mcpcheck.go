@@ -9,8 +9,9 @@ import (
 )
 
 // CheckToolSchema says whether an MCP tool's inputSchema fits a kind: it
-// must accept every input the kind defines (Batiyao may send any of them)
-// and require nothing the kind doesn't require.
+// must accept every input the kind defines (Batiyao may send any of them),
+// except the optional ones (Batiyao sends those only to tools that list
+// them), and require nothing the kind doesn't require.
 func (s *Spec) CheckToolSchema(kind string, toolSchema json.RawMessage) error {
 	d, err := s.MCPKind(kind)
 	if err != nil {
@@ -25,9 +26,13 @@ func (s *Spec) CheckToolSchema(kind string, toolSchema json.RawMessage) error {
 	if err := json.Unmarshal(toolSchema, &got); err != nil {
 		return fmt.Errorf("inputSchema is not a JSON object: %v", err)
 	}
+	optional := map[string]bool{}
+	for _, p := range s.optional[kind] {
+		optional[p] = true
+	}
 	var missing, extra []string
 	for p := range want.Properties {
-		if _, ok := got.Properties[p]; !ok {
+		if _, ok := got.Properties[p]; !ok && !optional[p] {
 			missing = append(missing, p)
 		}
 	}

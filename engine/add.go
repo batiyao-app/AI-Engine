@@ -113,7 +113,7 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		}
 		if r.Problem == "" && live {
 			say(fmt.Sprintf("Trying %s (%s with %s) with a sample request...", t.Name, kind, model))
-			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, kind, model, first(langs))
+			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, kind, model, first(langs), t.InputSchema)
 		}
 		r.OK = r.Problem == ""
 		if r.OK {
@@ -166,7 +166,7 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 			if err != nil {
 				r.Problem = err.Error()
 			} else {
-				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, t.Kind, t.Model, first(t.Languages))
+				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, t.Kind, t.Model, first(t.Languages), t.InputSchema)
 			}
 		}
 		r.OK = r.Problem == ""
@@ -183,10 +183,11 @@ func first(l []string) string {
 }
 
 // tryTool calls a tool once with the kind's sample request, in the tool's
-// own first language when it lists some: on c, a local stdio server kept
-// running, or when c is nil in a new session of its own on srv.
-func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name, kind, model, lang string) (float64, string) {
-	args, err := e.spec.SampleArgumentsIn(kind, lang)
+// own first language when it lists some, and with the optional inputs its
+// inputSchema lists: on c, a local stdio server kept running, or when c is
+// nil in a new session of its own on srv.
+func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name, kind, model, lang string, schema json.RawMessage) (float64, string) {
+	args, err := e.spec.SampleArgumentsFor(kind, lang, e.spec.Takes(kind, schema))
 	if err != nil {
 		return 0, err.Error()
 	}

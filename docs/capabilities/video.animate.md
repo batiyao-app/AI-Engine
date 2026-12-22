@@ -1,12 +1,12 @@
 # video.animate
 
-Animate the person's picture into a short video, the picture as its first or last frame.
+Animate the person's picture into a short video: the picture as its first or last frame, or, with end_image, a video that starts on the picture and ends on the second one.
 
 **Family:** video · **Priced per:** second
 
 ## What good work is
 
-Animate the person's picture into a `duration_s` second MP4, the picture as its `frame` (first or last). Keep the person's look.
+Animate the person's picture into a `duration_s` second MP4, the picture as its `frame` (first or last). With `end_image`, the video starts on `image` and ends on `end_image` (`frame` is then `first` or left out). Keep the person's look.
 
 ## Your MCP tool
 
@@ -15,6 +15,11 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
 ```json
 {
   "additionalProperties": false,
+  "if": {
+    "required": [
+      "end_image"
+    ]
+  },
   "properties": {
     "duration_s": {
       "enum": [
@@ -24,8 +29,37 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
       ],
       "type": "integer"
     },
+    "end_image": {
+      "additionalProperties": false,
+      "description": "Since 1.4. The picture the video ends on; it starts on image. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "mime_type"
+      ],
+      "type": "object",
+      "x-batiyao-optional": true
+    },
     "frame": {
       "default": "first",
+      "description": "Which frame image is. With end_image, only first.",
       "enum": [
         "first",
         "last"
@@ -76,9 +110,18 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
     "prompt",
     "duration_s"
   ],
+  "then": {
+    "properties": {
+      "frame": {
+        "const": "first"
+      }
+    }
+  },
   "type": "object"
 }
 ```
+
+**Optional inputs:** `end_image` (marked `"x-batiyao-optional": true`). Leave one out of your `inputSchema` if your model can't do it; Batiyao sends it only to tools that list it, and the example below shows them all.
 
 ## What to return
 
@@ -96,12 +139,17 @@ The call:
   "params": {
     "arguments": {
       "duration_s": 10,
+      "end_image": {
+        "data": "\u003cbase64\u003e",
+        "mime_type": "image/png",
+        "name": "kite-landed.png"
+      },
       "image": {
         "data": "\u003cbase64\u003e",
         "mime_type": "image/png",
         "name": "kite.png"
       },
-      "prompt": "The kite drifts left"
+      "prompt": "The kite drifts left and lands in the grass"
     },
     "name": "\u003cyour tool\u003e"
   }

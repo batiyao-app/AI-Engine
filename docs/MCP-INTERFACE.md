@@ -176,7 +176,10 @@ its `_meta`:
   never for anyone known to be under 18.
 - `inputSchema` must be the capability's input schema as published (each
   capability page has it, and the engine checks it when you enrol). Your tool
-  may accept less only by answering `UNSUPPORTED` for what it can't do.
+  may accept less only by answering `UNSUPPORTED` for what it can't do, or
+  by leaving out an optional input (marked `"x-batiyao-optional": true`,
+  such as video.animate's `end_image`): Batiyao sends an optional input only
+  to tools whose inputSchema lists it.
 
 ## 3. Calls
 

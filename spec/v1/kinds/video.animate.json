@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.animate.json",
   "title": "video.animate",
-  "description": "Animate the person's picture into a short video, the picture as its first or last frame.",
+  "description": "Animate the person's picture into a short video: the picture as its first or last frame, or, with end_image, a video that starts on the picture and ends on the second one.",
   "x-batiyao": {
     "family": "video",
     "reference": true,
@@ -43,13 +43,19 @@
         "image": {
           "$ref": "../common.json#/$defs/ImageRef"
         },
+        "end_image": {
+          "$ref": "../common.json#/$defs/ImageRef",
+          "x-batiyao-optional": true,
+          "description": "Since 1.4. The picture the video ends on; it starts on image. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it."
+        },
         "frame": {
           "type": "string",
           "enum": [
             "first",
             "last"
           ],
-          "default": "first"
+          "default": "first",
+          "description": "Which frame image is. With end_image, only first."
         },
         "prompt": {
           "$ref": "../common.json#/$defs/Prompt"
@@ -67,6 +73,18 @@
         },
         "model": {
           "$ref": "../common.json#/$defs/ModelChoice"
+        }
+      },
+      "if": {
+        "required": [
+          "end_image"
+        ]
+      },
+      "then": {
+        "properties": {
+          "frame": {
+            "const": "first"
+          }
         }
       }
     }
