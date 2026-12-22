@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -466,6 +467,31 @@ func (c *mcpClient) listTools(ctx context.Context) ([]MCPTool, error) {
 }
 
 // callTool runs one tool and returns its raw CallToolResult.
+// readResource reads one resource (resources/read) as bytes: its blob, or
+// its text.
+func (c *mcpClient) readResource(ctx context.Context, uri string) ([]byte, error) {
+	var res struct {
+		Contents []struct {
+			URI  string  `json:"uri"`
+			Blob *string `json:"blob"`
+			Text *string `json:"text"`
+		} `json:"contents"`
+	}
+	if err := c.call(ctx, "resources/read", map[string]any{"uri": uri}, &res); err != nil {
+		return nil, err
+	}
+	for _, ct := range res.Contents {
+		switch {
+		case ct.URI != uri:
+		case ct.Blob != nil:
+			return base64.StdEncoding.DecodeString(*ct.Blob)
+		case ct.Text != nil:
+			return []byte(*ct.Text), nil
+		}
+	}
+	return nil, fmt.Errorf("resources/read of %s gave no contents for it", uri)
+}
+
 func (c *mcpClient) callTool(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
 	var res json.RawMessage
 	err := c.call(ctx, "tools/call", map[string]any{"name": name, "arguments": args}, &res)

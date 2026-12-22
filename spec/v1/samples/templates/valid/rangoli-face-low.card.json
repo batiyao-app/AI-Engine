@@ -82,14 +82,16 @@
     "max_seconds": 6
   },
   "cover": {
-    "url": "https://rangoli.example.com/tpl_rangoli_wishes/cover.jpg",
+    "file": "cover.jpg",
     "mime_type": "image/jpeg",
-    "bytes": 41872
+    "bytes": 41872,
+    "sha256": "f65d8288a684f1d7a52da7f5517e70720387253696914ec60d9bd3ff61ddd157"
   },
   "preview": {
-    "url": "https://rangoli.example.com/tpl_rangoli_wishes/preview.mp4",
+    "file": "preview.mp4",
     "mime_type": "video/mp4",
-    "bytes": 318004
+    "bytes": 318004,
+    "sha256": "56def548b6dec2295b02237152bbbcfc74068190991c7d51b7f17f5baf17f74f"
   },
   "overlay": {
     "at_ms": 3000,

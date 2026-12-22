@@ -48,6 +48,7 @@ const (
 	PurposeEnrol  = "enrol"
 	PurposeHello  = "hello"
 	PurposeResult = "result"
+	PurposeFile   = "file" // a file a tool's card names (FileMessage)
 )
 
 func signedBytes(purpose string, msg []byte) []byte {

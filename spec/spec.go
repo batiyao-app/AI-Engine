@@ -26,9 +26,10 @@ import (
 // shared fonts (font.json) and the supplier's template kind; 1.8 lets a
 // tool narrow duration_s and aspect_ratio to the values it can do
 // (x-batiyao-narrowable, Choices); 1.9 lets a supplier's template card
-// say where its tool draws the person (overlay) and carry its cover and
-// preview inline.
-const Version = "1.9"
+// say where its tool draws the person (overlay); 1.10 names a supplier's
+// cover and preview as files its tool serves, which Batiyao fetches
+// through the engine (CardFiles, the file frame).
+const Version = "1.10"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.

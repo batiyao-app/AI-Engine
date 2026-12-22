@@ -1,0 +1,132 @@
+{
+  "id": "tpl_good_morning_sun",
+  "version": 1,
+  "author": {
+    "type": "engine",
+    "name": "Morning Cards"
+  },
+  "title": {
+    "en": "Good morning sun",
+    "hi": "सुप्रभात सूरज"
+  },
+  "description": {
+    "en": "A morning sky with your photo small at the top and your name across the sun.",
+    "hi": "सुबह का आसमान, ऊपर आपकी छोटी फ़ोटो और सूरज पर आपका नाम।"
+  },
+  "language": "hi",
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "photo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "mime_type"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "Your photo",
+            "hi": "आपकी फ़ोटो"
+          },
+          "default": "profile_photo"
+        }
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "Your name",
+            "hi": "आपका नाम"
+          },
+          "default": "profile_name"
+        }
+      }
+    }
+  },
+  "output": {
+    "mime_types": [
+      "image/jpeg"
+    ],
+    "width": 1080,
+    "height": 1350
+  },
+  "cover": {
+    "file": "cover.jpg",
+    "mime_type": "image/jpeg",
+    "bytes": 38120,
+    "sha256": "c3acf3fde369a663bb3634043c25ad286203e224a0de685b0b2f5c171d20766f"
+  },
+  "preview": {
+    "file": "preview.mp4",
+    "mime_type": "video/mp4",
+    "bytes": 204800,
+    "sha256": "77593cd64bb14a90d605a7cdf59bc36c4a818866eda65df312b1e3f192f11ad0"
+  },
+  "overlay": {
+    "at_ms": 0,
+    "layers": [
+      {
+        "type": "photo",
+        "box": {
+          "x": 0.06,
+          "y": 0.05,
+          "w": 0.22,
+          "h": 0.18
+        },
+        "source": {
+          "slot": "photo"
+        },
+        "when_missing": "hide",
+        "cutout": "never",
+        "frame": "circle"
+      },
+      {
+        "type": "text",
+        "box": {
+          "x": 0.15,
+          "y": 0.55,
+          "w": 0.7,
+          "h": 0.12
+        },
+        "text": "सुप्रभात, {name}",
+        "font": "noto-sans-devanagari-regular",
+        "min_px": 32,
+        "max_px": 72,
+        "max_lines": 2,
+        "color": "#3D2C1E",
+        "pad_top": 14,
+        "scripts": [
+          "Deva"
+        ],
+        "when_missing": "hide"
+      }
+    ]
+  },
+  "music": {
+    "source": "none"
+  }
+}

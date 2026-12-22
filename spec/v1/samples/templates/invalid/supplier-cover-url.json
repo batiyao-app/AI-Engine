@@ -1,0 +1,11 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/cover": {
+      "url": "https://kites.example.com/cover.jpg",
+      "mime_type": "image/jpeg",
+      "bytes": 48211
+    }
+  },
+  "error": "not URLs"
+}

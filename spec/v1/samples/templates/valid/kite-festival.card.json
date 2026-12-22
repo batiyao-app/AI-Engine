@@ -127,14 +127,16 @@
     "max_seconds": 6
   },
   "cover": {
-    "url": "https://kites.example.com/tpl_kite_festival/cover.jpg",
+    "file": "cover.jpg",
     "mime_type": "image/jpeg",
-    "bytes": 48211
+    "bytes": 48211,
+    "sha256": "e7bc2c20b102a66ffd14de3b7e423c357c5bd97e62e3ac2ddc7655086a425f47"
   },
   "preview": {
-    "url": "https://kites.example.com/tpl_kite_festival/preview.mp4",
+    "file": "preview.mp4",
     "mime_type": "video/mp4",
-    "bytes": 352110
+    "bytes": 352110,
+    "sha256": "93c0650b094e65e39d4f51e61dd0bdbb7d26acb62194fc5724407c1c30f5beba"
   },
   "music": {
     "source": "author_owned",

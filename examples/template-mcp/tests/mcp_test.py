@@ -168,7 +168,7 @@ def main():
         s.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         r = s.request("ping")
         check(r and r.get("result") == {}, "ping")
-        r = s.request("resources/list")
+        r = s.request("prompts/list")
         check(r and r.get("error", {}).get("code") == -32601, "unknown method is -32601")
         r = s.request("tools/call", {"name": "nope", "arguments": {}})
         check(r and r.get("error", {}).get("code") == -32602, "unknown tool is -32602")
@@ -189,7 +189,16 @@ def main():
               "author engine; no steps, layout, fee or audience")
         check(card["output"] == {"mime_types": ["video/mp4"], "width": 720, "height": 1280, "max_seconds": 6}, "output 720x1280 mp4, max 6 s")
         check(card["cover"]["bytes"] <= 102400 and card["preview"]["bytes"] <= 409600
-              and card["cover"]["url"].startswith("https://") and card["preview"]["url"].startswith("https://"), "cover and preview within limits")
+              and "url" not in card["cover"] and "url" not in card["preview"], "cover and preview within limits, as files")
+        import hashlib
+        for plate in (card["cover"], card["preview"]):
+            uri = "batiyao-file://reference_greeting/" + plate["file"]
+            rr = s.request("resources/read", {"uri": uri})
+            blob = base64.b64decode(rr["result"]["contents"][0]["blob"])
+            check(len(blob) == plate["bytes"] and hashlib.sha256(blob).hexdigest() == plate["sha256"],
+                  "resources/read serves " + plate["file"] + " as the card says")
+        rr = s.request("resources/read", {"uri": "batiyao-file://reference_greeting/nothing.jpg"})
+        check("error" in rr, "an unnamed file isn't served")
         check(not card["slots"].get("required"), "no slot is required")
         greet_default = card["slots"]["properties"]["greeting"]["x-batiyao-slot"]["default"]
         check(set(greet_default) >= {"en", "hi"}, "greeting default in en and hi")

@@ -18,12 +18,12 @@ A template is one tool. Write its card ([template.json](../../spec/v1/template.j
 - `inputSchema`: the card's `slots`: the same inputs, the same required ones and the same constraints (`minLength`, `maxLength`, `minItems`, `maxItems`, `enum`); only descriptions may differ. The card's file slots are links (`{url, mime_type, name}`, as apps send them); your tool receives files inline as `{data, mime_type, name}`, as for every kind. Lengths count Unicode code points, as JSON Schema does, so a name in an Indic script shows fewer letters than its number suggests; Batiyao's own cards allow 40. `model` is optional: list it only if you want the template's id, and selftest then sends it.
 - `batiyao/languages`, if you give it, is the language of the template's words.
 - Price: your tool's one price per request (the card has no fee). Batiyao adds its platform fee.
-- Cover and preview: clean plates (no photo or name), at any https URL or inline. The cover is always a picture (PNG, JPEG or WebP) of at most 100 KB: your own clean frame, with no default words. The preview may be an MP4, at most 400 KB. With nowhere to host them, put the file in the card (Tool Spec 1.9): `{"data": "<base64>", "mime_type": "image/jpeg", "bytes": 41872}` instead of `url`, where `bytes` is the decoded size. Batiyao copies both into its own storage (at review, for a URL) and serves only its copies; a changed plate or card is a new version, reviewed again.
+- Cover and preview: clean plates (no photo or name), kept on your machine and served by your tool, never at a URL (Tool Spec 1.10). The cover is always a picture (PNG, JPEG or WebP) of at most 100 KB: your own clean frame, with no default words. The preview may be an MP4, at most 400 KB. The card names each as `{"file": "cover.jpg", "mime_type": "image/jpeg", "bytes": 41872, "sha256": "<hex>"}`, and your MCP server serves it as a resource at `batiyao-file://<tool>/<file>` (your MCP tool name, then the file): declare the `resources` capability, list each in `resources/list`, and answer `resources/read` with `{"contents": [{"uri": ..., "mimeType": ..., "blob": "<base64>"}]}`. Batiyao asks your engine for each file at review, checks its size, type and hash against the card, and serves only its own copy; a changed file or card is a new version, reviewed again.
 - Overlay (Tool Spec 1.9, optional): where your tool draws the person's photo and words on its output, so the phone can place them over the cover and preview while the person picks a template. `at_ms` is the moment your cover and preview show (0 for a picture); each layer is a `photo` (`box`, `source` `{"slot": "photo"}`, `cutout` or `frame`) or a `text` (`box`, `text` such as `"{name}"`, a font from Batiyao's shared fonts by id, `min_px` to `max_px`, `color`), with boxes in fractions of the frame and `when_missing` `hide`. Draw them there: a face small at the bottom on the overlay is a face small at the bottom in the result. The fields are a layout's photo and text layers (see [the spec README](../../spec/README.md#templates)).
 - Music: Batiyao's library's, or your own with a `credit`, or `none`: no sound track at all.
 - A new template tool is reviewed before it is listed, and only adults are sent it.
 
-Run `batiyao-engine selftest` first: it checks the card and calls the tool with no optional slots, with each one alone and with all of them, and with each list at its fewest and most items, then checks every result against the card's `output` (a video's size and length with ffprobe).
+Run `batiyao-engine selftest` first: it checks the card, reads each file the card names through your resources, and calls the tool with no optional slots, with each one alone and with all of them, and with each list at its fewest and most items, then checks every result against the card's `output` (a video's size and length with ffprobe).
 
 The sample card's tool:
 
@@ -39,8 +39,9 @@ The sample card's tool:
       },
       "cover": {
         "bytes": 48211,
+        "file": "cover.jpg",
         "mime_type": "image/jpeg",
-        "url": "https://kites.example.com/tpl_kite_festival/cover.jpg"
+        "sha256": "e7bc2c20b102a66ffd14de3b7e423c357c5bd97e62e3ac2ddc7655086a425f47"
       },
       "description": {
         "en": "You and up to two friends flying kites, with your name in the sky.",
@@ -65,8 +66,9 @@ The sample card's tool:
       },
       "preview": {
         "bytes": 352110,
+        "file": "preview.mp4",
         "mime_type": "video/mp4",
-        "url": "https://kites.example.com/tpl_kite_festival/preview.mp4"
+        "sha256": "93c0650b094e65e39d4f51e61dd0bdbb7d26acb62194fc5724407c1c30f5beba"
       },
       "regions": [
         "IN"

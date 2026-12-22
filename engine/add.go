@@ -219,6 +219,15 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name,
 		if cases, err = e.spec.TemplateCases(card); err == nil {
 			args = cases[0].Arguments
 		}
+		files, _ := e.spec.CardFiles(card)
+		for _, f := range files {
+			fctx, cancel := context.WithTimeout(ctx, FileTimeout)
+			_, ferr := readNamedFile(fctx, c, srv, name, f)
+			cancel()
+			if ferr != nil {
+				return 0, ferr.Error()
+			}
+		}
 	}
 	if err != nil {
 		return 0, err.Error()

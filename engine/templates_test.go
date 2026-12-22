@@ -3,7 +3,9 @@ package engine
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"image"
 	"image/png"
@@ -29,6 +31,16 @@ func TestTemplateTools(t *testing.T) {
 	var c map[string]any
 	_ = json.Unmarshal(raw, &c)
 	c["output"] = map[string]any{"mime_types": []string{"image/png"}, "width": 96, "height": 120}
+	// The cover and the preview (a still) are files the tool serves (Tool
+	// Spec 1.10), read with resources/read.
+	plates := map[string][]byte{}
+	for name, size := range map[string]int{"cover.png": 24, "preview.png": 48} {
+		var b bytes.Buffer
+		_ = png.Encode(&b, image.NewRGBA(image.Rect(0, 0, size, size)))
+		plates[name] = b.Bytes()
+		sum := sha256.Sum256(b.Bytes())
+		c[strings.TrimSuffix(name, ".png")] = map[string]any{"file": name, "mime_type": "image/png", "bytes": b.Len(), "sha256": hex.EncodeToString(sum[:])}
+	}
 	card, _ := json.Marshal(c)
 	schema, err := s.TemplateInputSchema(card)
 	if err != nil {
@@ -71,6 +83,13 @@ func TestTemplateTools(t *testing.T) {
 			result = map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "kites"}}
 		case "tools/list":
 			result = map[string]any{"tools": tools}
+		case "resources/read":
+			var p struct {
+				URI string `json:"uri"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			name := p.URI[strings.LastIndex(p.URI, "/")+1:]
+			result = map[string]any{"contents": []any{map[string]any{"uri": p.URI, "mimeType": "image/png", "blob": base64.StdEncoding.EncodeToString(plates[name])}}}
 		case "tools/call":
 			var p struct {
 				Name      string                     `json:"name"`
@@ -115,7 +134,7 @@ func TestTemplateTools(t *testing.T) {
 	for _, c := range cases {
 		results[c.Tool] = append(results[c.Tool], c.Case+":"+map[bool]string{true: "ok", false: c.Problem}[c.OK])
 	}
-	if got := strings.Join(results["kites"], " | "); got != "no optional slots:ok | with friends, 1 friends:ok | with friends, 2 friends:ok | with photo:ok | with friends, photo, 1 friends:ok | with friends, photo, 2 friends:ok" {
+	if got := strings.Join(results["kites"], " | "); got != "serves its cover cover.png:ok | serves its preview preview.png:ok | no optional slots:ok | with friends, 1 friends:ok | with friends, 2 friends:ok | with photo:ok | with friends, photo, 1 friends:ok | with friends, photo, 2 friends:ok" {
 		t.Errorf("kites: %s", got)
 	}
 	if got := strings.Join(results["kites_small"], " | "); !strings.Contains(got, "the picture is 64 by 64; the card's output is 96 by 120") {

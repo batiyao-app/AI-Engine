@@ -95,13 +95,10 @@ reference_greeting  template  tpl_reference_greeting
 5 of 5 call(s) passed.
 ```
 
-Then add it. The flags after the command are kept with it, and the engine
-starts the server with them:
+Then add it (engine 0.21.1 or later, which reads Tool Spec 1.10):
 
 ```sh
-batiyao-engine add -- /abs/path/to/templatemcp \
-  -cover-url https://your.host/tpl_reference_greeting/cover.jpg -cover-bytes 29927 \
-  -preview-url https://your.host/tpl_reference_greeting/preview.mp4 -preview-bytes 39802
+batiyao-engine add -- /abs/path/to/templatemcp
 ```
 
 A new template tool is reviewed by Batiyao before it is listed, and only adults
@@ -111,19 +108,21 @@ engines. The card has no fee.
 ### Cover and preview
 
 The card's `cover` and `preview` are clean plates: the design without anyone's
-photo, name or words. **The defaults are `https://example.com/...`
-placeholders.** A real supplier hosts both files at https URLs it controls.
-Batiyao copies them into its own storage at review and serves only its copies.
-A changed URL or file is a new version of the card, so raise `-card-version`
-and it is reviewed again.
+photo, name or words. They need no URL (Tool Spec 1.10): the card names them
+as files, with their size and SHA-256, and this server serves them as MCP
+resources at `batiyao-file://reference_greeting/cover.jpg` and
+`.../preview.mp4` (`resources/list`, `resources/read`). Batiyao asks the
+engine for them when it reviews the template, checks them against the card
+and serves its own copies. A changed file is a new version of the card, so
+raise `-card-version` and it is reviewed again.
 
 ```sh
 ./templatemcp -plates /tmp/plates   # writes cover.jpg (720x1280, under 100 KB) and preview.mp4 (360x640, 4 s, under 400 KB)
+./templatemcp -plates-dir /tmp/plates ...   # serves those instead of the built-in ones
 ```
 
-It prints the byte sizes to pass as `-cover-bytes` and `-preview-bytes`. `-plates` needs libx264.
-`testdata/plates/` holds the two files it made on the development machine
-(29,927 and 39,802 bytes). Those are the defaults in the card.
+`-plates` needs libx264. The two files it made on the development machine are
+built in, from `testdata/plates/` (29,927 and 39,802 bytes).
 
 ## Flags and environment
 
@@ -141,8 +140,7 @@ Each flag can also be set through the environment variable shown.
 | `-max-message` | | 1.3 GB | the largest JSON-RPC line read |
 | `-author` | `TPLREF_AUTHOR` | `Reference supplier (test tool)` | the card's `author.name` |
 | `-card-version` | `TPLREF_CARD_VERSION` | `1` | the card's `version`; raise it on every change |
-| `-cover-url`, `-cover-bytes`, `-cover-mime` | `TPLREF_COVER_*` | placeholder, 29927, image/jpeg | the hosted cover |
-| `-preview-url`, `-preview-bytes`, `-preview-mime` | `TPLREF_PREVIEW_*` | placeholder, 39802, video/mp4 | the hosted preview |
+| `-plates-dir` | `TPLREF_PLATES_DIR` | built in | the folder holding cover.jpg and preview.mp4 to serve |
 | `-quiet` | | off | log nothing to stderr |
 | `-print-card`, `-print-tools`, `-plates DIR`, `-render ARGS.json -o OUT.mp4`, `-version` | | | one-off commands (see above) |
 
@@ -226,4 +224,4 @@ engine does, and:
 - `tests/mcp_test.py`: the end-to-end tests.
 - `tests/drawtext_vs_libass.sh`: the shaping comparison.
 - `testdata/args-*.json`: sample `tools/call` arguments for `-render`.
-- `testdata/plates/`: the clean cover and preview made by `-plates`.
+- `testdata/plates/`: the clean cover and preview made by `-plates`, built in and served as resources.

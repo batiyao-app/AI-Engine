@@ -2,7 +2,8 @@ package spec
 
 import (
 	"bytes"
-	"encoding/base64"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,12 +77,14 @@ type card struct {
 	} `json:"layout"`
 }
 
-// plate is a cover or preview: at an https URL, or inline (1.9).
+// plate is a cover or preview: a file the supplier's tool serves (1.10),
+// or Batiyao's own URL for a template it hosts.
 type plate struct {
 	URL      string `json:"url"`
-	Data     string `json:"data"`
+	File     string `json:"file"`
 	MimeType string `json:"mime_type"`
 	Bytes    int    `json:"bytes"`
+	SHA256   string `json:"sha256"`
 }
 
 // overlay is where a supplier's tool draws the person's photo and words
@@ -91,22 +94,51 @@ type overlay struct {
 	Layers []layer `json:"layers"`
 }
 
-// checkPlate checks an inline plate's bytes against what it says.
-func checkPlate(what string, p plate, limit int) error {
-	if p.Data == "" {
-		return nil
+// NamedFile is a file a card names, which the supplier's tool serves as
+// an MCP resource and Batiyao fetches through the engine (Tool Spec 1.10).
+type NamedFile struct {
+	Name     string // the card's file, e.g. cover.jpg
+	Role     string // what it is on the card: cover or preview
+	MimeType string
+	Bytes    int
+	SHA256   string
+}
+
+// FileURI is the MCP resource a tool serves a named file at:
+// batiyao-file://<tool>/<file>, tool being its MCP tool name.
+func FileURI(tool, name string) string { return "batiyao-file://" + tool + "/" + name }
+
+// CardFiles lists the files a supplier's card names, for the engine to
+// serve when Batiyao asks for one and for selftest to read.
+func (s *Spec) CardFiles(cardRaw []byte) ([]NamedFile, error) {
+	c, err := s.parseCard(cardRaw)
+	if err != nil {
+		return nil, err
 	}
-	b, err := base64.StdEncoding.DecodeString(p.Data)
+	var out []NamedFile
+	for _, p := range []struct {
+		role string
+		p    plate
+	}{{"cover", c.Cover}, {"preview", c.Preview}} {
+		if p.p.File != "" {
+			out = append(out, NamedFile{Name: p.p.File, Role: p.role, MimeType: p.p.MimeType, Bytes: p.p.Bytes, SHA256: p.p.SHA256})
+		}
+	}
+	return out, nil
+}
+
+// CheckNamedFile checks a named file's bytes against what its card says:
+// the size, the hash and the type the bytes really are.
+func CheckNamedFile(f NamedFile, data []byte) error {
+	sum := sha256.Sum256(data)
 	switch {
-	case err != nil:
-		return fmt.Errorf("the %s's data isn't base64", what)
-	case len(b) != p.Bytes:
-		return fmt.Errorf("the %s is %d bytes, not the %d it says", what, len(b), p.Bytes)
-	case len(b) > limit:
-		return fmt.Errorf("the %s is %d bytes; at most %d", what, len(b), limit)
+	case len(data) != f.Bytes:
+		return fmt.Errorf("the %s %s is %d bytes; the card says %d", f.Role, f.Name, len(data), f.Bytes)
+	case hex.EncodeToString(sum[:]) != f.SHA256:
+		return fmt.Errorf("the %s %s doesn't match the card's sha256", f.Role, f.Name)
 	}
-	if err := CheckFileType(p.MimeType, b); err != nil {
-		return fmt.Errorf("the %s: %v", what, err)
+	if err := CheckFileType(f.MimeType, data); err != nil {
+		return fmt.Errorf("the %s %s: %v", f.Role, f.Name, err)
 	}
 	return nil
 }
@@ -271,12 +303,12 @@ func (s *Spec) checkCard(c *card) error {
 		return fmt.Errorf("the cover is %d bytes; at most %d", c.Cover.Bytes, MaxCoverBytes)
 	case c.Overlay != nil && c.Author.Type != "engine":
 		return errors.New("overlay is for a supplier's template: Batiyao derives a hosted template's from its layout")
-	}
-	if err := checkPlate("cover", c.Cover, MaxCoverBytes); err != nil {
-		return err
-	}
-	if err := checkPlate("preview", c.Preview, MaxPreviewBytes); err != nil {
-		return err
+	case c.Author.Type == "engine" && (c.Cover.URL != "" || c.Preview.URL != ""):
+		return errors.New("a supplier's template names its cover and preview as files its tool serves (file, sha256), not URLs: Batiyao fetches them through the engine")
+	case c.Author.Type != "engine" && (c.Cover.File != "" || c.Preview.File != ""):
+		return errors.New("a template Batiyao hosts gives its cover and preview at Batiyao's URLs; file is for a supplier's template")
+	case c.Cover.File != "" && c.Cover.File == c.Preview.File:
+		return errors.New("the cover and the preview are different files")
 	}
 	if c.Overlay != nil {
 		if err := s.checkOverlay(c); err != nil {

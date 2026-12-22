@@ -98,8 +98,15 @@ const (
 	FrameFailed    = "failed"    // engine → Batiyao: could not do it
 	FramePurged    = "purged"    // engine → Batiyao: content for a task deleted
 	FrameAck       = "ack"       // Batiyao → engine: result stored; purge now
-	FramePing      = "ping"
-	FramePong      = "pong"
+	// FrameFile (Tool Spec 1.10): Batiyao → engine {id, tool, name} asks
+	// for a file a tool's card names; engine → Batiyao {id, tool, name,
+	// data, mime_type, sha256, signature} is the file, read from the
+	// tool's MCP server, or {id, tool, name, error}. Batiyao checks the
+	// size, type and hash against the card. A file is never a person's
+	// content: it is the supplier's own (a cover, a preview).
+	FrameFile = "file"
+	FramePing = "ping"
+	FramePong = "pong"
 )
 
 // Frame is one message on the connection.
@@ -134,6 +141,14 @@ type Frame struct {
 	// base64) this engine will take. Batiyao sends nothing larger. Absent:
 	// 300 MB, or 1.2 GB from a build that reports 0.15.2 or later.
 	MaxCallBytes int64 `json:"max_call_bytes,omitempty"`
+	// ID, Tool, Data, MimeType and SHA256 are a file frame's: the
+	// request's id, the tool's id on this instance, the file's bytes, its
+	// type and its SHA-256 (lower-case hex). Name is the file's name.
+	ID       string `json:"id,omitempty"`
+	Tool     string `json:"tool,omitempty"`
+	Data     []byte `json:"data,omitempty"`
+	MimeType string `json:"mime_type,omitempty"`
+	SHA256   string `json:"sha256,omitempty"`
 }
 
 // FileData carries one result file's bytes on the connection.
@@ -151,6 +166,13 @@ func ResultMessage(taskID string, result json.RawMessage, fileHashes []string) [
 		fileHashes = []string{}
 	}
 	b, _ := json.Marshal([]any{taskID, json.RawMessage(result), fileHashes})
+	return b
+}
+
+// FileMessage is what an instance signs for a file it sends: the request,
+// the tool, the file's name and its hash.
+func FileMessage(id, tool, name, sha256 string) []byte {
+	b, _ := json.Marshal([]string{id, tool, name, sha256})
 	return b
 }
 

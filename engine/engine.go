@@ -543,6 +543,8 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 			_ = send(protocol.Frame{Type: protocol.FramePong, Time: time.Now().Unix()})
 		case protocol.FrameTask:
 			go e.task(sctx, f, send)
+		case protocol.FrameFile:
+			go e.file(sctx, f, send)
 		case protocol.FrameAck:
 			e.purge(f.TaskID, send)
 		case protocol.FrameCancel:
@@ -705,6 +707,97 @@ func (e *Engine) dropClient(server string) {
 	if c != nil {
 		c.Close()
 	}
+}
+
+// FileTimeout is how long reading a file a card names may take.
+const FileTimeout = time.Minute
+
+// file answers Batiyao's request for a file a tool's card names (Tool
+// Spec 1.10): it reads the MCP resource from the tool's server, checks it
+// against the card, and sends it signed. Only files the card names are
+// served, and a file takes no request slot.
+func (e *Engine) file(ctx context.Context, f protocol.Frame, send func(protocol.Frame) error) {
+	fail := func(code, msg string) {
+		b, _ := json.Marshal(map[string]string{"code": code, "message": msg})
+		_ = send(protocol.Frame{Type: protocol.FrameFile, ID: f.ID, Tool: f.Tool, Name: f.Name, Error: b})
+	}
+	t, ok := e.byID[f.Tool]
+	if !ok {
+		fail("UNSUPPORTED", "This instance has no tool "+f.Tool+".")
+		return
+	}
+	nf, ok := e.namedFile(t, f.Name)
+	if !ok {
+		fail("INVALID_INPUT", "The tool's card names no file "+f.Name+".")
+		return
+	}
+	srv, ok := e.server(t.Server)
+	if !ok || sessionPerCall(srv, e.hostsOf(t.Server)) {
+		fail("UNSUPPORTED", "This tool serves no files.")
+		return
+	}
+	fctx, cancel := context.WithTimeout(ctx, FileTimeout)
+	defer cancel()
+	var data []byte
+	var err error
+	for attempt := 0; ; attempt++ {
+		var c *mcpClient
+		if c, err = e.client(fctx, t.Server); err == nil {
+			if data, err = readNamedFile(fctx, c, srv, t.Name, nf); err == nil {
+				break
+			}
+		}
+		if attempt > 0 || fctx.Err() != nil {
+			break
+		}
+		e.dropClient(t.Server)
+	}
+	if err != nil {
+		log.Printf("file %s of %s: %v", f.Name, f.Tool, err)
+		fail("INTERNAL", "The tool could not serve that file.")
+		return
+	}
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:])
+	sig, err := e.signer.Sign(protocol.PurposeFile, protocol.FileMessage(f.ID, f.Tool, f.Name, hash))
+	if err != nil {
+		fail("INTERNAL", "This instance could not sign the file.")
+		return
+	}
+	_ = send(protocol.Frame{Type: protocol.FrameFile, ID: f.ID, Tool: f.Tool, Name: f.Name, Data: data, MimeType: nf.MimeType, SHA256: hash, Signature: &sig})
+}
+
+// namedFile is the file a tool's card names name, if it names it.
+func (e *Engine) namedFile(t EnrolledTool, name string) (spec.NamedFile, bool) {
+	if t.Template == nil {
+		return spec.NamedFile{}, false
+	}
+	files, _ := e.spec.CardFiles(t.Template)
+	for _, f := range files {
+		if f.Name == name {
+			return f, true
+		}
+	}
+	return spec.NamedFile{}, false
+}
+
+// readNamedFile reads a file a card names from the tool's MCP server
+// (resources/read at its batiyao-file URI): on c, or when c is nil in a
+// session of its own on srv. It checks the bytes against the card.
+func readNamedFile(ctx context.Context, c *mcpClient, srv MCPServer, tool string, f spec.NamedFile) ([]byte, error) {
+	if c == nil {
+		var err error
+		if c, err = dialMCP(ctx, srv); err != nil {
+			return nil, err
+		}
+		defer c.Close()
+	}
+	uri := spec.FileURI(tool, f.Name)
+	data, err := c.readResource(ctx, uri)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the %s at %s: %v; serve each file the card names as an MCP resource (MCP-INTERFACE.md, Templates)", f.Role, uri, err)
+	}
+	return data, spec.CheckNamedFile(f, data)
 }
 
 // task passes one call to the supplier's MCP tool and signs its answer. The

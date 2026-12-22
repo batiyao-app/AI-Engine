@@ -3,6 +3,7 @@ package engine
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -72,6 +73,22 @@ func serveStdioPID() {
 			result = map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "pid"}}
 		case "tools/call":
 			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": fmt.Sprint(os.Getpid())}}}
+		case "resources/read":
+			// One resource: the file BATIYAO_TEST_FILE, as the tool t's
+			// cover.jpg (TestFileFrame).
+			var p struct {
+				Params struct {
+					URI string `json:"uri"`
+				} `json:"params"`
+			}
+			_ = json.Unmarshal(sc.Bytes(), &p)
+			b, err := os.ReadFile(os.Getenv("BATIYAO_TEST_FILE"))
+			if err != nil || p.Params.URI != "batiyao-file://t/cover.jpg" {
+				out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "error": map[string]any{"code": -32002, "message": "resource not found"}})
+				fmt.Println(string(out))
+				continue
+			}
+			result = map[string]any{"contents": []any{map[string]any{"uri": p.Params.URI, "mimeType": "image/jpeg", "blob": base64.StdEncoding.EncodeToString(b)}}}
 		}
 		out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "result": result})
 		fmt.Println(string(out))

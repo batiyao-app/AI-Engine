@@ -1,0 +1,7 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/preview/file": "cover.jpg"
+  },
+  "error": "different files"
+}

@@ -193,11 +193,11 @@
           ]
         }
       },
-      "description": "A clean plate, always a picture (PNG, JPEG or WebP): the design without the person's photo or name, at the layout's still_at_ms (a supplier's template: its own clean frame, at its overlay's at_ms if it has one, with no default words). Free to see. At most 100 KB. At an https URL, or (since 1.9) inline."
+      "description": "A clean plate, always a picture (PNG, JPEG or WebP): the design without the person's photo or name, at the layout's still_at_ms (a supplier's template: its own clean frame, at its overlay's at_ms if it has one, with no default words). Free to see. At most 100 KB. A supplier's template names it as a file its tool serves (since 1.10); a template Batiyao hosts gives Batiyao's URL."
     },
     "preview": {
       "$ref": "#/$defs/Plate",
-      "description": "A clean plate that moves (a 3-5 s loop at about 360p) or a still, without the person's photo or name: the phone draws theirs over it. Free to watch. At most 400 KB. At an https URL, or (since 1.9) inline."
+      "description": "A clean plate that moves (a 3-5 s loop at about 360p) or a still, without the person's photo or name: the phone draws theirs over it. Free to watch. At most 400 KB. A supplier's template names it as a file its tool serves (since 1.10); a template Batiyao hosts gives Batiyao's URL."
     },
     "overlay": {
       "$ref": "#/$defs/Overlay",
@@ -328,15 +328,15 @@
       }
     },
     "Plate": {
-      "description": "A clean plate: at an https URL, or (since 1.9) inline with data.",
+      "description": "A clean plate: a file the supplier's tool serves (file, since 1.10), or Batiyao's own URL for a template it hosts (url).",
       "if": {
         "type": "object",
         "required": [
-          "data"
+          "file"
         ]
       },
       "then": {
-        "$ref": "#/$defs/PlateInline"
+        "$ref": "#/$defs/PlateFile"
       },
       "else": {
         "$ref": "#/$defs/PlateURL"
@@ -561,40 +561,7 @@
           "maximum": 409600
         }
       },
-      "description": "The file at an https URL; Batiyao copies it at review."
-    },
-    "PlateInline": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "data",
-        "mime_type",
-        "bytes"
-      ],
-      "description": "Since 1.9. The file itself, for a supplier with nowhere to host it: the engine sends it with the tool, and Batiyao stores it and serves its own URL in listings.",
-      "properties": {
-        "data": {
-          "type": "string",
-          "contentEncoding": "base64",
-          "minLength": 4,
-          "maxLength": 546136,
-          "description": "The file, base64 (standard alphabet, padded)."
-        },
-        "mime_type": {
-          "enum": [
-            "video/mp4",
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-          ]
-        },
-        "bytes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 409600,
-          "description": "The file's size, decoded."
-        }
-      }
+      "description": "A template Batiyao hosts: the file at Batiyao's own https URL."
     },
     "Overlay": {
       "type": "object",
@@ -751,6 +718,40 @@
         },
         "scripts": {
           "$ref": "layout.json#/$defs/TextLayer/properties/scripts"
+        }
+      }
+    },
+    "PlateFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "mime_type",
+        "bytes",
+        "sha256"
+      ],
+      "description": "Since 1.10, a supplier's template: a file its tool serves as an MCP resource (batiyao-file://<tool>/<file>). Batiyao asks the engine for it, checks its size, type and hash, and serves its own copy.",
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/FileName"
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 409600
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The file's SHA-256, lower-case hex."
         }
       }
     }

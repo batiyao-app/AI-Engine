@@ -17,13 +17,17 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -134,10 +138,77 @@ type cardOutput struct {
 	MaxSeconds int      `json:"max_seconds"`
 }
 
+// cardPlate is a cover or preview: a file this server serves as an MCP
+// resource at batiyao-file://<tool>/<file> (Tool Spec 1.10). Batiyao asks
+// the engine for it and checks its size, type and hash.
 type cardPlate struct {
-	URL      string `json:"url"`
+	File     string `json:"file"`
 	MimeType string `json:"mime_type"`
 	Bytes    int    `json:"bytes"`
+	SHA256   string `json:"sha256"`
+}
+
+// plate is one served file: its name on the card, type and bytes.
+type plate struct {
+	name, mime string
+	data       []byte
+}
+
+func (p plate) card() cardPlate {
+	sum := sha256.Sum256(p.data)
+	return cardPlate{File: p.name, MimeType: p.mime, Bytes: len(p.data), SHA256: hex.EncodeToString(sum[:])}
+}
+
+func (p plate) uri() string { return "batiyao-file://" + toolName + "/" + p.name }
+
+//go:embed testdata/plates/cover.jpg testdata/plates/preview.mp4
+var builtinPlates embed.FS
+
+// loadPlates reads the cover and preview: from dir (made by -plates), or
+// the ones built in.
+func loadPlates(dir string) ([]plate, error) {
+	var out []plate
+	for _, p := range []plate{{name: "cover.jpg", mime: "image/jpeg"}, {name: "preview.mp4", mime: "video/mp4"}} {
+		var err error
+		if dir == "" {
+			p.data, err = builtinPlates.ReadFile("testdata/plates/" + p.name)
+		} else {
+			p.data, err = os.ReadFile(filepath.Join(dir, p.name))
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	if len(out[0].data) > 102400 || len(out[1].data) > 409600 {
+		return nil, fmt.Errorf("the cover is at most 102400 bytes and the preview 409600; these are %d and %d", len(out[0].data), len(out[1].data))
+	}
+	return out, nil
+}
+
+// overlay (Tool Spec 1.9) tells the phone where this tool draws the
+// person's photo and words, so it can place them over the cover and
+// preview. The boxes are fractions of the 720x1280 frame at 3 s, the
+// cover's moment, with a photo: the photo disc at 140,300 (440 across),
+// then the name from y 800 and the greeting under it, between margins of
+// 50 (see buildGraph, newLayout and textEvent).
+type overlay struct {
+	AtMS   int              `json:"at_ms"`
+	Layers []map[string]any `json:"layers"`
+}
+
+func frac(px, of int) float64 { return math.Round(float64(px)/float64(of)*10000) / 10000 }
+
+func box(x, y, w, h int) map[string]float64 {
+	return map[string]float64{"x": frac(x, outW), "y": frac(y, outH), "w": frac(w, outW), "h": frac(h, outH)}
+}
+
+func buildOverlay() *overlay {
+	return &overlay{AtMS: 3000, Layers: []map[string]any{
+		{"type": "photo", "box": box(140, 300, 440, 440), "source": map[string]string{"slot": "photo"}, "when_missing": "hide", "cutout": "never", "frame": "circle"},
+		{"type": "text", "box": box(50, 800, 620, 110), "text": "{name}", "font": "noto-sans-devanagari-bold", "min_px": 40, "max_px": 84, "max_lines": 2, "color": "#FFFFFF", "pad_top": 12, "scripts": []string{"Deva", "Latn"}, "when_missing": "hide"},
+		{"type": "text", "box": box(50, 930, 620, 240), "text": "{greeting}", "font": "noto-sans-devanagari-regular", "min_px": 28, "max_px": 52, "max_lines": 4, "color": "#FFF4E6", "pad_top": 10, "scripts": []string{"Deva", "Latn"}, "when_missing": "hide"},
+	}}
 }
 
 type cardMusic struct {
@@ -156,6 +227,7 @@ type card struct {
 	Output      cardOutput        `json:"output"`
 	Cover       cardPlate         `json:"cover"`
 	Preview     cardPlate         `json:"preview"`
+	Overlay     *overlay          `json:"overlay,omitempty"`
 	Music       cardMusic         `json:"music"`
 }
 
@@ -188,8 +260,9 @@ func buildCard(cfg *config) card {
 			Height:     outH,
 			MaxSeconds: maxSeconds,
 		},
-		Cover:   cardPlate{URL: cfg.coverURL, MimeType: cfg.coverMime, Bytes: cfg.coverBytes},
-		Preview: cardPlate{URL: cfg.previewURL, MimeType: cfg.previewMime, Bytes: cfg.previewBytes},
+		Cover:   cfg.plates[0].card(),
+		Preview: cfg.plates[1].card(),
+		Overlay: buildOverlay(),
 		Music:   cardMusic{Source: "none"},
 	}
 }
@@ -221,12 +294,9 @@ type config struct {
 	maxLine                         int
 	quiet                           bool
 
-	author                  string
-	cardVersion             int
-	coverURL, coverMime     string
-	coverBytes              int
-	previewURL, previewMime string
-	previewBytes            int
+	author      string
+	cardVersion int
+	plates      []plate // the cover and the preview, served as resources
 
 	encoder string // chosen at startup: libx264 or h264_videotoolbox
 }
@@ -1338,7 +1408,7 @@ func (s *server) handle(line []byte) {
 	case "initialize":
 		s.reply(m.ID, map[string]any{
 			"protocolVersion": protocolVersion,
-			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
+			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}, "resources": map[string]any{}},
 			"serverInfo":      map[string]any{"name": serverName, "version": serverVersion},
 			"instructions":    "Batiyao template tool (test, no AI): " + templateID + ".",
 		})
@@ -1348,9 +1418,36 @@ func (s *server) handle(line []byte) {
 		s.reply(m.ID, map[string]any{"tools": []any{buildTool(s.cfg)}})
 	case "tools/call":
 		s.call(m)
+	case "resources/list":
+		var list []any
+		for _, p := range s.cfg.plates {
+			list = append(list, map[string]any{"uri": p.uri(), "name": p.name, "mimeType": p.mime, "size": len(p.data)})
+		}
+		s.reply(m.ID, map[string]any{"resources": list})
+	case "resources/read":
+		s.readResource(m)
 	default:
 		s.replyErr(m.ID, -32601, "method not found: "+m.Method)
 	}
+}
+
+// readResource serves the cover or preview the card names (Tool Spec
+// 1.10): Batiyao fetches them through the engine, so they need no URL.
+func (s *server) readResource(m rpcMsg) {
+	var p struct {
+		URI string `json:"uri"`
+	}
+	if err := json.Unmarshal(m.Params, &p); err != nil {
+		s.replyErr(m.ID, -32602, "invalid params")
+		return
+	}
+	for _, pl := range s.cfg.plates {
+		if pl.uri() == p.URI {
+			s.reply(m.ID, map[string]any{"contents": []any{map[string]any{"uri": p.URI, "mimeType": pl.mime, "blob": base64.StdEncoding.EncodeToString(pl.data)}}})
+			return
+		}
+	}
+	s.replyErr(m.ID, -32002, "resource not found: "+p.URI)
 }
 
 func (s *server) notification(m rpcMsg) {
@@ -1478,12 +1575,7 @@ func main() {
 	flag.BoolVar(&cfg.quiet, "quiet", false, "log nothing to stderr")
 	flag.StringVar(&cfg.author, "author", envOr("TPLREF_AUTHOR", "Reference supplier (test tool)"), "the card's author.name: results credit \"Template by <name>\" (env TPLREF_AUTHOR)")
 	flag.IntVar(&cfg.cardVersion, "card-version", envInt("TPLREF_CARD_VERSION", 1), "the card's version; raise it on every change (env TPLREF_CARD_VERSION)")
-	flag.StringVar(&cfg.coverURL, "cover-url", envOr("TPLREF_COVER_URL", "https://example.com/batiyao-templates/tpl_reference_greeting/cover.jpg"), "https URL of the clean cover you host (env TPLREF_COVER_URL)")
-	flag.IntVar(&cfg.coverBytes, "cover-bytes", envInt("TPLREF_COVER_BYTES", 29927), "the cover's size in bytes, at most 102400 (env TPLREF_COVER_BYTES)")
-	flag.StringVar(&cfg.coverMime, "cover-mime", envOr("TPLREF_COVER_MIME", "image/jpeg"), "the cover's type: image/jpeg, image/png or image/webp (env TPLREF_COVER_MIME)")
-	flag.StringVar(&cfg.previewURL, "preview-url", envOr("TPLREF_PREVIEW_URL", "https://example.com/batiyao-templates/tpl_reference_greeting/preview.mp4"), "https URL of the clean preview you host (env TPLREF_PREVIEW_URL)")
-	flag.IntVar(&cfg.previewBytes, "preview-bytes", envInt("TPLREF_PREVIEW_BYTES", 39802), "the preview's size in bytes, at most 409600 (env TPLREF_PREVIEW_BYTES)")
-	flag.StringVar(&cfg.previewMime, "preview-mime", envOr("TPLREF_PREVIEW_MIME", "video/mp4"), "the preview's type (env TPLREF_PREVIEW_MIME)")
+	platesDir := flag.String("plates-dir", envOr("TPLREF_PLATES_DIR", ""), "serve cover.jpg and preview.mp4 from this folder (made by -plates) instead of the built-in ones (env TPLREF_PLATES_DIR)")
 	printCard := flag.Bool("print-card", false, "print the card (the tool's _meta batiyao/template) and exit")
 	printTools := flag.Bool("print-tools", false, "print the tools/list result and exit")
 	plates := flag.String("plates", "", "write the clean cover.jpg and preview.mp4 into this folder and exit")
@@ -1495,6 +1587,11 @@ func main() {
 	if *version {
 		fmt.Println(serverName, serverVersion)
 		return
+	}
+	var err error
+	if cfg.plates, err = loadPlates(*platesDir); err != nil {
+		logger.Printf("can't start: plates: %v", err)
+		os.Exit(2)
 	}
 	if *printCard || *printTools {
 		var v any = buildCard(cfg)

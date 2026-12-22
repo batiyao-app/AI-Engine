@@ -314,10 +314,15 @@ price. Its card (`_meta` `batiyao/template`) says the slots, the output and
 the free cover and preview; its `inputSchema` is the card's slots and its
 `batiyao/model` the card's id. The engine checks the card and sends it to
 Batiyao with the tool, and a new template tool is reviewed before it is
-listed. Since Tool Spec 1.9 the card may carry its cover and preview inline,
-if you have nowhere to host them, and an `overlay` saying where your tool
-draws the person's photo and words, so the phone places them on the
-preview. Only adults are sent template tools. Return exactly one file of the
+listed. The card names its cover and preview as files your tool serves,
+never as URLs (Tool Spec 1.10): serve each as an MCP resource at
+`batiyao-file://<tool>/<file>` (declare the `resources` capability, list
+them in `resources/list`, and answer `resources/read` with the bytes as a
+`blob`). Batiyao asks your engine for them when it reviews the template,
+and checks each against the card's `bytes` and `sha256`; selftest reads
+each one. The card may also carry an `overlay` (Tool Spec 1.9) saying
+where your tool draws the person's photo and words, so the phone places
+them on the preview. Only adults are sent template tools. Return exactly one file of the
 first type the card lists, and no text. Never draw the "Template by" credit
 or the AI label: the app shows both outside the picture. `UNSUPPORTED` from
 a template tool means that the person sees "This template can't do that

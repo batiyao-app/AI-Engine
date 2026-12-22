@@ -1,0 +1,12 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/cover": {
+      "file": "cover.webp",
+      "mime_type": "image/webp",
+      "bytes": 40000,
+      "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+    }
+  },
+  "error": "file is for a supplier's template"
+}

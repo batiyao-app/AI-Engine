@@ -111,6 +111,27 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 		defer c.Close()
 	}
 	var out []CaseReport
+	if t.Kind == spec.TemplateKind {
+		// Batiyao fetches the files the card names through the engine
+		// (Tool Spec 1.10): each must be readable and match the card.
+		files, _ := e.spec.CardFiles(t.Template)
+		for _, f := range files {
+			r := head
+			r.Case = fmt.Sprintf("serves its %s %s", f.Role, f.Name)
+			say(fmt.Sprintf("Trying %s (%s): %s...", t.Name, t.Kind, r.Case))
+			each(r, false)
+			fctx, cancel := context.WithTimeout(ctx, FileTimeout)
+			start := time.Now()
+			if _, err := readNamedFile(fctx, c, srv, t.Name, f); err != nil {
+				r.Problem = err.Error()
+			}
+			cancel()
+			r.Seconds = time.Since(start).Seconds()
+			r.OK = r.Problem == ""
+			out = append(out, r)
+			each(r, true)
+		}
+	}
 	for _, cs := range cs {
 		r := head
 		r.Case = cs.Name

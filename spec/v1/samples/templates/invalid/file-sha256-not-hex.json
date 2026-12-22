@@ -1,0 +1,7 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/preview/sha256": "ABC"
+  },
+  "error": "/preview/sha256"
+}

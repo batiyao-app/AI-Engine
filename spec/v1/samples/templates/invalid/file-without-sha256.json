@@ -1,0 +1,7 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/cover/sha256": null
+  },
+  "error": "/cover"
+}
