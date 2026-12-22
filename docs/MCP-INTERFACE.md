@@ -401,6 +401,8 @@ of rotation for 30 minutes, and the person is refunded in full.
 
 ## 6. Rules
 
+These rules are part of [Batiyao's Terms](https://batiyao.com/terms#ai-engine) (version 2026-12-19). You accept them when you approve your machine on batiyao.com. Batiyao records that acceptance with the machine's ID. A machine approved without them can't share tools with other people until you accept them in **Settings → Engines**. `GET https://api.batiyao.com/api/v1/engine/rules` gives the current version and text. A tool your machine offers for the first time is **Just for me** until you share it.
+
 - **Keep nothing.** Delete the inputs and results as soon as you have
   answered, wherever the work ran. Don't log people's words, pictures or
   sounds. Call an external provider with its retention off where it offers
