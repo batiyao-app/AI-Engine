@@ -474,14 +474,33 @@ other call goes through that engine instead of starting a second copy,
 which Batiyao would knock offline: a second `run` tells the running engine
 to update and exits. The running engine picks up `add` and `remove` by
 itself. It finishes the requests it is running, then reconnects offering
-the changed tools. When its program file has been replaced, it restarts
-into the new version (Linux and macOS; on Windows, restart the service).
+the changed tools. When its program file has been replaced, it finishes
+the requests it is running and restarts into the new version (on Windows
+since 0.21.0, by starting it to take over).
+
+**Engines update themselves** (engine 0.21.0 and later):
+- About every hour the running engine asks Batiyao
+  (`GET /api/v1/engine/releases`) for the newest release it signed.
+- It installs a newer one only after the checks `batiyao-engine update`
+  does: Batiyao's signature on `SHA256SUMS`, with the key built into the
+  engine, and the file's hash on that signed list. Then it finishes the
+  requests it is running and restarts into it.
+- Its log says each step, and its next hello carries the new program's
+  hash (`release_hash`).
+- Only full releases install themselves, never a pre-release. Development
+  builds (a version with a `-`) and a program inside an app, which the app
+  updates, never do.
+- The program it replaced stays beside it as `batiyao-engine.previous`
+  (on Windows, `.old`), to go back by hand.
+- An update changes the engine's program only. Your tools and what they
+  take stay as they are until you change them.
+- To pin an engine at its version: `batiyao-engine update --auto off`
+  (`--auto on` undoes it). `run --no-auto-update` skips it for one run.
 
 `batiyao-engine update` installs the latest release from
-[github.com/batiyao-app/AI-Engine/releases](https://github.com/batiyao-app/AI-Engine/releases).
-It checks the file against the release's `SHA256SUMS`, replaces its own
-program, and the running engine restarts into it. `update --check` only
-says whether there is a newer one. The engine never updates itself unasked.
+[github.com/batiyao-app/AI-Engine/releases](https://github.com/batiyao-app/AI-Engine/releases)
+now, with the same checks, and the running engine restarts into it.
+`update --check` only says whether there is a newer one.
 
 **The largest call an engine takes** (engine 0.16.0 and later). Each engine
 tells Batiyao the largest call it will take, in bytes as sent (files in

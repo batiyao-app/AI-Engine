@@ -155,7 +155,17 @@ func TestControlRoutes(t *testing.T) {
 	if resp, body = call(t, c, "PATCH", "/v1/settings", `{"max_call_bytes": null}`, nil); !strings.Contains(body, `"max_call_set":false`) {
 		t.Errorf("reset max call: %d %s", resp.StatusCode, body)
 	}
-	for _, bad := range []string{`{"max_call_bytes": 5}`, `{"colour": "red"}`, `nope`} {
+	// Updating by itself: on by default, the owner can pin it.
+	if resp, body = call(t, c, "GET", "/v1/settings", "", nil); !strings.Contains(body, `"auto_update":true`) || !strings.Contains(body, `"auto_update_never":"this is a development build`) {
+		t.Errorf("auto update by default: %d %s", resp.StatusCode, body)
+	}
+	if resp, body = call(t, c, "PATCH", "/v1/settings", `{"auto_update": false}`, nil); !strings.Contains(body, `"auto_update":false`) {
+		t.Errorf("pin: %d %s", resp.StatusCode, body)
+	}
+	if resp, body = call(t, c, "PATCH", "/v1/settings", `{"auto_update": true}`, nil); !strings.Contains(body, `"auto_update":true`) {
+		t.Errorf("unpin: %d %s", resp.StatusCode, body)
+	}
+	for _, bad := range []string{`{"max_call_bytes": 5}`, `{"colour": "red"}`, `nope`, `{"auto_update": "yes"}`} {
 		if resp, body := call(t, c, "PATCH", "/v1/settings", bad, nil); resp.StatusCode != 400 {
 			t.Errorf("%s: %d %s", bad, resp.StatusCode, body)
 		}

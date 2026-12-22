@@ -503,11 +503,14 @@ func (c *control) getSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, set := e.MaxCall()
-	writeJSON(w, 200, map[string]any{"max_call_bytes": n, "max_call_set": set, "max_call_default": engine.DefaultMaxCall(engine.MachineMemory())})
+	_, auto := engine.UpdateSettings(engine.Home())
+	writeJSON(w, 200, map[string]any{"max_call_bytes": n, "max_call_set": set, "max_call_default": engine.DefaultMaxCall(engine.MachineMemory()),
+		"auto_update": auto, "auto_update_never": engine.NoAutoUpdate()})
 }
 
 // setSettings changes settings: max_call_bytes (a number, or null for the
-// default). The running engine picks it up within a few seconds.
+// default) and auto_update (true or false). The running engine picks them
+// up within a few seconds.
 func (c *control) setSettings(w http.ResponseWriter, r *http.Request) {
 	var in map[string]json.RawMessage
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in); err != nil {
@@ -515,7 +518,7 @@ func (c *control) setSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for k := range in {
-		if k != "max_call_bytes" {
+		if k != "max_call_bytes" && k != "auto_update" {
 			fail(w, 400, "unknown setting "+k)
 			return
 		}
@@ -538,6 +541,17 @@ func (c *control) setSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			fail(w, 400, err.Error())
+			return
+		}
+	}
+	if raw, ok := in["auto_update"]; ok {
+		var on bool
+		if err := json.Unmarshal(raw, &on); err != nil {
+			fail(w, 400, "auto_update is true or false")
+			return
+		}
+		if err := e.SetAutoUpdate(on); err != nil {
+			fail(w, 500, err.Error())
 			return
 		}
 	}
@@ -576,7 +590,7 @@ func (c *control) installUpdate(w http.ResponseWriter, r *http.Request) {
 		s.done(nil, err)
 		return
 	}
-	s.event("done", map[string]any{"updated": true, "version": l.Version, "restarts": runtime.GOOS != "windows"})
+	s.event("done", map[string]any{"updated": true, "version": l.Version, "restarts": true})
 }
 
 func (c *control) streamLog(w http.ResponseWriter, r *http.Request) {

@@ -148,7 +148,8 @@ the tool reports, as for `POST /v1/tools`.
 ### `GET /v1/settings`, `PATCH /v1/settings`
 
 ```json
-{"max_call_bytes": 314572800, "max_call_set": true, "max_call_default": 1073741824}
+{"max_call_bytes": 314572800, "max_call_set": true, "max_call_default": 1073741824,
+ "auto_update": true, "auto_update_never": ""}
 ```
 
 `PATCH` with `{"max_call_bytes": 314572800}` sets the largest call this
@@ -157,6 +158,13 @@ engine takes (64 MB to 1.2 GB, where 1 MB is 2^20 bytes and 1 GB is
 with the settings. The running engine picks a change up within a few
 seconds.
 
+`auto_update` is whether the engine installs new releases Batiyao signed by
+itself (engine 0.21.0 and later; on unless the owner turned it off).
+`PATCH` with `{"auto_update": false}` pins it at its version, as
+`batiyao-engine update --auto off` does. `auto_update_never` says why this
+engine never updates itself whatever the setting (a development build, or
+a program inside an app), or is empty.
+
 ### `GET /v1/update`, `POST /v1/update` (stream)
 
 `GET`: `{"current": "0.19.0", "latest": "0.19.1", "newer": true}`.
@@ -164,8 +172,9 @@ seconds.
 `POST` installs the latest release with the same checks as
 `batiyao-engine update` (Batiyao's signature on `SHA256SUMS`, then the
 file's hash). `done`: `{"updated": true, "version": "0.19.1", "restarts": true}`.
-The engine then restarts into it, so the app should reconnect. On Windows
-it takes effect at the next start (`restarts: false`).
+The engine then restarts into it, so the app should reconnect (on Windows
+since 0.21.0 too; earlier engines there answered `restarts: false` and
+took it at the next start).
 
 ### `GET /v1/log` (stream)
 

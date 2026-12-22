@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -52,12 +53,16 @@ const usage = `usage:
                                         run it before you add: a server not added yet isn't enrolled
   batiyao-engine list                   the servers and tools enrolled
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in)
-  batiyao-engine run [--max-call SIZE]  stay connected and pass Batiyao's calls to the tools
+  batiyao-engine run [--max-call SIZE] [--no-auto-update]
+                                        stay connected and pass Batiyao's calls to the tools
                                         (one per machine; it waits for an identity and tools,
-                                        and picks up changes and updates by itself);
+                                        picks up changes, and installs new releases Batiyao
+                                        signed by itself, about hourly);
                                         --max-call: the largest call to take, 64MB to 1.2GB
-                                        (default an eighth of memory, 256MB to 1.2GB)
-  batiyao-engine update [--check]       install the latest release; the running engine restarts into it
+                                        (default an eighth of memory, 256MB to 1.2GB);
+                                        --no-auto-update: not this run (to pin: update --auto off)
+  batiyao-engine update [--check]       install the latest release now; the running engine restarts into it
+  batiyao-engine update --auto on|off   whether the running engine installs new releases by itself (on by default)
   batiyao-engine version`
 
 func main() {
@@ -87,7 +92,7 @@ func main() {
 		return
 	}
 	if os.Args[1] == "update" {
-		update(ctx, len(os.Args) > 2 && os.Args[2] == "--check")
+		update(ctx, os.Args[2:])
 		return
 	}
 	e, err := engine.Open(engine.Home())
@@ -210,22 +215,27 @@ func main() {
 		fmt.Println("Removed", os.Args[2])
 		fmt.Println(applied)
 	case "run":
-		args := os.Args[2:]
-		if len(args) > 0 {
-			if len(args) != 2 || args[0] != "--max-call" {
-				fmt.Fprintln(os.Stderr, "run takes only --max-call <size>, for example --max-call 300MB\n\n"+usage)
+		args, auto := os.Args[2:], true
+		for len(args) > 0 {
+			switch {
+			case args[0] == "--no-auto-update":
+				auto, args = false, args[1:]
+			case args[0] == "--max-call" && len(args) > 1:
+				n, err := engine.ParseSize(args[1])
+				if err == nil {
+					err = e.SetMaxCall(n)
+				}
+				if err != nil {
+					log.Fatal(err)
+				}
+				fmt.Printf("This engine now takes calls up to %s; Batiyao sends it nothing larger.\n", engine.Size(n))
+				args = args[2:]
+			default:
+				fmt.Fprintln(os.Stderr, "run takes only --max-call <size> (for example --max-call 300MB) and --no-auto-update\n\n"+usage)
 				os.Exit(2)
 			}
-			n, err := engine.ParseSize(args[1])
-			if err == nil {
-				err = e.SetMaxCall(n)
-			}
-			if err != nil {
-				log.Fatal(err)
-			}
-			fmt.Printf("This engine now takes calls up to %s; Batiyao sends it nothing larger.\n", engine.Size(n))
 		}
-		run(ctx, e)
+		run(ctx, e, auto)
 
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1], "\n\n"+usage)
@@ -240,12 +250,22 @@ var applied = "\nThe running engine picks this up within a few seconds, after fi
 // second run changes nothing (standard §7): in a Terminal it says so and
 // ends; started by launchd, systemd or Task Scheduler it waits quietly and
 // takes over if that one stops, so the service never restarts in a loop.
-func run(ctx context.Context, e *engine.Engine) {
+func run(ctx context.Context, e *engine.Engine, auto bool) {
 	logs := newLogRing(500)
 	log.SetOutput(io.MultiWriter(os.Stderr, logs))
 	var ctl *control
+	var updater sync.Once
 	serve := func(x *engine.Engine) {
 		x.OnLock = func(x *engine.Engine) {
+			// Only the engine that runs looks for updates, once per process.
+			updater.Do(func() {
+				if !auto {
+					log.Printf("updating by itself is off for this run (--no-auto-update)")
+					return
+				}
+				home := engine.Home()
+				go engine.AutoUpdate(ctx, func() (string, bool) { return engine.UpdateSettings(home) }, log.Printf)
+			})
 			if ctl == nil {
 				var err error
 				if ctl, err = startControl(ctx, engine.Home(), logs); err != nil {
@@ -262,7 +282,7 @@ func run(ctx context.Context, e *engine.Engine) {
 		err := e.Run(ctx)
 		var busy *engine.ErrRunning
 		if errors.As(err, &busy) {
-			if interactive() {
+			if interactive() && os.Getenv(takeOver) == "" {
 				fmt.Printf("This machine's engine is already running (pid %d). It picks up changes to its tools and updates by itself; nothing else to do. Only one engine runs per machine.\n", busy.PID)
 				return
 			}
@@ -286,7 +306,11 @@ func run(ctx context.Context, e *engine.Engine) {
 			return
 		}
 		if r.Program {
-			if rerr := restartProgram(); rerr != nil {
+			rerr := restartProgram()
+			if errors.Is(rerr, errHandedOver) {
+				return // the new program takes over once this one ends
+			}
+			if rerr != nil {
 				log.Printf("can't start the new version (%v); restart the engine to use it", rerr)
 			}
 		}
@@ -324,7 +348,30 @@ func logPath() string {
 	return filepath.Join(h, "Library", "Logs", "batiyao-engine.log")
 }
 
-func update(ctx context.Context, checkOnly bool) {
+func update(ctx context.Context, args []string) {
+	checkOnly := len(args) == 1 && args[0] == "--check"
+	if len(args) == 2 && args[0] == "--auto" && (args[1] == "on" || args[1] == "off") {
+		e, err := engine.Open(engine.Home())
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := e.SetAutoUpdate(args[1] == "on"); err != nil {
+			log.Fatal(err)
+		}
+		if args[1] == "on" {
+			fmt.Println("This engine installs new releases Batiyao signed by itself, within about an hour of Batiyao signing them.")
+			if why := engine.NoAutoUpdate(); why != "" {
+				fmt.Println("Except this one never does:", why+".")
+			}
+		} else {
+			fmt.Printf("This engine stays at %s until you update it: batiyao-engine update\n", engine.Version)
+		}
+		return
+	}
+	if len(args) > 0 && !checkOnly {
+		fmt.Fprintln(os.Stderr, "update takes only --check, or --auto on|off\n\n"+usage)
+		os.Exit(2)
+	}
 	l, err := engine.CheckLatest(ctx)
 	if err != nil {
 		log.Fatal(err)
@@ -342,11 +389,7 @@ func update(ctx context.Context, checkOnly bool) {
 		log.Fatal(err)
 	}
 	fmt.Printf("Updated %s to %s (checked against the release's SHA256SUMS).\n", exe, l.Version)
-	if runtime.GOOS == "windows" {
-		fmt.Println("Restart the engine to use it.")
-	} else {
-		fmt.Println("A running engine restarts into it within a few seconds, after finishing what it's doing.")
-	}
+	fmt.Println("A running engine restarts into it within a few seconds, after finishing what it's doing.")
 }
 
 // hostLabel is where a tool runs, as `list` shows it.

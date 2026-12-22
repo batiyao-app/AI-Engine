@@ -50,6 +50,9 @@ type Config struct {
 	// MaxCallBytes is the largest call this engine takes, set by its owner
 	// (run --max-call). 0: an eighth of the machine's memory (MaxCall).
 	MaxCallBytes int64 `json:"max_call_bytes,omitempty"`
+	// NoAutoUpdate: the owner pinned this engine (update --auto off), so
+	// it doesn't install new releases by itself (AutoUpdate).
+	NoAutoUpdate bool `json:"no_auto_update,omitempty"`
 }
 
 // EnrolledTool is one of the supplier's MCP tools that passed the checks.

@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/batiyao-app/AI-Engine/protocol"
@@ -120,6 +121,8 @@ func parts(v string) [4]int {
 // (protocol.ReleaseKey) and list this file's hash. The running engine
 // restarts into it.
 func Update(ctx context.Context, l *Latest) (string, error) {
+	updating.Lock()
+	defer updating.Unlock()
 	if l.asset == "" || l.sums == "" {
 		return "", fmt.Errorf("release %s has no %s or SHA256SUMS; nothing was changed", l.Version, AssetName())
 	}
@@ -149,6 +152,19 @@ func Update(ctx context.Context, l *Latest) (string, error) {
 	if h := sha256.Sum256(bin); hex.EncodeToString(h[:]) != want {
 		return "", errors.New("the download doesn't match Batiyao's signed list; nothing was changed")
 	}
+	exe, err := programPath()
+	if err != nil {
+		return "", err
+	}
+	return exe, replaceProgram(exe, bin)
+}
+
+// updating keeps two updates (by itself and by its owner) from crossing.
+var updating sync.Mutex
+
+// programPath is this program's file, links followed (tests point it at
+// a copy, so an update never replaces the test binary).
+var programPath = func() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
@@ -156,7 +172,7 @@ func Update(ctx context.Context, l *Latest) (string, error) {
 	if p, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = p
 	}
-	return exe, replaceProgram(exe, bin)
+	return exe, nil
 }
 
 func replaceProgram(exe string, bin []byte) error {
@@ -172,6 +188,12 @@ func replaceProgram(exe string, bin []byte) error {
 			os.Remove(tmp)
 			return err
 		}
+	}
+	if runtime.GOOS != "windows" {
+		// The program it replaces stays beside it, to go back by hand
+		// (on Windows that is the .old file).
+		_ = os.Remove(exe + ".previous")
+		_ = os.Link(exe, exe+".previous")
 	}
 	if err := os.Rename(tmp, exe); err != nil {
 		os.Remove(tmp)
