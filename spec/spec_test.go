@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -251,5 +253,74 @@ func TestOptionalInputs(t *testing.T) {
 	both, err := s.SampleArgumentsFor("video.animate", "", s.Takes("video.animate", full.InputSchema))
 	if err != nil || strings.Contains(string(plain), "end_image") || !strings.Contains(string(both), `"end_image":{"data":`) {
 		t.Errorf("samples: plain %.120s / with end_image %.160s (%v)", plain, both, err)
+	}
+}
+
+// The README is the human-readable spec: it must list every kind in
+// index.json, and each kind's inputs (all but "model") with the right
+// Required column, so it can't fall behind the schemas again.
+func TestREADMEMatchesTheSchemas(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(raw)
+	if !strings.Contains(doc, "(version "+s.Version+",") {
+		t.Errorf("README doesn't say version %s", s.Version)
+	}
+	sections := map[string]string{}
+	for _, part := range strings.Split(doc, "\n### ")[1:] {
+		name, body, _ := strings.Cut(part, "\n")
+		sections[name] = body
+	}
+	row := regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| (yes|no)")
+	for _, k := range s.Kinds() {
+		if !strings.Contains(doc, "| [`"+k.Kind+"`](#"+strings.ReplaceAll(k.Kind, ".", "")+") |") {
+			t.Errorf("%s: not in the kinds table", k.Kind)
+		}
+		body, ok := sections[k.Kind]
+		if !ok {
+			t.Errorf("%s: no section", k.Kind)
+			continue
+		}
+		file, _ := files.ReadFile("v1/" + k.Schema)
+		var sch struct {
+			Properties struct {
+				Inputs struct {
+					Required   []string                   `json:"required"`
+					Properties map[string]json.RawMessage `json:"properties"`
+				} `json:"inputs"`
+			} `json:"properties"`
+		}
+		_ = json.Unmarshal(file, &sch)
+		in := sch.Properties.Inputs
+		listed := map[string]string{}
+		for _, m := range row.FindAllStringSubmatch(body, -1) {
+			listed[m[1]] = m[2]
+		}
+		for name := range in.Properties {
+			if name == "model" {
+				continue
+			}
+			want := "no"
+			for _, r := range in.Required {
+				if r == name {
+					want = "yes"
+				}
+			}
+			if got, ok := listed[name]; !ok {
+				t.Errorf("%s: input %s not in the README", k.Kind, name)
+			} else if got != want {
+				t.Errorf("%s: input %s Required %s in the README, %s in the schema", k.Kind, name, got, want)
+			}
+			delete(listed, name)
+		}
+		for name := range listed {
+			t.Errorf("%s: the README lists %s, which the schema doesn't have", k.Kind, name)
+		}
 	}
 }

@@ -1,10 +1,12 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec; this page is generated from them.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.4, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
 A request is `{"kind": "image.generate", "spec": "1.0", "inputs": {...}}`. Inputs are a closed set: anything not listed is refused. Files are always links Batiyao gives, on `https://api.batiyao.com/`, valid for 24 hours; they are the person's own prepared files (location removed and re-encoded on their device) or earlier results in the same request.
+
+Every kind also takes an optional `model` (since 1.1): the model to run, as an instance names it in its tools (for example `flux-2-klein-9b`). Batiyao then sends the request only to an instance offering that kind with that model; without it, any model offering the kind may run it.
 
 Versions only add: a new input or kind is a minor version (1.1); a breaking change is a new kind name.
 
@@ -21,6 +23,8 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 | [`video.generate`](#videogenerate) | video | no | second of output |
 | [`video.animate`](#videoanimate) | video | yes | second of output |
 | [`video.restyle`](#videorestyle) | video | yes | second of output |
+| [`video.speak`](#videospeak) | video | yes | second of output |
+| [`video.motion`](#videomotion) | video | yes | second of output |
 | [`audio.speech`](#audiospeech) | audio | no | 100 characters |
 | [`audio.voice`](#audiovoice) | audio | yes | 100 characters |
 | [`audio.transcribe`](#audiotranscribe) | audio | yes | minute of input |
@@ -28,6 +32,9 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 | [`music.generate`](#musicgenerate) | music | no | second of output |
 | [`music.extend`](#musicextend) | music | yes | second of output |
 | [`music.restyle`](#musicrestyle) | music | yes | second of output |
+| [`music.repaint`](#musicrepaint) | music | yes | second of output |
+| [`music.layer`](#musiclayer) | music | yes | second of output |
+| [`music.accompany`](#musicaccompany) | music | yes | second of output |
 
 ### text.generate
 
@@ -127,6 +134,39 @@ Restyle the person's own clip (at most 30 seconds) by a prompt.
 
 Returns: 1 file (video/mp4).
 
+### video.speak
+
+Since 1.2. A person in the picture speaks or sings the recording, lip-synced; the recording is the soundtrack. One or two speakers.
+
+| Input | Required | Accepts |
+| --- | --- | --- |
+| `image` | yes | picture file: the person (both people side by side, for two speakers), face inside the frame |
+| `audio` | yes | audio file: speaker 1's speech or singing, which becomes the soundtrack |
+| `second_audio` | no | audio file: a second speaker's track |
+| `speakers` | no | sequence, together (default "sequence"): with two tracks, one after the other or both on one timeline |
+| `layout` | no | left_right, right_left (default "left_right"): which side speaker 1 is on |
+| `prompt` | yes | text, up to 2,000 characters: the person, their manner and the scene |
+| `aspect_ratio` | no | 1:1, 4:5, 9:16 or 16:9 |
+| `duration_s` | no | number up to 60, at most the audio's length (default the whole audio); an engine refuses more than its own limit |
+| `seed` | no | whole number |
+
+Returns: 1 file (video/mp4).
+
+### video.motion
+
+Since 1.2. The person in the picture performs the movements of the video (motion copy).
+
+| Input | Required | Accepts |
+| --- | --- | --- |
+| `image` | yes | picture file: the person who performs |
+| `video` | yes | video file: the movements to copy |
+| `prompt` | yes | text, up to 2,000 characters |
+| `aspect_ratio` | no | 1:1, 4:5, 9:16 or 16:9 |
+| `duration_s` | no | number up to 15 |
+| `seed` | no | whole number |
+
+Returns: 1 file (video/mp4).
+
 ### audio.speech
 
 Read text aloud in a voice from Batiyao's voice list.
@@ -180,11 +220,15 @@ Make music from a prompt, with or without lyrics.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `prompt` | yes | text, up to 2,000 characters |
-| `duration_s` | yes | number 5–120 |
+| `prompt` | yes | text, up to 2,000 characters: without lyrics, a description of the song (the engine writes the words); with lyrics, the style |
+| `duration_s` | yes | number 5–360 |
 | `lyrics` | no | text, up to 3,000 characters |
 | `instrumental` | no | true or false (default false) |
 | `seed` | no | whole number |
+| `language` | no | the sung language (en, hi, ta); left out, automatic (1.3) |
+| `bpm` | no | number 30–300 (1.3) |
+| `key` | no | text, up to 20 characters, e.g. "C major" (1.3) |
+| `time_signature` | no | 2, 3, 4 or 6 beats to the bar (1.3) |
 
 Returns: 1 file (audio/mpeg).
 
@@ -197,6 +241,8 @@ Continue the person's own track, or one from Batiyao's music library.
 | `track` | yes | audio file |
 | `prompt` | no | text, up to 2,000 characters |
 | `duration_s` | yes | number 5–120 |
+| `lyrics` | no | text, up to 3,000 characters: words for the new part; without them it continues instrumental (1.3) |
+| `seed` | no | whole number |
 
 Returns: 1 file (audio/mpeg).
 
@@ -209,6 +255,52 @@ Give the person's own track, or one from Batiyao's music library, a new style or
 | `track` | yes | audio file |
 | `prompt` | yes | text, up to 2,000 characters |
 | `keep_vocals` | no | true or false (default true) |
+| `strength` | no | number 0–1 (default 0.5): 0.3 a big change, 0.8 subtle (1.3) |
+| `lyrics` | no | text, up to 3,000 characters: new words; without them the original's are kept (1.3) |
+| `seed` | no | whole number |
+
+Returns: 1 file (audio/mpeg).
+
+### music.repaint
+
+Since 1.3. Remake one stretch of the person's track (3 to 90 seconds); the rest stays identical.
+
+| Input | Required | Accepts |
+| --- | --- | --- |
+| `track` | yes | audio file |
+| `start_s` | yes | number, 0 or more: where the stretch starts |
+| `end_s` | yes | number: where the stretch ends |
+| `prompt` | no | text, up to 2,000 characters |
+| `lyrics` | no | text, up to 3,000 characters |
+| `seed` | no | whole number |
+
+Returns: 1 file (audio/mpeg), the whole song.
+
+### music.layer
+
+Since 1.3. Add one new part to the person's track (a bass line, strings, a backing vocal...).
+
+| Input | Required | Accepts |
+| --- | --- | --- |
+| `track` | yes | audio file |
+| `part` | yes | vocals, backing_vocals, drums, bass, guitar, keyboard, strings, synth, percussion, brass, woodwinds, fx |
+| `prompt` | yes | text, up to 2,000 characters: what the new part sounds like |
+| `lyrics` | no | text, up to 3,000 characters: only for a vocal part |
+| `seed` | no | whole number |
+
+Returns: 1 file (audio/mpeg), the mixed song.
+
+### music.accompany
+
+Since 1.3. Build a band around a single part of the person's (an a-cappella vocal, a guitar).
+
+| Input | Required | Accepts |
+| --- | --- | --- |
+| `track` | yes | audio file |
+| `instruments` | yes | list of parts (as in `music.layer`), 1–8 |
+| `prompt` | yes | text, up to 2,000 characters: the style of the band |
+| `lyrics` | no | text, up to 3,000 characters |
+| `seed` | no | whole number |
 
 Returns: 1 file (audio/mpeg).
 
