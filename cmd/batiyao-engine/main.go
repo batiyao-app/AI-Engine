@@ -5,6 +5,7 @@
 //	batiyao-engine add <url>             enrol the tools of an MCP server (Streamable HTTP): on this machine, or https elsewhere
 //	batiyao-engine add -- <command...>   ... or one the engine starts (stdio)
 //	batiyao-engine add chatgpt          connect your ChatGPT plan (built-in adapter)
+//	batiyao-engine add comfyui ...      offer a ComfyUI workflow of yours (built-in adapter)
 //	batiyao-engine check                 try every enrolled tool with a sample request
 //	batiyao-engine selftest [server]     try tools with every combination of inputs they claim
 //	batiyao-engine list                  the servers and tools enrolled
@@ -30,6 +31,7 @@ import (
 	"time"
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
+	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
 	"github.com/batiyao-app/AI-Engine/engine"
 	"github.com/batiyao-app/AI-Engine/protocol"
 )
@@ -45,6 +47,13 @@ const usage = `usage:
                                                           --client-id only for an app you registered with OpenAI;
                                                           --device-code: a code on any device (not Sign in with ChatGPT; see its warning);
                                                           --refresh: enrol the account's tools again from its saved sign-in
+  batiyao-engine add comfyui --dir DIR --workflow FILE --kind KIND --model TAG --output NODE
+                             --bind NODE.INPUT=VALUE... --frames SECONDS=COUNT... [--unlink NODE.INPUT:VALUE]...
+                             [--long-side N | --size SHAPE=WxH...] [--takes INPUT]... [--url U] [--label L] [--no-try]
+                                                          offer a ComfyUI workflow of yours on this machine as one tool
+                                                          (built-in adapter; needs ffmpeg): video.animate or video.generate;
+                                                          VALUE is prompt, seed, frames, width, height, first_image,
+                                                          last_image or reference_images[N]; --takes only what it really takes
   batiyao-engine check                  try every enrolled tool with a sample request
   batiyao-engine selftest [--json] [<server> | [--header "K: V"]... <url> | -- <command>]
                                         try each tool with every combination of inputs it claims
@@ -52,7 +61,8 @@ const usage = `usage:
                                         its limit, every frame), checked as Batiyao checks results;
                                         run it before you add: a server not added yet isn't enrolled
   batiyao-engine list                   the servers and tools enrolled
-  batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in)
+  batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in;
+                                        remove comfyui[-LABEL] also deletes its workflow mapping)
   batiyao-engine run [--max-call SIZE] [--no-auto-update]
                                         stay connected and pass Batiyao's calls to the tools
                                         (one per machine; it waits for an identity and tools,
@@ -78,6 +88,13 @@ func main() {
 	}
 	if os.Args[1] == "adapter" {
 		// A built-in adapter as a stdio MCP server; the engine starts it.
+		if len(os.Args) == 5 && os.Args[2] == "comfyui" {
+			if err := comfyui.Serve(ctx, os.Args[3], os.Args[4], os.Stdin, os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
+		}
 		if len(os.Args) < 4 || len(os.Args) > 5 || os.Args[2] != "chatgpt" {
 			os.Exit(2)
 		}
@@ -116,6 +133,23 @@ func main() {
 	case "add":
 		if len(os.Args) > 2 && os.Args[2] == "chatgpt" {
 			reports, err := addChatGPT(ctx, e, os.Args[3:], say, os.Stdout, os.Stdin)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			if printReports(reports) == 0 {
+				os.Exit(1)
+			}
+			fmt.Println(applied)
+			return
+		}
+		if len(os.Args) > 2 && os.Args[2] == "comfyui" {
+			m, live, err := parseComfyUI(os.Args[3:])
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err, "\n\n"+usage)
+				os.Exit(2)
+			}
+			reports, err := e.AddComfyUI(ctx, m, live, say)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
@@ -186,6 +220,14 @@ func main() {
 				fmt.Println("OpenAI didn't confirm the sign-in was revoked; you can also disconnect the app at https://chatgpt.com/settings")
 			}
 			fmt.Println("Removed", os.Args[2], "and deleted its sign-in")
+			fmt.Println(applied)
+			return
+		}
+		if comfyui.IsServerName(os.Args[2]) {
+			if err := e.RemoveComfyUI(os.Args[2]); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("Removed", os.Args[2], "and its workflow mapping")
 			fmt.Println(applied)
 			return
 		}

@@ -171,6 +171,20 @@ func TestControlRoutes(t *testing.T) {
 		}
 	}
 
+	// ComfyUI: the mapping is checked before anything starts; names are the adapter's.
+	if resp, body := call(t, c, "POST", "/v1/adapters/comfyui", `{"url":"http://10.0.0.5:8188","kind":"video.animate"}`, nil); resp.StatusCode != 400 || !strings.Contains(body, "this machine") {
+		t.Errorf("comfyui on another machine: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := call(t, c, "POST", "/v1/adapters/comfyui", `{"workflows":{}}`, nil); resp.StatusCode != 400 {
+		t.Errorf("comfyui with an unknown field: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := call(t, c, "POST", "/v1/tools", `{"name":"comfyui","command":["x"]}`, nil); resp.StatusCode != 400 || !strings.Contains(body, "/v1/adapters/comfyui") {
+		t.Errorf("a comfyui name for another server: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := call(t, c, "GET", "/v1/adapters/comfyui/comfyui", "", nil); resp.StatusCode != 404 {
+		t.Errorf("no mapping: %d", resp.StatusCode)
+	}
+
 	// Self-test: with nothing enrolled it says so; url and command are one or the other.
 	if resp, body := call(t, c, "POST", "/v1/selftest", `{}`, nil); resp.StatusCode != 200 || !strings.Contains(body, "event: error") || !strings.Contains(body, "no tools enrolled yet") {
 		t.Errorf("selftest of nothing: %d %s", resp.StatusCode, body)

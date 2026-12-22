@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
+	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
 )
 
 // ChatGPTServer is the name of the first ChatGPT account's server; another
@@ -74,6 +75,62 @@ func (e *Engine) RemoveChatGPT(ctx context.Context, name string) (revoked bool, 
 	return revoked, nil
 }
 
+// comfyuiServer says whether a server is one of the built-in ComfyUI
+// adapter's workflows.
+func (e *Engine) comfyuiServer(s MCPServer) bool {
+	return len(s.Command) >= 4 && s.Command[1] == "adapter" && s.Command[2] == "comfyui" && comfyui.IsServerName(s.Name)
+}
+
+// AddComfyUI offers one of the supplier's ComfyUI workflows as a tool: it
+// keeps the mapping (owner-only, in the engine's home) and enrols the
+// adapter's tool, checked like any MCP server's (with live, one real run).
+// If the tool doesn't pass, nothing changes: a workflow enrolled under the
+// same name before keeps its mapping and stays enrolled.
+func (e *Engine) AddComfyUI(ctx context.Context, m *comfyui.Mapping, live bool, say func(string)) ([]ToolReport, error) {
+	if err := m.Check(); err != nil {
+		return nil, err
+	}
+	if err := comfyui.Reachable(ctx, m); err != nil {
+		return nil, err
+	}
+	old, _ := comfyui.Load(e.home, m.Name)
+	restore := func() {
+		if old != nil {
+			_ = comfyui.Save(e.home, old)
+		} else {
+			_ = comfyui.Delete(e.home, m.Name)
+		}
+	}
+	if err := comfyui.Save(e.home, m); err != nil {
+		return nil, err
+	}
+	cmd, err := e.builtinCommand("comfyui", m.Name)
+	if err != nil {
+		restore()
+		return nil, err
+	}
+	srv, reports, enrolled, err := e.inspect(ctx, MCPServer{Name: m.Name, Command: cmd}, live, say)
+	if err != nil || len(enrolled) == 0 {
+		restore() // what was enrolled before stays as it was
+		return reports, err
+	}
+	return reports, e.replaceServer(srv, enrolled)
+}
+
+// ComfyUIMapping is a ComfyUI server's saved mapping.
+func (e *Engine) ComfyUIMapping(name string) (*comfyui.Mapping, error) {
+	return comfyui.Load(e.home, name)
+}
+
+// RemoveComfyUI forgets a ComfyUI workflow: its mapping and its tool.
+func (e *Engine) RemoveComfyUI(name string) error {
+	derr := comfyui.Delete(e.home, name)
+	if err := e.Remove(name); err != nil {
+		return err
+	}
+	return derr
+}
+
 // withdrawn says whether a server's tools are out of rotation now: a
 // built-in adapter whose sign-in expired and can't be refreshed.
 func (e *Engine) withdrawn(server string) bool {
@@ -90,7 +147,7 @@ func (e *Engine) withdrawn(server string) bool {
 // message names no person and carries none of their content.
 func (e *Engine) noteBuiltinFailure(server string, res json.RawMessage) {
 	for _, s := range e.cfg.Servers {
-		if _, ok := e.chatgptAccount(s); !ok || s.Name != server {
+		if _, ok := e.chatgptAccount(s); (!ok && !e.comfyuiServer(s)) || s.Name != server {
 			continue
 		}
 		var r struct {

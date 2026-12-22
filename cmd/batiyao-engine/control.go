@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
+	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
 	"github.com/batiyao-app/AI-Engine/engine"
 	"github.com/batiyao-app/AI-Engine/protocol"
 )
@@ -161,6 +162,8 @@ func (c *control) routes() http.Handler {
 	m.HandleFunc("POST /v1/tools/check", c.checkTools)
 	m.HandleFunc("DELETE /v1/tools/{server}", c.removeTools)
 	m.HandleFunc("POST /v1/adapters/chatgpt", c.signInChatGPT)
+	m.HandleFunc("POST /v1/adapters/comfyui", c.addComfyUI)
+	m.HandleFunc("GET /v1/adapters/comfyui/{server}", c.getComfyUI)
 	m.HandleFunc("GET /v1/settings", c.getSettings)
 	m.HandleFunc("PATCH /v1/settings", c.setSettings)
 	m.HandleFunc("GET /v1/update", c.checkUpdate)
@@ -277,6 +280,8 @@ func (c *control) listTools(w http.ResponseWriter, r *http.Request) {
 		j := serverJSON{Name: s.Name, URL: s.URL}
 		if chatgpt.IsAccountName(s.Name) {
 			j.Adapter = "chatgpt" // its command carries the engine's own paths
+		} else if comfyui.IsServerName(s.Name) {
+			j.Adapter = "comfyui"
 		} else {
 			j.Command = s.Command
 		}
@@ -393,6 +398,10 @@ func (c *control) addTools(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "chatgpt names are for the built-in adapter: POST /v1/adapters/chatgpt")
 		return
 	}
+	if comfyui.IsServerName(in.Name) {
+		fail(w, 400, "comfyui names are for the built-in adapter: POST /v1/adapters/comfyui")
+		return
+	}
 	srv := engine.MCPServer{Name: in.Name, URL: in.URL, Command: in.Command, Headers: in.Headers, Path: in.Path}
 	c.ops.Lock()
 	defer c.ops.Unlock()
@@ -443,11 +452,76 @@ func (c *control) removeTools(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"removed": name, "sign_in_deleted": true, "revoked": revoked})
 		return
 	}
+	if comfyui.IsServerName(name) {
+		if err := e.RemoveComfyUI(name); err != nil {
+			fail(w, 404, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"removed": name, "mapping_deleted": true})
+		return
+	}
 	if err := e.Remove(name); err != nil {
 		fail(w, 404, err.Error())
 		return
 	}
 	writeJSON(w, 200, map[string]any{"removed": name})
+}
+
+// addComfyUI offers one of the owner's ComfyUI workflows as a tool: the
+// body is the mapping (as GET gives it back), with "label" for a second
+// workflow and "try" false to skip the real run.
+func (c *control) addComfyUI(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		comfyui.Mapping
+		Label string `json:"label"`
+		Try   *bool  `json:"try"`
+	}
+	dec := json.NewDecoder(io.LimitReader(r.Body, 32<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		fail(w, 400, "not a ComfyUI mapping: "+err.Error())
+		return
+	}
+	m := in.Mapping
+	m.Name = comfyui.DefaultName
+	if in.Label != "" {
+		m.Name += "-" + in.Label
+	}
+	if m.URL == "" {
+		m.URL = "http://127.0.0.1:8188"
+	}
+	if err := m.Check(); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	reports, err := e.AddComfyUI(r.Context(), &m, in.Try == nil || *in.Try, s.say)
+	s.done(reports, err)
+}
+
+// getComfyUI gives a ComfyUI server's mapping, to change and add again.
+func (c *control) getComfyUI(w http.ResponseWriter, r *http.Request) {
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	m, err := e.ComfyUIMapping(r.PathValue("server"))
+	if err != nil {
+		fail(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, m)
 }
 
 // signInChatGPT connects a ChatGPT account: method "device-code" (the code

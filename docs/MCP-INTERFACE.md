@@ -138,6 +138,97 @@ limit is reached, manage it at
   sign-in that expired and can't be refreshed takes the tools out of
   rotation until you sign in again.
 
+#### ComfyUI (engine 0.21.0 and later)
+
+`batiyao-engine add comfyui` offers one of your own ComfyUI workflows, on
+this machine, as one tool: `video.animate` or `video.generate` for now. The
+workflow and its models are yours; Batiyao ships none. It needs `ffmpeg`
+and `ffprobe` with libx264. You tell the engine where each value goes:
+
+- `--workflow FILE`: the workflow as ComfyUI's **Workflow → Export (API)**
+  saves it.
+- `--bind NODE.INPUT=VALUE` (repeat it) puts a request's value in a node's
+  input. The values are `prompt`, `seed`, `frames`, `width` and `height`.
+  For video.animate there are also `first_image` and `last_image` (the
+  pictures' LoadImage nodes). For video.generate there are
+  `reference_images[0]`, `reference_images[1]` and so on. `prompt`,
+  `frames`, `width` and `height` must be bound, and so must `first_image`
+  for video.animate. An input you don't bind keeps the workflow's value. A
+  seed is random unless the request gives one.
+- `--output NODE`: the node that saves the video (such as Video Combine or
+  Save Video).
+- `--frames SECONDS=COUNT` for each length the workflow makes (5, 10 or
+  15). Only those lengths are offered (section 2, narrowed values).
+  video.generate also needs `--size SHAPE=WxH` for each shape it makes, and
+  only those shapes are offered. video.animate needs `--long-side N`
+  instead: the other side follows the person's picture, in steps of 16.
+- `--takes end_image` (video.animate) or `--takes reference_images`
+  (video.generate), only if the workflow really takes them. Nothing else
+  is offered, and an update never turns more on.
+- `--unlink NODE.INPUT:VALUE` removes a link when a request has no such
+  value. A picture the request doesn't send takes its LoadImage node out
+  of the workflow, so a workflow never runs with your own picture in it.
+  Every input that took that picture must be unlinked, or the call fails
+  and names the `--unlink` it needs.
+- `--model TAG`: the real model and its version, in lowercase (for example
+  `wan2.2-flf2v-a14b`). It is the tool's `batiyao/model`.
+- `--dir`: ComfyUI's own folder (the one with `input/` and `output/`).
+  `--url` defaults to `http://127.0.0.1:8188`. ComfyUI must run on this
+  machine, so that each call's files can be deleted.
+- `--label NAME` adds a second workflow as `comfyui-NAME`.
+
+```
+batiyao-engine add comfyui --dir ~/ComfyUI --workflow wan-flf2v-api.json \
+  --kind video.animate --model wan2.2-flf2v-a14b --output 9 \
+  --bind 6.text=prompt --bind 3.seed=seed --bind 5.length=frames \
+  --bind 5.width=width --bind 5.height=height \
+  --bind 1.image=first_image --bind 2.image=last_image \
+  --unlink 5.end_image:last_image --unlink 5.start_image:first_image \
+  --frames 5=81 --long-side 832 --takes end_image
+```
+
+Adding runs the workflow once for real (skip it with `--no-try`). The tool
+is enrolled only if that answer passes; if it fails, whatever was enrolled
+under that name stays as it was. Then run `batiyao-engine selftest comfyui`
+to try every combination. A run must finish within the engine's 15 minutes,
+and you should aim for under 10. The adapter answers `TIMEOUT` at 14½
+minutes.
+
+Each call:
+
+- uploads the person's pictures to ComfyUI's `input/batiyao-<random>/`,
+  saves every file the workflow writes under `output/batiyao-<random>/`
+  (it sets every `filename_prefix`), and runs only the output node and the
+  nodes it needs;
+- for `frame` last, gives the picture as the last frame when the workflow
+  runs without a first picture (an `--unlink` for `first_image`).
+  Otherwise it makes the video opening on the picture and plays it
+  backwards, so the motion runs backwards too (a kite asked to land takes
+  off). If your workflow can run with only an end picture, unlink
+  `first_image` to get a forward video;
+- makes the video meet section 4 with ffmpeg:
+  - H.264 `yuv420p` with faststart; AAC only if it has sound;
+  - 24 fps if the workflow made fewer, 30 if it made more;
+  - the shape asked for, cropped to within the 1%;
+  - the short side 720 or more, the long side 1920 at most;
+  - none of the file's metadata (ComfyUI can write the workflow and the
+    prompt into it).
+
+  A video more than a second off `duration_s` is an `INTERNAL` error that
+  names the `--frames` to change. Like every `INTERNAL`, it takes your
+  machine out of rotation for 30 minutes, so run `selftest comfyui` first:
+  it catches a wrong length before anyone else sees it;
+- deletes, when the call ends however it ends, the pictures it uploaded,
+  every file the workflow made and its ComfyUI history entry. A cancelled
+  call is taken out of ComfyUI's queue, or interrupted if it is the one
+  running, never another job.
+
+ComfyUI's errors are `INTERNAL`. They name the node and the error's type,
+never the inputs, and the engine logs them for you. The mapping is kept in
+the engine's home, readable only by you. `batiyao-engine remove comfyui`
+deletes it. The control API's `POST /v1/adapters/comfyui` does the same as
+the command.
+
 ## 2. One tool per capability and model
 
 Each tool says which Batiyao capability it serves, and with which model, in

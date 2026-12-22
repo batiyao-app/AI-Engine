@@ -84,7 +84,8 @@ The running engine picks the new identity up within a few seconds.
 {
   "servers": [
     {"name": "my-mcp", "url": "http://127.0.0.1:9100/mcp", "headers": ["Authorization"]},
-    {"name": "chatgpt-codex", "adapter": "chatgpt"}
+    {"name": "chatgpt-codex", "adapter": "chatgpt"},
+    {"name": "comfyui", "adapter": "comfyui"}
   ],
   "tools": [
     {"server": "chatgpt-codex", "name": "generate_image_gpt-image-2", "kind": "image.generate",
@@ -125,6 +126,8 @@ Tries every enrolled tool with a sample request, like `batiyao-engine check`.
 Forgets a server and its tools: `{"removed": "my-mcp"}`. For a ChatGPT
 account (`chatgpt` or `chatgpt-<label>`) it also revokes and deletes the
 sign-in: `{"removed": "chatgpt-codex", "sign_in_deleted": true, "revoked": true}`.
+For a ComfyUI workflow (`comfyui` or `comfyui-<label>`) it also deletes its
+mapping: `{"removed": "comfyui", "mapping_deleted": true}`.
 
 ### `POST /v1/adapters/chatgpt` (stream)
 
@@ -145,6 +148,33 @@ Connects a ChatGPT account, like `batiyao-engine add chatgpt`.
 
 `account` is the label (empty for the default `chatgpt`). `done` carries
 the tool reports, as for `POST /v1/tools`.
+
+### `POST /v1/adapters/comfyui` (stream, from 0.21.0)
+
+Offers one of the owner's ComfyUI workflows as a tool, like `batiyao-engine
+add comfyui` (MCP-INTERFACE, "ComfyUI").
+
+```json
+{"label": "", "url": "http://127.0.0.1:8188", "dir": "/Users/me/ComfyUI",
+ "kind": "video.animate", "model": "wan2.2-flf2v-a14b",
+ "workflow": {"1": {"class_type": "LoadImage", "inputs": {"image": "start.png"}}, "...": {}},
+ "bind": [{"node": "6", "input": "text", "from": "prompt"},
+          {"node": "1", "input": "image", "from": "first_image"}],
+ "unlink": [{"node": "5", "input": "end_image", "unless": "last_image"}],
+ "output": "9", "frames": {"5": 81}, "long_side": 832, "takes": ["end_image"],
+ "try": true}
+```
+
+video.generate gives `"sizes": {"9:16": [480, 832]}` instead of
+`long_side`. The mapping is checked before anything starts (400 with the
+reason): ComfyUI on this machine, a real model tag, every input bound
+present in the workflow. The stream then runs it once for real (unless
+`try` is false) and `done` carries the report, as for `POST /v1/tools`. A
+mapping that fails its try changes nothing.
+
+### `GET /v1/adapters/comfyui/{server}` (from 0.21.0)
+
+The saved mapping, in the same form, to change and send again.
 
 ### `GET /v1/settings`, `PATCH /v1/settings`
 

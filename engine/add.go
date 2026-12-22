@@ -42,7 +42,12 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 	if err != nil {
 		return nil, err
 	}
-	// Replace this server and its tools in the config.
+	return reports, e.replaceServer(srv, enrolled)
+}
+
+// replaceServer puts a server and the tools enrolled from it in the
+// config, in place of what it had (none: the server goes).
+func (e *Engine) replaceServer(srv MCPServer, enrolled []EnrolledTool) error {
 	var servers []MCPServer
 	for _, s := range e.cfg.Servers {
 		if s.Name != srv.Name {
@@ -59,7 +64,7 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		servers = append(servers, srv)
 	}
 	e.cfg.Servers, e.cfg.Tools = servers, append(kept, enrolled...)
-	return reports, e.save()
+	return e.save()
 }
 
 // inspect connects to a supplier's MCP server and checks every tool tagged
