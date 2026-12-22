@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/layers/0/box/w": 1.2
+  },
+  "error": "layout:"
+}

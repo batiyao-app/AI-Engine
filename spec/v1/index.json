@@ -1,5 +1,5 @@
 {
-  "spec": "1.6",
+  "spec": "1.7",
   "kinds": [
     {
       "kind": "text.generate",
@@ -133,6 +133,13 @@
       "reference": true,
       "price_unit": "request",
       "schema": "kinds/music.accompany.json"
+    },
+    {
+      "kind": "template",
+      "family": "template",
+      "reference": true,
+      "price_unit": "request",
+      "schema": "kinds/template.json"
     }
   ]
 }

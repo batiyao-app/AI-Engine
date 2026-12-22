@@ -1,0 +1,143 @@
+{
+  "id": "tpl_kite_festival",
+  "version": 2,
+  "author": {
+    "type": "engine",
+    "name": "Kite Studio"
+  },
+  "title": {
+    "en": "Kite festival",
+    "hi": "पतंग उत्सव"
+  },
+  "description": {
+    "en": "You and up to two friends flying kites, with your name in the sky.",
+    "hi": "आप और दो दोस्त पतंग उड़ाते हुए, आसमान में आपका नाम।"
+  },
+  "language": "hi",
+  "occasions": [
+    "makar_sankranti"
+  ],
+  "window": {
+    "before_days": 10,
+    "after_days": 1
+  },
+  "regions": [
+    "IN"
+  ],
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "name"
+    ],
+    "properties": {
+      "photo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "mime_type"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "Your photo",
+            "hi": "आपकी फ़ोटो"
+          },
+          "default": "profile_photo"
+        }
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "Your name",
+            "hi": "आपका नाम"
+          },
+          "default": "profile_name"
+        }
+      },
+      "friends": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 2,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "data",
+            "mime_type"
+          ],
+          "properties": {
+            "data": {
+              "type": "string",
+              "contentEncoding": "base64"
+            },
+            "mime_type": {
+              "type": "string",
+              "enum": [
+                "image/png",
+                "image/jpeg",
+                "image/webp"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 120
+            }
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "Friends' photos",
+            "hi": "दोस्तों की फ़ोटो"
+          }
+        }
+      }
+    }
+  },
+  "output": {
+    "mime_types": [
+      "video/mp4"
+    ],
+    "width": 720,
+    "height": 1280,
+    "max_seconds": 6
+  },
+  "cover": {
+    "url": "https://kites.example.com/tpl_kite_festival/cover.jpg",
+    "mime_type": "image/jpeg",
+    "bytes": 48211
+  },
+  "preview": {
+    "url": "https://kites.example.com/tpl_kite_festival/preview.mp4",
+    "mime_type": "video/mp4",
+    "bytes": 352110
+  },
+  "music": {
+    "source": "author_owned",
+    "credit": "Patang, by Kite Studio"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/card/steps/0/inputs/duration_s": 7
+  },
+  "error": "step move:"
+}

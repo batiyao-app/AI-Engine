@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/audience": "all"
+  },
+  "error": "audience is written by Batiyao"
+}

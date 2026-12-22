@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/layers/1/replacement": null
+  },
+  "error": "replace needs a replacement"
+}

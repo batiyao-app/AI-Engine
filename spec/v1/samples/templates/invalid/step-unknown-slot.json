@@ -1,0 +1,9 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/card/steps/0/inputs/image": {
+      "slot": "selfie"
+    }
+  },
+  "error": "there is no slot selfie"
+}

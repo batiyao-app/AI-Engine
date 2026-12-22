@@ -15,8 +15,8 @@ func TestEveryKindHasAValidSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Kinds()) != 19 {
-		t.Fatalf("%d kinds, want 19", len(s.Kinds()))
+	if len(s.Kinds()) != 20 {
+		t.Fatalf("%d kinds, want 20", len(s.Kinds()))
 	}
 	families := map[string]map[bool]bool{}
 	for _, k := range s.Kinds() {
@@ -169,12 +169,12 @@ func TestOptionalInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Version != Version || Version != "1.6" {
-		t.Fatalf("spec %s, package %s; want 1.6", s.Version, Version)
+	if s.Version != Version || Version != "1.7" {
+		t.Fatalf("spec %s, package %s; want 1.7", s.Version, Version)
 	}
 	for _, k := range s.Kinds() {
 		got := strings.Join(s.OptionalInputs(k.Kind), ",")
-		want := map[string]string{"video.animate": "end_image", "video.generate": "reference_images"}[k.Kind]
+		want := map[string]string{"video.animate": "end_image", "video.generate": "reference_images", "template": "model"}[k.Kind]
 		if got != want {
 			t.Errorf("%s: optional inputs %q, want %q", k.Kind, got, want)
 		}
@@ -497,7 +497,12 @@ func TestCases(t *testing.T) {
 	}
 	for _, k := range s.Kinds() {
 		d, _ := s.MCPKind(k.Kind)
-		if _, err := s.Cases(k.Kind, "", d.InputSchema); err != nil {
+		_, err := s.Cases(k.Kind, "", d.InputSchema)
+		if k.Kind == TemplateKind {
+			if err == nil {
+				t.Error("template: cases without the card")
+			}
+		} else if err != nil {
 			t.Errorf("%s: %v", k.Kind, err)
 		}
 	}

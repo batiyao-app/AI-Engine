@@ -1,0 +1,99 @@
+{
+  "id": "tpl_birthday_balloons_01",
+  "version": 3,
+  "author": {
+    "type": "batiyao",
+    "name": "Batiyao"
+  },
+  "title": {
+    "en": "Birthday balloons",
+    "my": "မွေးနေ့ ပူဖောင်းများ"
+  },
+  "description": {
+    "en": "A birthday card with your photo and name.",
+    "my": "သင့်ဓာတ်ပုံနှင့် နာမည်ပါ မွေးနေ့ကတ်။"
+  },
+  "language": "my",
+  "regions": [
+    "MM"
+  ],
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "photo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "mime_type"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "Photo",
+            "my": "ဓာတ်ပုံ"
+          },
+          "default": "profile_photo"
+        }
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "Name",
+            "my": "နာမည်"
+          },
+          "default": "profile_name"
+        }
+      }
+    }
+  },
+  "output": {
+    "mime_types": [
+      "image/jpeg",
+      "image/png"
+    ],
+    "width": 1080,
+    "height": 1350
+  },
+  "cover": {
+    "url": "https://api.batiyao.com/templates/tpl_birthday_balloons_01/cover.webp",
+    "mime_type": "image/webp",
+    "bytes": 61234
+  },
+  "preview": {
+    "url": "https://api.batiyao.com/templates/tpl_birthday_balloons_01/preview.webp",
+    "mime_type": "image/webp",
+    "bytes": 301234
+  },
+  "fee_millis": 0,
+  "music": {
+    "source": "none"
+  },
+  "layout": {
+    "format": "batiyao-layout/1",
+    "file": "layout.json"
+  }
+}

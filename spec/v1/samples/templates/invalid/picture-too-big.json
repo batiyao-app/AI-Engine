@@ -1,0 +1,7 @@
+{
+  "base": "birthday-balloons",
+  "set": {
+    "/layout/canvas/width": 2400
+  },
+  "error": "layout:"
+}

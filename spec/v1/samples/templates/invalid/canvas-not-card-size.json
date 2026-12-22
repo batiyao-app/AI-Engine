@@ -1,0 +1,7 @@
+{
+  "base": "birthday-balloons",
+  "set": {
+    "/layout/canvas/height": 1080
+  },
+  "error": "the card's output is 1080 by 1350"
+}

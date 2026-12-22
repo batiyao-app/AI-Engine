@@ -1,0 +1,9 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/slots/required": [
+      "photo"
+    ]
+  },
+  "error": "can't be required in a template without steps"
+}

@@ -1,0 +1,7 @@
+{
+  "base": "birthday-balloons",
+  "set": {
+    "/layout/canvas/still_at_ms": 0
+  },
+  "error": "fps and still_at_ms are for a video canvas"
+}

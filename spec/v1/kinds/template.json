@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/template.json",
+  "title": "template",
+  "description": "Since 1.7. Make a template's result on the supplier's machine: the person's slot values in, one finished picture or video out, at the tool's one price. A template tool's inputs are its card's slots, not a fixed list: the card rides in the tool's _meta as batiyao/template, its id is the tool's batiyao/model, and the result is checked against the card's output. New template tools are reviewed before they are listed, and only adults are sent them.",
+  "x-batiyao": {
+    "since": "1.7",
+    "family": "template",
+    "reference": true,
+    "price_unit": "request",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "video/mp4",
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "template"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "description": "The card's slots, checked against the card (CheckTemplateInputs).",
+      "properties": {
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice",
+          "x-batiyao-optional": true,
+          "description": "The template's id. Optional for tools: a tool lists it only if it wants it."
+        }
+      }
+    }
+  }
+}

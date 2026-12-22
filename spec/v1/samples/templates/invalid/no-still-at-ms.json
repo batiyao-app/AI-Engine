@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/canvas/still_at_ms": null
+  },
+  "error": "needs still_at_ms"
+}

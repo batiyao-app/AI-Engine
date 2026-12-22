@@ -14,6 +14,9 @@ import (
 // them), require nothing the kind doesn't require, and cap an optional
 // list (maxItems) no higher than the spec and no lower than its minimum.
 func (s *Spec) CheckToolSchema(kind string, toolSchema json.RawMessage) error {
+	if kind == TemplateKind {
+		return fmt.Errorf("a template tool's inputSchema is its card's slots: CheckTemplateTool")
+	}
 	d, err := s.MCPKind(kind)
 	if err != nil {
 		return err

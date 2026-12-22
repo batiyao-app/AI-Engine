@@ -1,0 +1,128 @@
+{
+  "id": "tpl_diwali_lamps_01",
+  "version": 1,
+  "author": {
+    "type": "batiyao",
+    "name": "Batiyao"
+  },
+  "title": {
+    "en": "Diwali lamps",
+    "hi": "दिवाली के दीये"
+  },
+  "description": {
+    "en": "Your photo and name among Diwali lamps, with a greeting you can change.",
+    "hi": "दीयों के बीच आपकी फ़ोटो और नाम, और शुभकामना जो आप बदल सकते हैं।"
+  },
+  "language": "hi",
+  "occasions": [
+    "diwali"
+  ],
+  "window": {
+    "before_days": 14,
+    "after_days": 2
+  },
+  "regions": [
+    "IN"
+  ],
+  "variants": {
+    "moving": "tpl_diwali_lamps_ai_01"
+  },
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+      "photo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "mime_type"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "Your photo",
+            "hi": "आपकी फ़ोटो"
+          },
+          "default": "profile_photo"
+        }
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "Your name",
+            "hi": "आपका नाम"
+          },
+          "default": "profile_name"
+        }
+      },
+      "greeting": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "Greeting",
+            "hi": "शुभकामना"
+          },
+          "default": {
+            "hi": "दीपावली की शुभकामनाएँ",
+            "en": "Happy Diwali"
+          }
+        }
+      }
+    }
+  },
+  "output": {
+    "mime_types": [
+      "video/mp4",
+      "image/jpeg"
+    ],
+    "width": 720,
+    "height": 1280,
+    "max_seconds": 8
+  },
+  "cover": {
+    "url": "https://api.batiyao.com/templates/tpl_diwali_lamps_01/cover.webp",
+    "mime_type": "image/webp",
+    "bytes": 61234
+  },
+  "preview": {
+    "url": "https://api.batiyao.com/templates/tpl_diwali_lamps_01/preview.mp4",
+    "mime_type": "video/mp4",
+    "bytes": 301234
+  },
+  "fee_millis": 0,
+  "music": {
+    "source": "batiyao_library",
+    "credit": "Diya Dhun, Batiyao music library"
+  },
+  "layout": {
+    "format": "batiyao-layout/1",
+    "file": "layout.json"
+  }
+}

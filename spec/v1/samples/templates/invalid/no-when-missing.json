@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/layers/2/when_missing": null
+  },
+  "error": "needs when_missing"
+}

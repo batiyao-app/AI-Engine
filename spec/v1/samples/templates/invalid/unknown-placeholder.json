@@ -1,0 +1,7 @@
+{
+  "base": "birthday-balloons",
+  "set": {
+    "/layout/layers/1/text": "{nickname}"
+  },
+  "error": "neither a slot nor a step"
+}

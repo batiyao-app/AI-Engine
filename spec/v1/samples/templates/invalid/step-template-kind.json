@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/card/steps/0/kind": "template.x"
+  },
+  "error": "not an engine kind"
+}

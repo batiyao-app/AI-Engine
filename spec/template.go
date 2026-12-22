@@ -1,0 +1,996 @@
+package spec
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	_ "image/jpeg" // picture sizes in CheckTemplateOutput
+	_ "image/png"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+// Templates (since 1.7). One card (template.json) describes a template
+// Batiyao hosts and a supplier's template tool alike: the slots the person
+// fills in, the engine steps that run (Batiyao-hosted only), the output,
+// and a cover and preview anyone may see for free. A Batiyao-hosted
+// template is drawn on the phone from a layout (layout.json,
+// batiyao-layout/1) with Batiyao's shared fonts (font.json). A supplier
+// offers a template as one MCP tool of kind template: its inputSchema is
+// the card's slots, the card rides in its _meta as batiyao/template, and
+// its batiyao/model is the card's id.
+
+// TemplateKind is the kind of a supplier's template tool.
+const TemplateKind = "template"
+
+// LayoutFormat is the layout format this package reads.
+const LayoutFormat = "batiyao-layout/1"
+
+// Size caps on a template's files, as the card schema's x-batiyao gives them.
+const (
+	MaxCoverBytes   = 102400
+	MaxPreviewBytes = 409600
+	MaxPackageBytes = 10485760
+)
+
+// SampleName is the name a template's sample makes use, in every language.
+const SampleName = "Asha"
+
+type card struct {
+	ID     string `json:"id"`
+	Author struct {
+		Type     string `json:"type"`
+		Instance string `json:"instance"`
+	} `json:"author"`
+	Language string `json:"language"`
+	Slots    struct {
+		Required   []string           `json:"required"`
+		Properties map[string]slotDef `json:"properties"`
+	} `json:"slots"`
+	Steps  []step `json:"steps"`
+	Output struct {
+		MimeTypes  []string `json:"mime_types"`
+		Width      int      `json:"width"`
+		Height     int      `json:"height"`
+		MaxSeconds int      `json:"max_seconds"`
+	} `json:"output"`
+	Cover struct {
+		MimeType string `json:"mime_type"`
+		Bytes    int    `json:"bytes"`
+	} `json:"cover"`
+	FeeMillis *int64 `json:"fee_millis"`
+	Music     struct {
+		Source string `json:"source"`
+		Credit string `json:"credit"`
+	} `json:"music"`
+	Audience string            `json:"audience"`
+	Variants map[string]string `json:"variants"`
+	Layout   *struct {
+		File string `json:"file"`
+	} `json:"layout"`
+}
+
+type slotDef struct {
+	Type  string `json:"type"`
+	Items *struct {
+		Type string `json:"type"`
+	} `json:"items"`
+	MinItems *int `json:"minItems"`
+	MaxItems *int `json:"maxItems"`
+	Slot     struct {
+		Type    string          `json:"type"`
+		Default json.RawMessage `json:"default"`
+	} `json:"x-batiyao-slot"`
+}
+
+func (d slotDef) list() bool { return d.Type == "array" }
+
+// profile is "profile_photo", "profile_name" or "" (words per language, or none).
+func (d slotDef) profile() string {
+	var s string
+	_ = json.Unmarshal(d.Slot.Default, &s)
+	return s
+}
+
+// person says whether the slot is the person's photo or name.
+func (d slotDef) person() bool {
+	return (d.Slot.Type == "ImageRef" && !d.list()) || d.profile() == "profile_name"
+}
+
+type step struct {
+	ID     string                     `json:"id"`
+	Kind   string                     `json:"kind"`
+	Model  string                     `json:"model"`
+	Inputs map[string]json.RawMessage `json:"inputs"`
+}
+
+func (s *Spec) parseCard(raw []byte) (*card, error) {
+	if err := validate(s.template, raw); err != nil {
+		return nil, fmt.Errorf("card: %v", err)
+	}
+	var c card
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// CheckTemplate says whether a card, as its author sends it, can be listed:
+// the schema, then the rules it can't say. The slots use only the common
+// types, each as its x-batiyao-slot says; in a zero-step template the photo
+// and the name are never required. A supplier's card has no steps, layout
+// or fee (its tool's price is its price) and its music is Batiyao's
+// library's or its own with a credit. Steps are engine kinds whose inputs
+// come from slots, earlier steps or literals, and make valid requests. A
+// video is 720 by 1280. audience is Batiyao's to write (TemplateAudience).
+func (s *Spec) CheckTemplate(raw []byte) error {
+	c, err := s.parseCard(raw)
+	if err != nil {
+		return err
+	}
+	if c.Audience != "" {
+		return errors.New("audience is written by Batiyao, never by the author")
+	}
+	return s.checkCard(c)
+}
+
+func (s *Spec) checkCard(c *card) error {
+	for _, key := range sortedSlotKeys(c) {
+		if err := checkSlot(key, c.Slots.Properties[key]); err != nil {
+			return err
+		}
+	}
+	for _, r := range c.Slots.Required {
+		if _, ok := c.Slots.Properties[r]; !ok {
+			return fmt.Errorf("slots require %s, which isn't a slot", r)
+		}
+	}
+	switch c.Author.Type {
+	case "engine":
+		switch {
+		case len(c.Steps) > 0:
+			return errors.New("steps are for templates Batiyao hosts: a supplier's template runs on its own machine, as one tool")
+		case c.Layout != nil:
+			return errors.New("layout is for templates Batiyao hosts")
+		case c.FeeMillis != nil:
+			return errors.New("a supplier's template is priced by its tool's price, not fee_millis")
+		case c.Music.Source == "author_owned" && c.Music.Credit == "":
+			return errors.New("music in a supplier's template is Batiyao's library's, or its own with a credit")
+		}
+	case "batiyao":
+		switch {
+		case c.FeeMillis == nil:
+			return errors.New("fee_millis is required (0 is free)")
+		case c.Author.Instance != "":
+			return errors.New("author.instance is for a supplier's template")
+		case len(c.Steps) == 0 && c.Layout == nil:
+			return errors.New("a template without steps needs a layout")
+		}
+		if len(c.Steps) == 0 {
+			for _, r := range c.Slots.Required {
+				if c.Slots.Properties[r].person() {
+					return fmt.Errorf("slot %s can't be required in a template without steps: a name-only make and a photo-hidden make always work", r)
+				}
+			}
+		}
+	}
+	if err := s.checkSteps(c); err != nil {
+		return err
+	}
+	video := slices.Contains(c.Output.MimeTypes, "video/mp4")
+	switch {
+	case video && (c.Output.Width != 720 || c.Output.Height != 1280):
+		return errors.New("a video template is 720 by 1280")
+	case video && c.Output.MaxSeconds == 0:
+		return errors.New("a video template needs max_seconds")
+	case !video && c.Output.MaxSeconds != 0:
+		return errors.New("max_seconds is for a video template")
+	case !slices.Contains(pictureTypes, c.Cover.MimeType):
+		return errors.New("the cover is a picture")
+	case c.Cover.Bytes > MaxCoverBytes:
+		return fmt.Errorf("the cover is %d bytes; at most %d", c.Cover.Bytes, MaxCoverBytes)
+	}
+	for _, v := range c.Variants {
+		if v == c.ID {
+			return errors.New("a template isn't its own variant")
+		}
+	}
+	if n := len(c.Steps); n > 0 && c.Layout == nil {
+		d, err := s.MCPKind(c.Steps[n-1].Kind)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(d.Output.MimeTypes, func(m string) bool { return slices.Contains(c.Output.MimeTypes, m) }) {
+			return fmt.Errorf("without a layout the result is step %s's, which is %v, not %v", c.Steps[n-1].ID, d.Output.MimeTypes, c.Output.MimeTypes)
+		}
+	}
+	return nil
+}
+
+var pictureTypes = []string{"image/jpeg", "image/png", "image/webp"}
+
+func sortedSlotKeys(c *card) []string {
+	keys := make([]string, 0, len(c.Slots.Properties))
+	for k := range c.Slots.Properties {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func checkSlot(key string, d slotDef) error {
+	if key == "model" {
+		return errors.New("model can't be a slot: it is the template's id")
+	}
+	want := "object"
+	if d.Slot.Type == "Prompt" {
+		want = "string"
+	}
+	if d.list() {
+		switch {
+		case d.Items == nil || d.Items.Type != want:
+			return fmt.Errorf("slot %s is a list of %s, so its items are of type %s", key, d.Slot.Type, want)
+		case d.MaxItems == nil:
+			return fmt.Errorf("slot %s is a list, so it needs maxItems", key)
+		case d.MinItems != nil && *d.MinItems > *d.MaxItems:
+			return fmt.Errorf("slot %s: minItems is above maxItems", key)
+		}
+	} else if d.Type != want {
+		return fmt.Errorf("slot %s is a %s, so its type is %s", key, d.Slot.Type, want)
+	} else if d.MinItems != nil || d.MaxItems != nil {
+		return fmt.Errorf("slot %s: minItems and maxItems are for lists", key)
+	}
+	switch p := d.profile(); {
+	case p == "profile_photo" && (d.Slot.Type != "ImageRef" || d.list()):
+		return fmt.Errorf("slot %s: profile_photo is the default of one ImageRef", key)
+	case p == "profile_name" && (d.Slot.Type != "Prompt" || d.list()):
+		return fmt.Errorf("slot %s: profile_name is the default of one Prompt", key)
+	case p == "" && len(d.Slot.Default) > 0 && (d.Slot.Type != "Prompt" || d.list()):
+		return fmt.Errorf("slot %s: words per language are the default of one Prompt", key)
+	}
+	return nil
+}
+
+// sampleFile is a Batiyao link of a type, for checking requests.
+func sampleFile(mt string) map[string]any {
+	return map[string]any{"url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x", "mime_type": mt, "name": "sample"}
+}
+
+var slotSampleType = map[string]string{"ImageRef": "image/png", "AudioRef": "audio/mpeg", "VideoRef": "video/mp4"}
+
+func slotSample(d slotDef) any {
+	var one any = "words"
+	if mt, ok := slotSampleType[d.Slot.Type]; ok {
+		one = sampleFile(mt)
+	}
+	if !d.list() {
+		return one
+	}
+	n := 1
+	if d.MinItems != nil {
+		n = *d.MinItems
+	}
+	out := make([]any, n)
+	for i := range out {
+		out[i] = one
+	}
+	return out
+}
+
+// checkSteps checks each step's references, then the request it makes,
+// with sample values for slots and earlier steps' results.
+func (s *Spec) checkSteps(c *card) error {
+	results := map[string]any{} // earlier steps' sample results
+	for _, st := range c.Steps {
+		if _, clash := c.Slots.Properties[st.ID]; clash {
+			return fmt.Errorf("step %s has a slot's name", st.ID)
+		}
+		if _, dup := results[st.ID]; dup {
+			return fmt.Errorf("two steps are called %s", st.ID)
+		}
+		if _, ok := s.kinds[st.Kind]; !ok || st.Kind == TemplateKind {
+			return fmt.Errorf("step %s: %s is not an engine kind", st.ID, st.Kind)
+		}
+		d, err := s.MCPKind(st.Kind)
+		if err != nil {
+			return err
+		}
+		var kind struct {
+			Required []string `json:"required"`
+		}
+		_ = json.Unmarshal(d.InputSchema, &kind)
+		inputs := map[string]any{}
+		for name, v := range st.Inputs {
+			val, optional, err := stepValue(c, v, results)
+			if err != nil {
+				return fmt.Errorf("step %s, %s: %v", st.ID, name, err)
+			}
+			if optional != "" && slices.Contains(kind.Required, name) {
+				return fmt.Errorf("step %s needs %s, but slot %s may be left out: make it required", st.ID, name, optional)
+			}
+			inputs[name] = val
+		}
+		if st.Model != "" {
+			inputs["model"] = st.Model
+		}
+		req, _ := json.Marshal(map[string]any{"kind": st.Kind, "spec": Version, "inputs": inputs})
+		if err := s.CheckRequest(req); err != nil {
+			return fmt.Errorf("step %s: %v", st.ID, err)
+		}
+		var res any = "words"
+		if len(d.Output.MimeTypes) > 0 {
+			res = sampleFile(d.Output.MimeTypes[0])
+		}
+		results[st.ID] = res
+	}
+	return nil
+}
+
+// stepValue resolves one step input: its sample value, and the optional
+// slot it comes from, if any.
+func stepValue(c *card, v json.RawMessage, results map[string]any) (any, string, error) {
+	var ref struct {
+		Slot *string `json:"slot"`
+		Step *string `json:"step"`
+	}
+	var list []json.RawMessage
+	switch {
+	case json.Unmarshal(v, &list) == nil:
+		out := make([]any, 0, len(list))
+		optional := ""
+		for _, e := range list {
+			val, o, err := stepValue(c, e, results)
+			if err != nil {
+				return nil, "", err
+			}
+			if items, ok := val.([]any); ok {
+				out = append(out, items...)
+			} else {
+				out = append(out, val)
+			}
+			if optional == "" {
+				optional = o
+			}
+		}
+		return out, optional, nil
+	case json.Unmarshal(v, &ref) == nil && ref.Slot != nil:
+		d, ok := c.Slots.Properties[*ref.Slot]
+		if !ok {
+			return nil, "", fmt.Errorf("there is no slot %s", *ref.Slot)
+		}
+		optional := ""
+		if !slices.Contains(c.Slots.Required, *ref.Slot) {
+			optional = *ref.Slot
+		}
+		return slotSample(d), optional, nil
+	case json.Unmarshal(v, &ref) == nil && ref.Step != nil:
+		r, ok := results[*ref.Step]
+		if !ok {
+			return nil, "", fmt.Errorf("there is no earlier step %s", *ref.Step)
+		}
+		return r, "", nil
+	}
+	var lit any
+	err := json.Unmarshal(v, &lit)
+	return lit, "", err
+}
+
+// TemplateAudience is who may be shown a template, which Batiyao writes:
+// "adults" when any step is an engine kind or for a supplier's template,
+// otherwise "all".
+func (s *Spec) TemplateAudience(raw []byte) (string, error) {
+	c, err := s.parseCard(raw)
+	if err != nil {
+		return "", err
+	}
+	if c.Author.Type == "engine" || len(c.Steps) > 0 {
+		return "adults", nil
+	}
+	return "all", nil
+}
+
+// CheckFont checks one of Batiyao's shared fonts.
+func (s *Spec) CheckFont(raw []byte) error { return validate(s.font, raw) }
+
+type box struct{ X, Y, W, H float64 }
+
+func (b box) fits() bool { return b.X+b.W <= 1+1e-9 && b.Y+b.H <= 1+1e-9 }
+
+func (b box) overlaps(o box) bool {
+	return b.X < o.X+o.W && o.X < b.X+b.W && b.Y < o.Y+o.H && o.Y < b.Y+b.H
+}
+
+type layout struct {
+	Canvas struct {
+		Width      int  `json:"width"`
+		Height     int  `json:"height"`
+		FPS        int  `json:"fps"`
+		DurationMS *int `json:"duration_ms"`
+		StillAtMS  *int `json:"still_at_ms"`
+		AILabelBox *box `json:"ai_label_box"`
+	} `json:"canvas"`
+	Background *struct {
+		File string `json:"file"`
+		Type string `json:"type"`
+	} `json:"background"`
+	Music *struct {
+		File    string `json:"file"`
+		StartMS int    `json:"start_ms"`
+		EndMS   *int   `json:"end_ms"`
+	} `json:"music"`
+	Layers    []layer           `json:"layers"`
+	TextPlain map[string]string `json:"text_plain"`
+	raw       []json.RawMessage
+}
+
+type layer struct {
+	Type     string `json:"type"`
+	Box      box    `json:"box"`
+	StartMS  int    `json:"start_ms"`
+	LengthMS *int   `json:"length_ms"`
+	In       string `json:"in"`
+	Source   *struct {
+		Slot string `json:"slot"`
+		Step string `json:"step"`
+		File string `json:"file"`
+	} `json:"source"`
+	Cutout        string `json:"cutout"`
+	FallbackFrame string `json:"fallback_frame"`
+	Text          string `json:"text"`
+	Font          string `json:"font"`
+	MinPX         int    `json:"min_px"`
+	MaxPX         int    `json:"max_px"`
+	WhenMissing   string `json:"when_missing"`
+	Replacement   *struct {
+		File string `json:"file"`
+		Text string `json:"text"`
+	} `json:"replacement"`
+}
+
+// placeholder is {key} in a text layer or text_plain.
+var placeholder = regexp.MustCompile(`\{([a-z][a-z0-9_]{0,31})\}`)
+
+func keysIn(text string) []string {
+	var out []string
+	for _, m := range placeholder.FindAllStringSubmatch(text, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// draws is the slots and steps a layer shows.
+func (l layer) draws() []string {
+	if l.Source != nil && l.Source.Slot != "" {
+		return []string{l.Source.Slot}
+	}
+	if l.Type == "text" {
+		return keysIn(l.Text)
+	}
+	return nil
+}
+
+func (s *Spec) parseLayout(raw []byte) (*layout, error) {
+	if err := validate(s.layout, raw); err != nil {
+		return nil, fmt.Errorf("layout: %v", err)
+	}
+	var l layout
+	if err := json.Unmarshal(raw, &l); err != nil {
+		return nil, err
+	}
+	var all struct {
+		Layers []json.RawMessage `json:"layers"`
+	}
+	_ = json.Unmarshal(raw, &all)
+	l.raw = all.Layers
+	return &l, nil
+}
+
+// CheckLayout says whether a layout can be drawn for its card. A video canvas is 720 by 1280 with
+// still_at_ms (its picture version); a picture is at most 2048 on its long
+// side. Boxes stay on the canvas; no text layer overlaps ai_label_box; a
+// layer that draws a slot says what happens when it is missing; fonts are
+// ids (Batiyao checks each is one of its fonts). The slots and steps it
+// draws exist and fit the layer, the canvas is the card's output, and a
+// template with steps keeps a box for the AI label.
+func (s *Spec) CheckLayout(raw, cardRaw []byte) error {
+	l, err := s.parseLayout(raw)
+	if err != nil {
+		return err
+	}
+	c, err := s.parseCard(cardRaw)
+	if err != nil {
+		return err
+	}
+	cv := l.Canvas
+	video := cv.DurationMS != nil
+	switch {
+	case video && (cv.Width != 720 || cv.Height != 1280):
+		return errors.New("a video canvas is 720 by 1280")
+	case video && cv.FPS == 0:
+		return errors.New("a video canvas needs fps")
+	case video && cv.StillAtMS == nil:
+		return errors.New("a video canvas needs still_at_ms: the frame of its picture version")
+	case video && *cv.StillAtMS >= *cv.DurationMS:
+		return errors.New("still_at_ms is past the end")
+	case !video && (cv.FPS != 0 || cv.StillAtMS != nil):
+		return errors.New("fps and still_at_ms are for a video canvas (one with duration_ms)")
+	case !video && l.Background != nil && l.Background.Type == "video":
+		return errors.New("a video background needs a video canvas")
+	case !video && l.Music != nil:
+		return errors.New("music needs a video canvas")
+	case l.Music != nil && l.Music.EndMS != nil && *l.Music.EndMS <= l.Music.StartMS:
+		return errors.New("the music ends before it starts")
+	case cv.AILabelBox != nil && !cv.AILabelBox.fits():
+		return errors.New("ai_label_box runs off the canvas")
+	}
+	for i, ly := range l.Layers {
+		n := i + 1
+		var slots []string
+		for _, k := range ly.draws() {
+			if _, ok := c.Slots.Properties[k]; ok {
+				slots = append(slots, k)
+			}
+		}
+		switch {
+		case !ly.Box.fits():
+			return fmt.Errorf("layer %d runs off the canvas", n)
+		case ly.Type == "text" && cv.AILabelBox != nil && ly.Box.overlaps(*cv.AILabelBox):
+			return fmt.Errorf("text layer %d overlaps ai_label_box", n)
+		case len(slots) > 0 && ly.WhenMissing == "":
+			return fmt.Errorf("layer %d draws %s, so it needs when_missing: hide or replace", n, strings.Join(slots, ", "))
+		case ly.WhenMissing == "replace" && ly.Replacement == nil:
+			return fmt.Errorf("layer %d: replace needs a replacement", n)
+		case ly.Replacement != nil && ly.WhenMissing != "replace":
+			return fmt.Errorf("layer %d: a replacement is drawn only with when_missing replace", n)
+		case ly.In == "typewriter" && ly.Type != "text":
+			return fmt.Errorf("layer %d: typewriter is for text", n)
+		case ly.Type == "text" && ly.MinPX > ly.MaxPX:
+			return fmt.Errorf("layer %d: min_px is above max_px", n)
+		case ly.Type == "photo" && ly.Cutout != "never" && ly.FallbackFrame == "":
+			return fmt.Errorf("layer %d: a cut-out photo needs fallback_frame, for when no cut-out is possible", n)
+		case video && ly.StartMS >= *cv.DurationMS:
+			return fmt.Errorf("layer %d starts after the end", n)
+		case video && ly.LengthMS != nil && ly.StartMS+*ly.LengthMS > *cv.DurationMS:
+			return fmt.Errorf("layer %d runs past the end", n)
+		}
+	}
+	cardVideo := slices.Contains(c.Output.MimeTypes, "video/mp4")
+	switch {
+	case video != cardVideo:
+		return errors.New("the canvas and the card's output aren't both a video, or both a picture")
+	case cv.Width != c.Output.Width || cv.Height != c.Output.Height:
+		return fmt.Errorf("the canvas is %d by %d; the card's output is %d by %d", cv.Width, cv.Height, c.Output.Width, c.Output.Height)
+	case video && *cv.DurationMS > c.Output.MaxSeconds*1000:
+		return fmt.Errorf("the canvas is %d ms; the card's max_seconds is %d", *cv.DurationMS, c.Output.MaxSeconds)
+	case len(c.Steps) > 0 && cv.AILabelBox == nil:
+		return errors.New("a template with steps keeps canvas.ai_label_box free for the AI label")
+	case l.TextPlain[c.Language] == "":
+		return fmt.Errorf("text_plain has no %s, the template's language", c.Language)
+	}
+	steps := map[string]string{}
+	for _, st := range c.Steps {
+		steps[st.ID] = st.Kind
+	}
+	for lang, t := range l.TextPlain {
+		for _, k := range keysIn(t) {
+			if err := s.drawable(c, steps, "text", k); err != nil {
+				return fmt.Errorf("text_plain %s: %v", lang, err)
+			}
+		}
+	}
+	for i, ly := range l.Layers {
+		if ly.Source != nil && ly.Source.Step != "" {
+			if err := s.drawable(c, steps, ly.Type, ly.Source.Step); err != nil {
+				return fmt.Errorf("layer %d: %v", i+1, err)
+			}
+		}
+		for _, k := range ly.draws() {
+			if err := s.drawable(c, steps, ly.Type, k); err != nil {
+				return fmt.Errorf("layer %d: %v", i+1, err)
+			}
+		}
+	}
+	return nil
+}
+
+// layerTypes are the slot types and result families each layer draws.
+var layerTypes = map[string]struct{ slot, family string }{
+	"photo": {"ImageRef", "image"}, "picture": {"ImageRef", "image"}, "video": {"VideoRef", "video"}, "text": {"Prompt", "text"},
+}
+
+func (s *Spec) drawable(c *card, steps map[string]string, layerType, key string) error {
+	want := layerTypes[layerType]
+	if d, ok := c.Slots.Properties[key]; ok {
+		if d.Slot.Type != want.slot || d.list() {
+			return fmt.Errorf("slot %s is a %s; a %s layer draws one %s", key, d.Slot.Type, layerType, want.slot)
+		}
+		return nil
+	}
+	kind, ok := steps[key]
+	if !ok {
+		return fmt.Errorf("%s is neither a slot nor a step", key)
+	}
+	d, err := s.MCPKind(kind)
+	if err != nil {
+		return err
+	}
+	if layerType == "text" {
+		if !d.Output.Text {
+			return fmt.Errorf("step %s (%s) doesn't return text", key, kind)
+		}
+		return nil
+	}
+	if !slices.ContainsFunc(d.Output.MimeTypes, func(m string) bool { return strings.HasPrefix(m, want.family+"/") }) {
+		return fmt.Errorf("step %s (%s) doesn't return a %s", key, kind, want.family)
+	}
+	return nil
+}
+
+// LayoutFiles lists the files a layout names (the package) and the fonts it
+// uses, each sorted, once.
+func (s *Spec) LayoutFiles(raw []byte) (files, fonts []string, err error) {
+	l, err := s.parseLayout(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	if l.Background != nil {
+		files = append(files, l.Background.File)
+	}
+	if l.Music != nil {
+		files = append(files, l.Music.File)
+	}
+	for _, ly := range l.Layers {
+		if ly.Source != nil && ly.Source.File != "" {
+			files = append(files, ly.Source.File)
+		}
+		if ly.Replacement != nil && ly.Replacement.File != "" {
+			files = append(files, ly.Replacement.File)
+		}
+		if ly.Font != "" {
+			fonts = append(fonts, ly.Font)
+		}
+	}
+	sort.Strings(files)
+	sort.Strings(fonts)
+	return slices.Compact(files), slices.Compact(fonts), nil
+}
+
+// PreviewOverlay is what a listing draws over a template's cover: the
+// layers that show the person's photo or words (a slot) at the cover's
+// frame (the canvas's still_at_ms; a picture's only frame), in order, each
+// as the layout has it without its timing. Answers {"at_ms", "layers"}.
+func (s *Spec) PreviewOverlay(cardRaw, raw []byte) (json.RawMessage, error) {
+	if err := s.CheckLayout(raw, cardRaw); err != nil {
+		return nil, err
+	}
+	c, _ := s.parseCard(cardRaw)
+	l, _ := s.parseLayout(raw)
+	at := 0
+	if l.Canvas.StillAtMS != nil {
+		at = *l.Canvas.StillAtMS
+	}
+	out := []json.RawMessage{}
+	for i, ly := range l.Layers {
+		if ly.Type != "photo" && ly.Type != "text" {
+			continue
+		}
+		slot := slices.ContainsFunc(ly.draws(), func(k string) bool { _, ok := c.Slots.Properties[k]; return ok })
+		if !slot || ly.StartMS > at || (ly.LengthMS != nil && at >= ly.StartMS+*ly.LengthMS) {
+			continue
+		}
+		var m map[string]json.RawMessage
+		_ = json.Unmarshal(l.raw[i], &m)
+		for _, k := range []string{"start_ms", "length_ms", "in", "out"} {
+			delete(m, k)
+		}
+		b, _ := json.Marshal(m)
+		out = append(out, b)
+	}
+	return json.Marshal(map[string]any{"at_ms": at, "layers": out})
+}
+
+// CheckTemplateInputs says whether a template request's inputs (files as
+// Batiyao links) fit its card: only its slots, each of its common type (a
+// list within its counts), every required slot, and model, if given, the
+// card's id. A Prompt slot keeps the author's own limits, such as maxLength.
+func (s *Spec) CheckTemplateInputs(cardRaw, inputs []byte) error {
+	c, err := s.parseCard(cardRaw)
+	if err != nil {
+		return err
+	}
+	var author struct {
+		Properties map[string]map[string]any `json:"properties"`
+	}
+	var slots struct {
+		Slots json.RawMessage `json:"slots"`
+	}
+	_ = json.Unmarshal(cardRaw, &slots)
+	_ = json.Unmarshal(slots.Slots, &author)
+	props := map[string]any{"model": map[string]any{"const": c.ID}}
+	for k, d := range c.Slots.Properties {
+		var one any = map[string]any{"$ref": Base + "common.json#/$defs/" + d.Slot.Type}
+		if d.Slot.Type == "Prompt" && !d.list() {
+			own := map[string]any{}
+			for kw, v := range author.Properties[k] {
+				if kw == "minLength" || kw == "maxLength" || kw == "pattern" {
+					own[kw] = v
+				}
+			}
+			one = map[string]any{"allOf": []any{one, own}}
+		}
+		if d.list() {
+			l := map[string]any{"type": "array", "items": one, "maxItems": *d.MaxItems}
+			if d.MinItems != nil {
+				l["minItems"] = *d.MinItems
+			}
+			one = l
+		}
+		props[k] = one
+	}
+	required := c.Slots.Required
+	if required == nil {
+		required = []string{}
+	}
+	sch, err := compileWithCommon(map[string]any{"type": "object", "additionalProperties": false, "required": required, "properties": props})
+	if err != nil {
+		return err
+	}
+	return validate(sch, inputs)
+}
+
+func compileWithCommon(schema map[string]any) (*jsonschema.Schema, error) {
+	c := jsonschema.NewCompiler()
+	raw, err := files.ReadFile("v1/common.json")
+	if err != nil {
+		return nil, err
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	if err := c.AddResource(Base+"common.json", doc); err != nil {
+		return nil, err
+	}
+	b, _ := json.Marshal(schema)
+	own, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	if err := c.AddResource(Base+"template-inputs.json", own); err != nil {
+		return nil, err
+	}
+	return c.Compile(Base + "template-inputs.json")
+}
+
+// TemplateInputSchema is the MCP inputSchema of a supplier's template tool
+// for its card: each slot as its common type, files inline, with its label.
+// A card's slots are written in this form.
+func (s *Spec) TemplateInputSchema(cardRaw []byte) (json.RawMessage, error) {
+	c, err := s.parseCard(cardRaw)
+	if err != nil {
+		return nil, err
+	}
+	defs, err := commonDefs()
+	if err != nil {
+		return nil, err
+	}
+	var author struct {
+		Slots struct {
+			Properties map[string]map[string]any `json:"properties"`
+		} `json:"slots"`
+	}
+	_ = json.Unmarshal(cardRaw, &author)
+	props := map[string]any{}
+	for k, d := range c.Slots.Properties {
+		one := resolve(map[string]any{"$ref": "#/$defs/" + d.Slot.Type}, defs, true).(map[string]any)
+		own := author.Slots.Properties[k]
+		if d.list() {
+			l := map[string]any{"type": "array", "items": one}
+			for _, kw := range []string{"minItems", "maxItems"} {
+				if v, ok := own[kw]; ok {
+					l[kw] = v
+				}
+			}
+			one = l
+		} else {
+			for _, kw := range []string{"minLength", "maxLength", "pattern", "description"} {
+				if v, ok := own[kw]; ok {
+					one[kw] = v
+				}
+			}
+		}
+		one["x-batiyao-slot"] = own["x-batiyao-slot"]
+		props[k] = one
+	}
+	required := c.Slots.Required
+	if required == nil {
+		required = []string{}
+	}
+	return json.Marshal(map[string]any{"type": "object", "additionalProperties": false, "required": required, "properties": props})
+}
+
+// CheckTemplateTool says whether a supplier's template tool fits its card:
+// the card (an engine's, checked), the tool's model is the card's id, and
+// its inputSchema is the card's slots: the same inputs, the same required
+// ones, the same list caps.
+func (s *Spec) CheckTemplateTool(cardRaw []byte, model string, toolSchema json.RawMessage) error {
+	if err := s.CheckTemplate(cardRaw); err != nil {
+		return err
+	}
+	c, _ := s.parseCard(cardRaw)
+	if c.Author.Type != "engine" {
+		return errors.New("a template tool's card has author type engine")
+	}
+	if model != c.ID {
+		return fmt.Errorf("batiyao/model is %q; a template tool's model is its card's id, %s", model, c.ID)
+	}
+	var got struct {
+		Properties map[string]struct {
+			MaxItems *int `json:"maxItems"`
+		} `json:"properties"`
+		Required []string `json:"required"`
+	}
+	if err := json.Unmarshal(toolSchema, &got); err != nil {
+		return fmt.Errorf("inputSchema is not a JSON object: %v", err)
+	}
+	for k, d := range c.Slots.Properties {
+		p, ok := got.Properties[k]
+		switch {
+		case !ok:
+			return fmt.Errorf("inputSchema lacks slot %s", k)
+		case d.list() && (p.MaxItems == nil || *p.MaxItems != *d.MaxItems):
+			return fmt.Errorf("inputSchema's %s takes a different number of items than the card says", k)
+		}
+	}
+	for k := range got.Properties {
+		if _, ok := c.Slots.Properties[k]; !ok && k != "model" {
+			return fmt.Errorf("inputSchema has %s, which isn't one of the card's slots", k)
+		}
+	}
+	a, b := slices.Clone(got.Required), slices.Clone(c.Slots.Required)
+	sort.Strings(a)
+	sort.Strings(b)
+	if !slices.Equal(a, b) {
+		return fmt.Errorf("inputSchema requires %v; the card's slots require %v", a, b)
+	}
+	return nil
+}
+
+// TemplateCases are the calls selftest makes to a template tool: with no
+// optional slot, with each alone and with all of them (a name-only make
+// and a photo-hidden make among them), each list at its fewest and its
+// most items, as MCP arguments with sample files inline. Words slots get
+// their default in the template's language, a name slot SampleName.
+func (s *Spec) TemplateCases(cardRaw []byte) ([]Case, error) {
+	if err := s.CheckTemplate(cardRaw); err != nil {
+		return nil, err
+	}
+	c, _ := s.parseCard(cardRaw)
+	var optional []string
+	for _, k := range sortedSlotKeys(c) {
+		if !slices.Contains(c.Slots.Required, k) {
+			optional = append(optional, k)
+		}
+	}
+	sets := [][]string{nil}
+	for _, o := range optional {
+		sets = append(sets, []string{o})
+	}
+	if len(optional) > 1 {
+		sets = append(sets, optional)
+	}
+	var out []Case
+	seen := map[string]bool{}
+	for _, set := range sets {
+		for _, most := range []bool{false, true} {
+			inputs := map[string]any{}
+			var lists []string
+			for _, k := range sortedSlotKeys(c) {
+				if !slices.Contains(c.Slots.Required, k) && !slices.Contains(set, k) {
+					continue
+				}
+				d := c.Slots.Properties[k]
+				inputs[k] = c.sampleValue(k, d, most)
+				if d.list() {
+					lists = append(lists, fmt.Sprintf("%d %s", len(inputs[k].([]any)), k))
+				}
+			}
+			links, _ := json.Marshal(inputs)
+			if err := s.CheckTemplateInputs(cardRaw, links); err != nil {
+				return nil, fmt.Errorf("sample: %v", err)
+			}
+			args, err := inlineArgs(inputs, "")
+			if err != nil {
+				return nil, err
+			}
+			if seen[string(args)] {
+				continue
+			}
+			seen[string(args)] = true
+			name := "no optional slots"
+			if len(set) > 0 {
+				name = "with " + strings.Join(set, ", ")
+			}
+			if len(lists) > 0 {
+				name += ", " + strings.Join(lists, ", ")
+			}
+			out = append(out, Case{Name: name, Arguments: args})
+		}
+	}
+	return out, nil
+}
+
+func (c *card) sampleValue(key string, d slotDef, most bool) any {
+	if d.Slot.Type == "Prompt" && !d.list() {
+		var words map[string]string
+		switch {
+		case d.profile() == "profile_name":
+			return SampleName
+		case json.Unmarshal(d.Slot.Default, &words) == nil && words[c.Language] != "":
+			return words[c.Language]
+		}
+		return "words"
+	}
+	v := slotSample(d)
+	if items, ok := v.([]any); ok {
+		n := len(items)
+		if most {
+			n = *d.MaxItems
+		}
+		out := make([]any, n)
+		for i := range out {
+			f := sampleFile(slotSampleType[d.Slot.Type])
+			f["name"] = fmt.Sprintf("%s-%d", key, i+1)
+			out[i] = f
+		}
+		return out
+	}
+	if f, ok := v.(map[string]any); ok {
+		f["name"] = key
+	}
+	return v
+}
+
+// CheckTemplateOutput says whether a template tool's converted result is
+// what its card promises: one file, of one of the card's types, really of
+// that type, and a picture of the card's size. (A video's size and length
+// are checked by the engine's selftest, with ffprobe.)
+func (s *Spec) CheckTemplateOutput(cardRaw []byte, result json.RawMessage, fs []ResultFile) error {
+	if err := s.CheckOutput(TemplateKind, result, fs, nil); err != nil {
+		return err
+	}
+	c, err := s.parseCard(cardRaw)
+	if err != nil {
+		return err
+	}
+	f := fs[0]
+	if !slices.Contains(c.Output.MimeTypes, f.MimeType) {
+		return fmt.Errorf("the result is %s; the card's output is %v", f.MimeType, c.Output.MimeTypes)
+	}
+	if f.MimeType == "image/png" || f.MimeType == "image/jpeg" {
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(f.Data))
+		if err != nil {
+			return fmt.Errorf("the picture can't be read: %v", err)
+		}
+		if cfg.Width != c.Output.Width || cfg.Height != c.Output.Height {
+			return fmt.Errorf("the picture is %d by %d; the card's output is %d by %d", cfg.Width, cfg.Height, c.Output.Width, c.Output.Height)
+		}
+	}
+	return nil
+}
+
+// TemplateOutput is a card's promised output: its types, size and, for a
+// video, longest length.
+func (s *Spec) TemplateOutput(cardRaw []byte) (mimeTypes []string, width, height, maxSeconds int, err error) {
+	c, err := s.parseCard(cardRaw)
+	if err != nil {
+		return nil, 0, 0, 0, err
+	}
+	return c.Output.MimeTypes, c.Output.Width, c.Output.Height, c.Output.MaxSeconds, nil
+}

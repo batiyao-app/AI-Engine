@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/layout/canvas/ai_label_box": null
+  },
+  "error": "keeps canvas.ai_label_box free"
+}

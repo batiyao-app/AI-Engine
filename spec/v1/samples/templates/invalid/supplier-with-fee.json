@@ -1,0 +1,7 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/fee_millis": 100
+  },
+  "error": "priced by its tool's price"
+}

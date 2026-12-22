@@ -1,0 +1,65 @@
+{
+  "format": "batiyao-layout/1",
+  "canvas": {
+    "width": 1080,
+    "height": 1350
+  },
+  "background": {
+    "file": "balloons.webp",
+    "type": "picture"
+  },
+  "layers": [
+    {
+      "type": "photo",
+      "source": {
+        "slot": "photo"
+      },
+      "box": {
+        "x": 0.25,
+        "y": 0.15,
+        "w": 0.5,
+        "h": 0.4
+      },
+      "cutout": "never",
+      "frame": "rounded",
+      "when_missing": "replace",
+      "replacement": {
+        "file": "cake.png"
+      }
+    },
+    {
+      "type": "text",
+      "text": "{name}",
+      "font": "noto-sans-myanmar-bold",
+      "box": {
+        "x": 0.1,
+        "y": 0.62,
+        "w": 0.8,
+        "h": 0.12
+      },
+      "min_px": 32,
+      "max_px": 64,
+      "max_lines": 2,
+      "align": "center",
+      "fit": "shrink",
+      "color": "#FFF8E1",
+      "pad_top": 16,
+      "pad_bottom": 20,
+      "scripts": [
+        "Mymr",
+        "Latn"
+      ],
+      "shadow": {
+        "color": "#00000099",
+        "blur_px": 8,
+        "dx": 0,
+        "dy": 2
+      },
+      "when_missing": "hide"
+    }
+  ],
+  "text_plain": {
+    "my": "မွေးနေ့မှာ ပျော်ရွှင်ပါစေ {name}",
+    "en": "Happy birthday, {name}"
+  }
+}

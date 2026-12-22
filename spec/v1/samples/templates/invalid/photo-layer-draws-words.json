@@ -1,0 +1,9 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/layers/0/source": {
+      "slot": "name"
+    }
+  },
+  "error": "a photo layer draws one ImageRef"
+}

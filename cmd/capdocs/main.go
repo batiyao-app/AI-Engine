@@ -60,6 +60,11 @@ func main() {
 			log.Fatal(err)
 		}
 		page := render(d)
+		if k.Kind == spec.TemplateKind {
+			if page, err = renderTemplate(s, d); err != nil {
+				log.Fatal(err)
+			}
+		}
 		if err := os.WriteFile(filepath.Join(dir, k.Kind+".md"), []byte(page), 0o644); err != nil {
 			log.Fatal(err)
 		}
@@ -220,4 +225,84 @@ func exampleResult(d *spec.KindDoc) string {
 	res := map[string]any{"jsonrpc": "2.0", "id": 7, "result": map[string]any{"content": content, "_meta": map[string]any{"batiyao/model": map[string]any{"name": "<your model>", "version": "<version>"}}}}
 	out, _ := json.MarshalIndent(res, "", "  ")
 	return string(out)
+}
+
+// renderTemplate is the template kind's page: its inputs are a card's
+// slots, so the example is the sample supplier card's.
+func renderTemplate(s *spec.Spec, d *spec.KindDoc) (string, error) {
+	card, err := os.ReadFile(filepath.Join("spec", "v1", "samples", "templates", "valid", "kite-festival.card.json"))
+	if err != nil {
+		return "", err
+	}
+	schema, err := s.TemplateInputSchema(card)
+	if err != nil {
+		return "", err
+	}
+	indent := func(raw []byte) string {
+		var v any
+		_ = json.Unmarshal(raw, &v)
+		out, _ := json.MarshalIndent(v, "", "  ")
+		return string(out)
+	}
+	var c struct {
+		Slots any `json:"slots"`
+	}
+	_ = json.Unmarshal(card, &c)
+	cases, err := s.TemplateCases(card)
+	if err != nil {
+		return "", err
+	}
+	var args map[string]any
+	_ = json.Unmarshal(cases[len(cases)-1].Arguments, &args)
+	inlineData(args)
+	call, _ := json.MarshalIndent(map[string]any{"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": map[string]any{"name": "kite_festival", "arguments": args}}, "", "  ")
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s\n\n%s\n\n**Family:** %s · **Priced per:** %s · **Since spec:** %s\n\n", d.Kind, d.Description, d.Family, d.PriceUnit, d.Since)
+	b.WriteString(`## What good work is
+
+One finished picture or video that looks like the template's cover and preview, with the person's photo, name and words where the card says, made the same way every time. A template must work with less: the person may leave out every slot the card doesn't require (selftest makes each such call). No AI in the result unless the person asked for it with this template.
+
+## Your MCP tool
+
+A template is one tool. Write its card ([template.json](../../spec/v1/template.json), described in [the spec README](../../spec/README.md#templates)) with ` + "`author.type`" + ` ` + "`engine`" + ` and no steps, layout or fee, then:
+
+- ` + "`_meta`" + `: ` + "`batiyao/kind`" + ` ` + "`template`" + `, ` + "`batiyao/model`" + ` the card's ` + "`id`" + `, and ` + "`batiyao/template`" + ` the card itself.
+- ` + "`inputSchema`" + `: the card's ` + "`slots`" + ` (the same inputs, the same required ones, the same list caps; files arrive inline as ` + "`{data, mime_type, name}`" + `). ` + "`model`" + ` is optional: list it only if you want the template's id.
+- Price: your tool's one price per request (the card has no fee). Batiyao adds its platform fee.
+- Cover and preview: clean plates (no photo or name) at any https URL. Batiyao copies both into its own storage at review and serves only its copies; a changed URL or card is a new version, reviewed again.
+- Music: Batiyao's library's, or your own with a ` + "`credit`" + `, or none.
+- A new template tool is reviewed before it is listed, and only adults are sent it.
+
+Run ` + "`batiyao-engine selftest`" + ` first: it checks the card and calls the tool once for each combination of optional slots and each list at its fewest and most items, then checks every result against the card's ` + "`output`" + ` (a video's size and length with ffprobe).
+
+The sample card's tool:
+
+` + "```json\n")
+	b.WriteString(indent(mustJSON(map[string]any{"name": "kite_festival", "description": "Kite festival: you and up to two friends flying kites", "inputSchema": json.RawMessage(schema), "_meta": map[string]any{"batiyao/kind": "template", "batiyao/model": "tpl_kite_festival", "batiyao/template": json.RawMessage(card)}})))
+	b.WriteString("\n```\n\n## What to return\n\nOne file of a type the card's `output` lists, at its size: a video as a `resource` content item (at most `max_seconds` long), a picture as an `image` item. Batiyao checks the file's actual bytes against its type.\n\n## Example\n\nThe call, with every slot:\n\n```json\n")
+	b.Write(call)
+	b.WriteString("\n```\n\nErrors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.\n")
+	return b.String(), nil
+}
+
+func mustJSON(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+// inlineData shortens inline files to "<base64>".
+func inlineData(x any) {
+	switch t := x.(type) {
+	case map[string]any:
+		if _, ok := t["data"]; ok {
+			t["data"] = "<base64>"
+		}
+		for _, v := range t {
+			inlineData(v)
+		}
+	case []any:
+		for _, v := range t {
+			inlineData(v)
+		}
+	}
 }

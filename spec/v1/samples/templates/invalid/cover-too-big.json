@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/cover/bytes": 200000
+  },
+  "error": "the cover is 200000 bytes"
+}

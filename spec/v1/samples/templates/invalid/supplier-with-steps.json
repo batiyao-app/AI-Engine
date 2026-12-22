@@ -1,0 +1,19 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/steps": [
+      {
+        "id": "move",
+        "kind": "video.animate",
+        "inputs": {
+          "image": {
+            "slot": "photo"
+          },
+          "prompt": "fly",
+          "duration_s": 5
+        }
+      }
+    ]
+  },
+  "error": "steps are for templates Batiyao hosts"
+}

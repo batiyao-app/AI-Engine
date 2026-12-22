@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/layers/1/font": "NotoSansDevanagari.ttf"
+  },
+  "error": "layout:"
+}

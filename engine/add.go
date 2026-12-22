@@ -108,6 +108,7 @@ func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func
 		}
 		host := strings.TrimSpace(t.metaString("batiyao/host"))
 		r := ToolReport{Tool: t.Name, Kind: kind, Model: model, Host: host}
+		var card json.RawMessage
 		class, provider, herr := protocol.ParseHost(host)
 		switch {
 		case herr != nil:
@@ -135,6 +136,13 @@ func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func
 			r.Problem = "_meta batiyao/model must name the model: letters, digits, . _ : / -, 2 to 80 characters"
 		case class == protocol.HostingExternal && !strings.HasPrefix(model, provider+"/"):
 			r.Problem = "_meta batiyao/model must name the provider too, e.g. " + provider + "/" + strings.TrimPrefix(model, "/")
+		case kind == spec.TemplateKind:
+			card = t.Meta["batiyao/template"]
+			if len(card) == 0 {
+				r.Problem = "a template tool carries its card in _meta batiyao/template (see MCP-INTERFACE.md, Templates)"
+			} else if err := e.spec.CheckTemplateTool(card, model, t.InputSchema); err != nil {
+				r.Problem = "batiyao/template: " + err.Error()
+			}
 		default:
 			if err := e.spec.CheckToolSchema(kind, t.InputSchema); err != nil {
 				r.Problem = err.Error()
@@ -142,11 +150,11 @@ func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func
 		}
 		if r.Problem == "" && live {
 			say(fmt.Sprintf("Trying %s (%s with %s) with a sample request...", t.Name, kind, model))
-			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, kind, model, first(langs), t.InputSchema)
+			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, kind, model, first(langs), t.InputSchema, card)
 		}
 		r.OK = r.Problem == ""
 		if r.OK {
-			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs, Host: host})
+			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs, Host: host, Template: card})
 		}
 		reports = append(reports, r)
 	}
@@ -178,7 +186,7 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 			if err != nil {
 				r.Problem = err.Error()
 			} else {
-				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, t.Kind, t.Model, first(t.Languages), t.InputSchema)
+				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, t.Kind, t.Model, first(t.Languages), t.InputSchema, t.Template)
 			}
 		}
 		r.OK = r.Problem == ""
@@ -197,9 +205,16 @@ func first(l []string) string {
 // tryTool calls a tool once with the kind's sample request, in the tool's
 // own first language when it lists some, and with the optional inputs its
 // inputSchema lists, cut to its limits: on c, a local stdio server kept
-// running, or when c is nil in a new session of its own on srv.
-func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name, kind, model, lang string, schema json.RawMessage) (float64, string) {
+// running, or when c is nil in a new session of its own on srv. A template
+// tool gets its card's first case: no optional slot.
+func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name, kind, model, lang string, schema, card json.RawMessage) (float64, string) {
 	args, err := e.spec.SampleArgumentsForTool(kind, lang, schema)
+	if kind == spec.TemplateKind {
+		var cases []spec.Case
+		if cases, err = e.spec.TemplateCases(card); err == nil {
+			args = cases[0].Arguments
+		}
+	}
 	if err != nil {
 		return 0, err.Error()
 	}
@@ -222,6 +237,10 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name,
 		return secs, fmt.Sprintf("it answered the standard sample request with %s (%s)", te.Code, te.Message)
 	} else if err != nil {
 		return secs, err.Error()
+	}
+	if kind == spec.TemplateKind {
+		problem, _ := checkTemplateResult(ctx, card, result, files)
+		return secs, problem
 	}
 	if err := e.spec.CheckOutput(kind, result, files, args); err != nil {
 		return secs, err.Error()

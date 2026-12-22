@@ -1,0 +1,12 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/layout/canvas/ai_label_box": {
+      "x": 0.1,
+      "y": 0.85,
+      "w": 0.3,
+      "h": 0.04
+    }
+  },
+  "error": "overlaps ai_label_box"
+}

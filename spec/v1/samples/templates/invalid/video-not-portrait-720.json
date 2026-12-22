@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/output/width": 1080
+  },
+  "error": "720 by 1280"
+}

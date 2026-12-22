@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/card/slots/required": []
+  },
+  "error": "may be left out"
+}

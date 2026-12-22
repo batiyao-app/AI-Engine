@@ -1,0 +1,9 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/regions": [
+      "India"
+    ]
+  },
+  "error": "card:"
+}

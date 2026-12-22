@@ -1,0 +1,9 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/text_plain": {
+      "en": "{greeting}, {name}"
+    }
+  },
+  "error": "text_plain has no hi"
+}

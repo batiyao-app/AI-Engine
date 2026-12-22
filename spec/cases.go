@@ -2,6 +2,7 @@ package spec
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -21,6 +22,9 @@ type Case struct {
 // each frame where the kind has one. A combination the kind's schema
 // refuses (frame last with end_image) is left out.
 func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, error) {
+	if kind == TemplateKind {
+		return nil, errors.New("a template tool's calls come from its card: TemplateCases")
+	}
 	sample, err := sampleInputs(kind)
 	if err != nil {
 		return nil, err

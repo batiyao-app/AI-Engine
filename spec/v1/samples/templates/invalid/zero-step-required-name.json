@@ -1,0 +1,9 @@
+{
+  "base": "birthday-balloons",
+  "set": {
+    "/card/slots/required": [
+      "name"
+    ]
+  },
+  "error": "can't be required in a template without steps"
+}

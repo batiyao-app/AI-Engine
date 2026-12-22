@@ -1,0 +1,19 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/slots/properties/model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "x-batiyao-slot": {
+        "type": "Prompt",
+        "label": {
+          "en": "Your name",
+          "hi": "आपका नाम"
+        },
+        "default": "profile_name"
+      }
+    }
+  },
+  "error": "model can't be a slot"
+}

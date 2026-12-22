@@ -63,6 +63,8 @@ type EnrolledTool struct {
 	// Host is where the work runs (_meta batiyao/host): "" for this machine,
 	// "remote" or "external:<provider>". See protocol.ParseHost.
 	Host string `json:"host,omitempty"`
+	// Template is a template tool's card (_meta batiyao/template).
+	Template json.RawMessage `json:"template,omitempty"`
 }
 
 // ID is how Batiyao names the tool in a task.
@@ -152,7 +154,7 @@ func Open(home string) (*Engine, error) {
 	}
 	for _, t := range cfg.Tools {
 		e.byID[t.ID()] = t
-		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages, Host: t.Host})
+		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages, Host: t.Host, Template: t.Template})
 	}
 	e.slots = make(chan struct{}, e.Capacity())
 	host := strings.TrimPrefix(strings.Split(strings.TrimPrefix(cfg.Server, "https://"), "/")[0], "")

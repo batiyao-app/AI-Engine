@@ -1,0 +1,538 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/template.json",
+  "title": "A template card",
+  "description": "Since 1.7. The one card for a template Batiyao hosts and for a supplier's template tool: what the person fills in (slots), what runs (steps, Batiyao-hosted only), what comes out, and what it looks like before anyone pays (cover and preview, free to watch). An author's card is checked with CheckTemplate; Batiyao writes audience itself.",
+  "x-batiyao": {
+    "max_bytes": {
+      "cover": 102400,
+      "preview": 409600,
+      "package": 10485760
+    },
+    "max_steps": 8,
+    "max_slots": 12
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "author",
+    "title",
+    "description",
+    "language",
+    "slots",
+    "output",
+    "cover",
+    "preview",
+    "music"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/TemplateId"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Raised on every change."
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "batiyao",
+            "engine"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Results credit \"Template by <name>\"."
+        },
+        "instance": {
+          "type": "string",
+          "pattern": "^Batiyao-[0-9A-Z]{4,10}$",
+          "description": "The supplier's machine, written by Batiyao."
+        }
+      }
+    },
+    "title": {
+      "$ref": "#/$defs/LangTitle",
+      "description": "Per language."
+    },
+    "description": {
+      "$ref": "#/$defs/LangText",
+      "description": "Per language."
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+      "description": "The language of the template's own words, so nobody is shown greetings in a language they don't read."
+    },
+    "occasions": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/OccasionId"
+      },
+      "description": "Ids from Batiyao's occasions calendar. With none, the template is evergreen."
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "before_days",
+        "after_days"
+      ],
+      "properties": {
+        "before_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "after_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30
+        }
+      },
+      "description": "When it is shown, relative to the occasion's date in the viewer's region."
+    },
+    "regions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 250,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]{2}$"
+      },
+      "description": "ISO 3166-1 alpha-2 codes where it is listed. Left out: everywhere."
+    },
+    "variants": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "moving": {
+          "$ref": "#/$defs/TemplateId"
+        },
+        "still": {
+          "$ref": "#/$defs/TemplateId"
+        }
+      },
+      "minProperties": 1,
+      "description": "Related templates: moving, a free greeting's AI version; still, back from it."
+    },
+    "slots": {
+      "$ref": "#/$defs/Slots"
+    },
+    "steps": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "description": "Batiyao-hosted only: engine requests the phone runs one at a time, each at its own price. None: the zero-step case."
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mime_types",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "mime_types": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "video/mp4",
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          }
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 2048
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 2048
+        },
+        "max_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90
+        }
+      },
+      "description": "A video is 720 by 1280 with max_seconds and may also list the picture types of its picture version; a picture states its own size, at most 2048 on the long side."
+    },
+    "cover": {
+      "$ref": "#/$defs/Plate",
+      "description": "A clean plate: the design without the person's photo or name, at the layout's still_at_ms. Free to see. At most 100 KB."
+    },
+    "preview": {
+      "$ref": "#/$defs/Plate",
+      "description": "A clean plate that moves (a 3-5 s loop at about 360p) or a still, without the person's photo or name: the phone draws theirs over it. Free to watch. At most 400 KB."
+    },
+    "example": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "mime_type"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2000
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "poster": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2000
+        }
+      },
+      "description": "Optional: a finished sample result."
+    },
+    "fee_millis": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "description": "Batiyao-hosted: the template's own fee per pick, in thousandths of a BuckBuck; 0 is free. Batiyao's platform fee is added when it is above 0. A supplier's template is priced by its tool's price."
+    },
+    "music": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "batiyao_library",
+            "author_owned",
+            "none"
+          ]
+        },
+        "credit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "audience": {
+      "enum": [
+        "adults",
+        "all"
+      ],
+      "description": "Written by Batiyao, never the author: adults when any step is an engine kind or for a supplier's template, else all."
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "file"
+      ],
+      "properties": {
+        "format": {
+          "const": "batiyao-layout/1"
+        },
+        "file": {
+          "$ref": "#/$defs/FileName"
+        }
+      },
+      "description": "Batiyao-hosted: the layout file in the package."
+    }
+  },
+  "$defs": {
+    "TemplateId": {
+      "type": "string",
+      "pattern": "^tpl_[A-Za-z0-9_-]{3,76}$"
+    },
+    "SlotKey": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "OccasionId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,39}$"
+    },
+    "FileName": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+    },
+    "LangTitle": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "LangText": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "Plate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "mime_type",
+        "bytes"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2000
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 409600
+        }
+      }
+    },
+    "Slots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "properties"
+      ],
+      "description": "A JSON Schema object, exactly like a tool's inputSchema (a supplier's template tool uses it as its inputSchema), with only the Tool Spec's common types. Each property says its type and label in x-batiyao-slot. In a zero-step template no photo or name slot is required: a name-only make and a photo-hidden make always work.",
+      "properties": {
+        "type": {
+          "const": "object"
+        },
+        "additionalProperties": {
+          "const": false
+        },
+        "description": {
+          "type": "string"
+        },
+        "required": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/SlotKey"
+          }
+        },
+        "properties": {
+          "type": "object",
+          "maxProperties": 12,
+          "propertyNames": {
+            "$ref": "#/$defs/SlotKey"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Slot"
+          }
+        }
+      }
+    },
+    "Slot": {
+      "type": "object",
+      "required": [
+        "type",
+        "x-batiyao-slot"
+      ],
+      "description": "A JSON Schema for one input: the common type x-batiyao-slot names (its schema as a capability page publishes it), or a list of it (type array, with minItems and maxItems).",
+      "properties": {
+        "type": {
+          "enum": [
+            "object",
+            "string",
+            "array"
+          ]
+        },
+        "minItems": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "x-batiyao-slot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "label"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "ImageRef",
+                "Prompt",
+                "AudioRef",
+                "VideoRef"
+              ]
+            },
+            "label": {
+              "$ref": "#/$defs/LangTitle"
+            },
+            "default": {
+              "description": "profile_photo (an ImageRef: the person's profile photo), profile_name (a Prompt: their name), or, for editable words (a Prompt), the words per language.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "profile_photo",
+                    "profile_name"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/LangText"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "inputs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SlotKey"
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z]+\\.[a-z]+$",
+          "description": "An engine kind (not template)."
+        },
+        "model": {
+          "$ref": "common.json#/$defs/ModelChoice"
+        },
+        "inputs": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/StepValue"
+          },
+          "description": "Each of the kind's inputs: {\"slot\": key}, {\"step\": an earlier step's id} for its result, or a literal."
+        }
+      }
+    },
+    "StepValue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SlotRef"
+        },
+        {
+          "$ref": "#/$defs/StepRef"
+        },
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SlotRef"
+              },
+              {
+                "$ref": "#/$defs/StepRef"
+              },
+              {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "SlotRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot"
+      ],
+      "properties": {
+        "slot": {
+          "$ref": "#/$defs/SlotKey"
+        }
+      }
+    },
+    "StepRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/SlotKey"
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.6, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.7, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -39,6 +39,7 @@ A tool's price is per request, whatever its length or count (since 1.6, as Batiy
 | [`music.repaint`](#musicrepaint) | music | yes |
 | [`music.layer`](#musiclayer) | music | yes |
 | [`music.accompany`](#musicaccompany) | music | yes |
+| [`template`](#template) | template | yes |
 
 ### text.generate
 
@@ -308,6 +309,41 @@ Since 1.3. Build a band around a single part of the person's (an a-cappella voca
 | `seed` | no | whole number |
 
 Returns: 1 file (audio/mpeg).
+
+### template
+
+Since 1.7. Make a template's result on the supplier's machine: the person's slot values in, one finished picture or video out, at the tool's one price. Unlike every other kind, the inputs aren't a fixed list: they are the template's card's `slots` (see [Templates](#templates)). The card rides in the tool's `_meta` as `batiyao/template`, its id is the tool's `batiyao/model`, and the result is checked against the card's `output`. New template tools are reviewed before they are listed, and only adults are sent them.
+
+| Input | Required | Accepts |
+| --- | --- | --- |
+| the card's slots | as the card's `slots` say | each slot's common type: picture, audio or video file, or text |
+
+Returns: 1 file, of a type and size the card's `output` gives.
+
+## Templates
+
+Since 1.7. One card ([`template.json`](v1/template.json)) describes a template Batiyao hosts and a supplier's `template` tool alike:
+
+- **Who and what:** `id` (`tpl_…`), `version` (raised on every change), `author` (`batiyao` or `engine`, with a display name), `title` and `description` per language, and `language`, the language of the template's own words.
+- **When and where:** `occasions` from Batiyao's calendar, with a `window` of days before and after; `regions` (ISO 3166-1 alpha-2). Neither means evergreen and everywhere. `variants` links a free greeting to its AI version (`moving`) and back (`still`).
+- **Slots:** a JSON Schema object exactly like a tool's inputSchema, with only the common types (picture, text, audio, video files). Each property says its type, label and default in `x-batiyao-slot`. A default is `profile_photo`, `profile_name`, or editable words per language. In a template without steps, the photo and the name are never required: a name-only make and a photo-hidden make always work.
+- **Steps** (Batiyao-hosted only): engine requests run one at a time, each at its own price. Each input is `{"slot": key}`, `{"step": id}` (an earlier step's result) or a literal.
+- **Output:** a video is 720 by 1280 with `max_seconds` (at most 90), and may also list picture types for its picture version. A picture states its own size, at most 2048 on the long side.
+- **Free to see:** `cover` (a picture, at most 100 KB) and `preview` (a loop or a still, at most 400 KB) are clean plates without the person's photo or name, which the phone draws over them. `example`, a finished sample, is optional.
+- **Price:** `fee_millis` for a template Batiyao hosts (0 is free; Batiyao's platform fee is added above 0). A supplier's template is priced by its tool's price.
+- **Music:** `batiyao_library`, `author_owned` (a supplier's needs a `credit`) or `none`.
+- **audience** is Batiyao's to write, never the author's: `adults` when any step is an engine kind or for a supplier's template, otherwise `all`.
+
+A template Batiyao hosts is drawn on the phone from a layout ([`layout.json`](v1/layout.json), `batiyao-layout/1`):
+
+- **Canvas:** a video is 720 by 1280 with `fps`, `duration_ms` and `still_at_ms`, the frame of its picture version (and of its cover). A picture states its size. With steps, `ai_label_box` is kept free for the "Made with AI" label, and no text layer overlaps it.
+- **Background and music:** a file in the package; music has `gain`, fades and in and out points.
+- **Layers**, drawn in order: `photo` (a cut-out, or a frame: `cutout`, `frame`, `fallback_frame`, `border`), `text` (`{key}` for a slot's words or a step's text, a font by id, `min_px` to `max_px`, `max_lines`, `align`, `pad_top` and `pad_bottom` for marks above and below a line, `scripts`), `picture` and `video`. Each has a `box` in fractions of the canvas, timing, and an entrance and exit. A layer that draws a slot says `when_missing`: `hide`, or `replace` with a `replacement`.
+- **`text_plain`:** the words per language, for screen readers and the share caption.
+
+Fonts are Batiyao's shared fonts ([`font.json`](v1/font.json)), named by id and licensed OFL-1.1 or Apache-2.0. A package (every file the layout names) is at most 10 MB.
+
+The `spec` package checks them: `CheckTemplate`, `CheckLayout`, `CheckTemplateInputs`, `CheckTemplateTool` and `CheckTemplateOutput`. It also gives `TemplateAudience`, `TemplateInputSchema`, `LayoutFiles`, `TemplateCases` and `PreviewOverlay`, which lists the layers that draw the person's photo or words at the cover's frame, for listings. Samples are in [`v1/samples/templates/`](v1/samples/templates/).
 
 ## Voices
 

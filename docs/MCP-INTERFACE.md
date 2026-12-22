@@ -184,6 +184,16 @@ its `_meta`:
   lower `maxItems`, at least the list's `minItems`; Batiyao sends it no more
   than that.
 
+**Templates** (Tool Spec 1.7). A template is one tool of kind `template`
+that makes a finished greeting, card or video from the person's photo,
+name and words, the whole pipeline on your machine, at the tool's one
+price. Its card (`_meta` `batiyao/template`) says the slots, the output and
+the free cover and preview; its `inputSchema` is the card's slots and its
+`batiyao/model` the card's id. The engine checks the card and sends it to
+Batiyao with the tool, and a new template tool is reviewed before it is
+listed. Only adults are sent template tools. See
+[capabilities/template.md](capabilities/template.md).
+
 ## 3. Calls
 
 `tools/call` arguments are the capability's inputs. **Files the person gave

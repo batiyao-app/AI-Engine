@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/layers/0/box/x": 0.6
+  },
+  "error": "runs off the canvas"
+}

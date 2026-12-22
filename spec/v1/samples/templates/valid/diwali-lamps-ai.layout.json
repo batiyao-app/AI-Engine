@@ -1,0 +1,85 @@
+{
+  "format": "batiyao-layout/1",
+  "canvas": {
+    "width": 720,
+    "height": 1280,
+    "fps": 30,
+    "duration_ms": 5000,
+    "still_at_ms": 2500,
+    "ai_label_box": {
+      "x": 0.62,
+      "y": 0.94,
+      "w": 0.34,
+      "h": 0.04
+    }
+  },
+  "music": {
+    "file": "diya-dhun.m4a",
+    "gain": 0.7,
+    "fade_out_ms": 800
+  },
+  "layers": [
+    {
+      "type": "video",
+      "source": {
+        "step": "move"
+      },
+      "box": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      }
+    },
+    {
+      "type": "picture",
+      "source": {
+        "file": "lamp-frame.png"
+      },
+      "box": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      }
+    },
+    {
+      "type": "text",
+      "text": "शुभ दीपावली, {name}",
+      "font": "noto-sans-devanagari-bold",
+      "box": {
+        "x": 0.08,
+        "y": 0.8,
+        "w": 0.84,
+        "h": 0.1
+      },
+      "start_ms": 1000,
+      "in": "fade",
+      "min_px": 32,
+      "max_px": 64,
+      "max_lines": 2,
+      "align": "center",
+      "fit": "shrink",
+      "color": "#FFF8E1",
+      "pad_top": 12,
+      "pad_bottom": 8,
+      "scripts": [
+        "Deva",
+        "Latn"
+      ],
+      "shadow": {
+        "color": "#00000099",
+        "blur_px": 8,
+        "dx": 0,
+        "dy": 2
+      },
+      "when_missing": "replace",
+      "replacement": {
+        "text": "शुभ दीपावली"
+      }
+    }
+  ],
+  "text_plain": {
+    "hi": "शुभ दीपावली, {name}"
+  }
+}

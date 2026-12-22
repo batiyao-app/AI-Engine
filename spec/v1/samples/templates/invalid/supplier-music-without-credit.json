@@ -1,0 +1,9 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/music": {
+      "source": "author_owned"
+    }
+  },
+  "error": "its own with a credit"
+}

@@ -21,8 +21,10 @@ import (
 // 1.4 added optional inputs (x-batiyao-optional), first video.animate's
 // end_image; 1.5 added per-tool limits on optional lists (maxItems), first
 // video.generate's reference_images; 1.6 prices every kind per request
-// (price_unit "request"), as Batiyao always charged.
-const Version = "1.6"
+// (price_unit "request"), as Batiyao always charged; 1.7 adds templates:
+// the card (template.json), the layout (layout.json, batiyao-layout/1),
+// shared fonts (font.json) and the supplier's template kind.
+const Version = "1.7"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
@@ -53,6 +55,9 @@ type Spec struct {
 	result   *jsonschema.Schema
 	offer    *jsonschema.Schema
 	errSch   *jsonschema.Schema
+	template *jsonschema.Schema
+	layout   *jsonschema.Schema
+	font     *jsonschema.Schema
 }
 
 // Load compiles every schema in v1.
@@ -100,7 +105,7 @@ func Load() (*Spec, error) {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 	}
-	for name, dst := range map[string]**jsonschema.Schema{"result.json": &s.result, "offer.json": &s.offer, "error.json": &s.errSch} {
+	for name, dst := range map[string]**jsonschema.Schema{"result.json": &s.result, "offer.json": &s.offer, "error.json": &s.errSch, "template.json": &s.template, "layout.json": &s.layout, "font.json": &s.font} {
 		if *dst, err = c.Compile(Base + name); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}

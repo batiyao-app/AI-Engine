@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/canvas/width": 1080
+  },
+  "error": "a video canvas is 720 by 1280"
+}

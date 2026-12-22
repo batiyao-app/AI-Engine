@@ -81,6 +81,9 @@ func (e *Engine) SelfTest(ctx context.Context, srv *MCPServer, name string, say 
 func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, hosts []string, say func(string)) []CaseReport {
 	head := CaseReport{Tool: t.Name, Kind: t.Kind, Model: t.Model}
 	cs, err := e.spec.Cases(t.Kind, first(t.Languages), t.InputSchema)
+	if t.Kind == spec.TemplateKind {
+		cs, err = e.spec.TemplateCases(t.Template)
+	}
 	if err != nil {
 		head.Problem = err.Error()
 		return []CaseReport{head}
@@ -117,6 +120,8 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			} else {
 				r.Problem = err.Error()
 			}
+		} else if t.Kind == spec.TemplateKind {
+			r.Problem, r.Warning = checkTemplateResult(ctx, t.Template, result, files)
 		} else if err := e.spec.CheckOutput(t.Kind, result, files, cs.Arguments); err != nil {
 			r.Problem = err.Error()
 		} else {

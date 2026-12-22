@@ -35,6 +35,9 @@ type Tool struct {
 	// Languages, when set, are the only languages the tool serves (ISO
 	// 639-1 codes); Batiyao sends it only requests in one of them.
 	Languages []string `json:"languages,omitempty"`
+	// Template is the card of a template tool (kind template, Tool Spec
+	// 1.7): its _meta batiyao/template, which Batiyao lists and reviews.
+	Template json.RawMessage `json:"template,omitempty"`
 	// Host is where the tool's work runs (_meta batiyao/host): "" or
 	// "local" on this machine, "remote" on a server the supplier controls
 	// elsewhere, "external:<provider>" at a third-party provider under the

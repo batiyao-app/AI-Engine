@@ -1,0 +1,623 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/layout.json",
+  "title": "batiyao-layout/1",
+  "description": "Since 1.7. How a Batiyao-hosted template is drawn on the phone, the same on every phone: a background, music and layers in order. A video canvas is 720 by 1280 with a still_at_ms for its picture version; a picture states its own size. Checked with CheckLayout.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "canvas",
+    "layers",
+    "text_plain"
+  ],
+  "properties": {
+    "format": {
+      "const": "batiyao-layout/1"
+    },
+    "canvas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ],
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 2048
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 2048
+        },
+        "fps": {
+          "enum": [
+            24,
+            25,
+            30
+          ],
+          "description": "Video only."
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 90000,
+          "description": "Video only: present, the canvas is a video."
+        },
+        "still_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Video only, and required there: the frame that makes the picture version (used when a video export fails), and where the cover is taken."
+        },
+        "ai_label_box": {
+          "$ref": "#/$defs/Box",
+          "description": "Where the phone draws \"Made with AI\" when any step was AI; required then. No text layer overlaps it."
+        }
+      }
+    },
+    "background": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "type"
+      ],
+      "properties": {
+        "file": {
+          "$ref": "template.json#/$defs/FileName"
+        },
+        "type": {
+          "enum": [
+            "video",
+            "picture"
+          ]
+        },
+        "fit": {
+          "const": "cover",
+          "default": "cover"
+        }
+      }
+    },
+    "music": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "$ref": "template.json#/$defs/FileName"
+        },
+        "gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
+        "fade_in_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "fade_out_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "In point in the music file."
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Out point in the music file."
+        }
+      },
+      "description": "Video only."
+    },
+    "layers": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PhotoLayer"
+          },
+          {
+            "$ref": "#/$defs/TextLayer"
+          },
+          {
+            "$ref": "#/$defs/PictureLayer"
+          },
+          {
+            "$ref": "#/$defs/VideoLayer"
+          }
+        ]
+      },
+      "description": "Drawn in order."
+    },
+    "text_plain": {
+      "$ref": "template.json#/$defs/LangText",
+      "description": "The words as plain text per language ({slot} as in text layers), for screen readers and the share caption. Has the template's language."
+    }
+  },
+  "$defs": {
+    "Box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      },
+      "description": "Fractions of the canvas from its top left; x + w and y + h at most 1."
+    },
+    "Source": {
+      "oneOf": [
+        {
+          "$ref": "template.json#/$defs/SlotRef"
+        },
+        {
+          "$ref": "template.json#/$defs/StepRef"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ],
+          "properties": {
+            "file": {
+              "$ref": "template.json#/$defs/FileName"
+            }
+          }
+        }
+      ]
+    },
+    "Color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+    },
+    "FontId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$",
+      "description": "A font from Batiyao's shared fonts, by id (never a file)."
+    },
+    "PhotoLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "box",
+        "source"
+      ],
+      "properties": {
+        "type": {
+          "const": "photo"
+        },
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "length_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Left out: to the end."
+        },
+        "in": {
+          "enum": [
+            "none",
+            "fade",
+            "pop",
+            "slide_up",
+            "typewriter"
+          ],
+          "default": "none",
+          "description": "typewriter is for text."
+        },
+        "out": {
+          "enum": [
+            "none",
+            "fade"
+          ],
+          "default": "none"
+        },
+        "when_missing": {
+          "enum": [
+            "hide",
+            "replace"
+          ],
+          "description": "Required on a layer that draws a slot: hide (the layer disappears) or replace (draw replacement). A person can always hide their name or photo."
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "cutout": {
+          "enum": [
+            "preferred",
+            "never"
+          ],
+          "default": "preferred"
+        },
+        "frame": {
+          "enum": [
+            "circle",
+            "rounded",
+            "none"
+          ],
+          "default": "none",
+          "description": "The frame when cutout is never."
+        },
+        "fallback_frame": {
+          "enum": [
+            "circle",
+            "rounded",
+            "none"
+          ],
+          "description": "The frame when no cut-out is possible; required when cutout is preferred."
+        },
+        "border": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width_px",
+            "color"
+          ],
+          "properties": {
+            "width_px": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 40
+            },
+            "color": {
+              "$ref": "#/$defs/Color"
+            }
+          }
+        },
+        "replacement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ],
+          "properties": {
+            "file": {
+              "$ref": "template.json#/$defs/FileName"
+            }
+          }
+        }
+      }
+    },
+    "TextLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "box",
+        "text",
+        "font",
+        "max_px",
+        "color"
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "length_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Left out: to the end."
+        },
+        "in": {
+          "enum": [
+            "none",
+            "fade",
+            "pop",
+            "slide_up",
+            "typewriter"
+          ],
+          "default": "none",
+          "description": "typewriter is for text."
+        },
+        "out": {
+          "enum": [
+            "none",
+            "fade"
+          ],
+          "default": "none"
+        },
+        "when_missing": {
+          "enum": [
+            "hide",
+            "replace"
+          ],
+          "description": "Required on a layer that draws a slot: hide (the layer disappears) or replace (draw replacement). A person can always hide their name or photo."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "In the template's language, with {key} for a slot's words or a step's text, e.g. \"Happy Diwali, {name}\"."
+        },
+        "font": {
+          "$ref": "#/$defs/FontId"
+        },
+        "min_px": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 400
+        },
+        "max_px": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 400
+        },
+        "max_lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "default": 2
+        },
+        "align": {
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ],
+          "default": "center"
+        },
+        "fit": {
+          "enum": [
+            "shrink",
+            "wrap"
+          ],
+          "default": "shrink",
+          "description": "Long names shrink to min_px, then wrap within max_lines."
+        },
+        "color": {
+          "$ref": "#/$defs/Color"
+        },
+        "pad_top": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200,
+          "default": 0,
+          "description": "Room above a line for marks such as Hindi matras, in canvas pixels."
+        },
+        "pad_bottom": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200,
+          "default": 0,
+          "description": "Room below a line, e.g. Burmese vowel signs."
+        },
+        "scripts": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][a-z]{3}$"
+          },
+          "description": "ISO 15924 scripts it is designed for, e.g. Deva, Mymr, Latn."
+        },
+        "shadow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "color"
+          ],
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "blur_px": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 40
+            },
+            "dx": {
+              "type": "integer",
+              "minimum": -40,
+              "maximum": 40
+            },
+            "dy": {
+              "type": "integer",
+              "minimum": -40,
+              "maximum": 40
+            }
+          }
+        },
+        "replacement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        }
+      }
+    },
+    "PictureLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "box",
+        "source"
+      ],
+      "properties": {
+        "type": {
+          "const": "picture"
+        },
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "length_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Left out: to the end."
+        },
+        "in": {
+          "enum": [
+            "none",
+            "fade",
+            "pop",
+            "slide_up",
+            "typewriter"
+          ],
+          "default": "none",
+          "description": "typewriter is for text."
+        },
+        "out": {
+          "enum": [
+            "none",
+            "fade"
+          ],
+          "default": "none"
+        },
+        "when_missing": {
+          "enum": [
+            "hide",
+            "replace"
+          ],
+          "description": "Required on a layer that draws a slot: hide (the layer disappears) or replace (draw replacement). A person can always hide their name or photo."
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "replacement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ],
+          "properties": {
+            "file": {
+              "$ref": "template.json#/$defs/FileName"
+            }
+          }
+        }
+      }
+    },
+    "VideoLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "box",
+        "source"
+      ],
+      "properties": {
+        "type": {
+          "const": "video"
+        },
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "length_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Left out: to the end."
+        },
+        "in": {
+          "enum": [
+            "none",
+            "fade",
+            "pop",
+            "slide_up",
+            "typewriter"
+          ],
+          "default": "none",
+          "description": "typewriter is for text."
+        },
+        "out": {
+          "enum": [
+            "none",
+            "fade"
+          ],
+          "default": "none"
+        },
+        "when_missing": {
+          "enum": [
+            "hide",
+            "replace"
+          ],
+          "description": "Required on a layer that draws a slot: hide (the layer disappears) or replace (draw replacement). A person can always hide their name or photo."
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "replacement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ],
+          "properties": {
+            "file": {
+              "$ref": "template.json#/$defs/FileName"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/preview/bytes": 500000
+  },
+  "error": "card:"
+}
