@@ -36,12 +36,13 @@ const (
 )
 
 type control struct {
-	home  string
-	port  int
-	token string
-	cur   atomic.Pointer[engine.Engine] // the engine that's running now
-	ops   sync.Mutex                    // one change at a time, like one command at a time
-	logs  *logRing
+	home    string
+	port    int
+	token   string
+	cur     atomic.Pointer[engine.Engine] // the engine that's running now
+	testing sync.Mutex                    // one self-test at a time
+	ops     sync.Mutex                    // one change at a time, like one command at a time
+	logs    *logRing
 }
 
 // controlToken reads the token, or makes one: 32 random bytes, readable
@@ -165,6 +166,8 @@ func (c *control) routes() http.Handler {
 	m.HandleFunc("GET /v1/update", c.checkUpdate)
 	m.HandleFunc("POST /v1/update", c.installUpdate)
 	m.HandleFunc("GET /v1/log", c.streamLog)
+	m.HandleFunc("POST /v1/hold", c.hold)
+	m.HandleFunc("POST /v1/selftest", c.selftest)
 	return m
 }
 
@@ -668,4 +671,104 @@ func (l *logRing) follow() ([]string, chan string, func()) {
 		delete(l.subs, ch)
 		l.mu.Unlock()
 	}
+}
+
+// hold pauses Batiyao's requests to the running engine for as long as the
+// request stays open: "held" once the running requests have finished,
+// then a keep-alive comment every 30 seconds.
+func (c *control) hold(w http.ResponseWriter, r *http.Request) {
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	if e := c.cur.Load(); e != nil {
+		defer e.Hold(r.Context(), s.say)()
+	}
+	s.event("held", map[string]any{"paused": c.cur.Load() != nil})
+	keep := time.NewTicker(30 * time.Second)
+	defer keep.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-keep.C:
+			s.mu.Lock()
+			fmt.Fprint(s.w, ": keep-alive\n\n")
+			s.f.Flush()
+			s.mu.Unlock()
+		}
+	}
+}
+
+// selftest runs a self-test (as `batiyao-engine selftest`) of an enrolled
+// server by name, or of one not added yet by url or command, with the
+// running engine paused meanwhile. Events: "trying" as each call starts,
+// "case" as it ends, "line", and "done" with every result.
+func (c *control) selftest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Server  string            `json:"server"`
+		URL     string            `json:"url"`
+		Command []string          `json:"command"`
+		Headers map[string]string `json:"headers"`
+		Path    string            `json:"path"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil && err != io.EOF {
+		fail(w, 400, "not JSON: "+err.Error())
+		return
+	}
+	if in.URL != "" && len(in.Command) > 0 {
+		fail(w, 400, "give url or command, not both")
+		return
+	}
+	var srv *engine.MCPServer
+	if in.URL != "" || len(in.Command) > 0 {
+		srv = &engine.MCPServer{URL: in.URL, Command: in.Command, Headers: in.Headers, Path: in.Path}
+	}
+	c.testing.Lock() // one self-test at a time
+	defer c.testing.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	if cur := c.cur.Load(); cur != nil {
+		defer cur.Hold(r.Context(), s.say)()
+	}
+	reports, cases, err := e.SelfTestEach(r.Context(), srv, in.Server, func(line string) {
+		if !strings.HasPrefix(line, "Trying ") {
+			s.say(line)
+		}
+	}, func(cr engine.CaseReport, done bool) {
+		if done {
+			s.event("case", cr)
+		} else {
+			s.event("trying", map[string]string{"tool": cr.Tool, "kind": cr.Kind, "model": cr.Model, "case": cr.Case})
+		}
+	})
+	if err != nil {
+		s.event("error", map[string]string{"message": err.Error()})
+		return
+	}
+	passed, all := 0, true
+	for _, t := range reports {
+		all = all && t.Problem == ""
+	}
+	for _, cr := range cases {
+		if cr.OK {
+			passed++
+		} else {
+			all = false
+		}
+	}
+	if reports == nil {
+		reports = []engine.ToolReport{}
+	}
+	if cases == nil {
+		cases = []engine.CaseReport{}
+	}
+	s.event("done", map[string]any{"ok": all, "passed": passed, "total": len(cases), "tools": reports, "cases": cases})
 }

@@ -59,7 +59,8 @@ Closing the connection cancels the work.
 ```
 
 `state` is `waiting_for_identity` (not enrolled yet), `waiting_for_tools`,
-`connecting`, `connected` or `stopped`. `log_path` is empty except on a Mac.
+`connecting`, `connected`, `paused` (a self-test is using this machine,
+from 0.21.0) or `stopped`. `log_path` is empty except on a Mac.
 
 ### `POST /v1/enrol` (stream, from 0.20.0)
 
@@ -175,6 +176,36 @@ file's hash). `done`: `{"updated": true, "version": "0.19.1", "restarts": true}`
 The engine then restarts into it, so the app should reconnect (on Windows
 since 0.21.0 too; earlier engines there answered `restarts: false` and
 took it at the next start).
+
+### `POST /v1/selftest` (stream, from 0.21.0)
+
+Runs a self-test, like `batiyao-engine selftest`: every combination each
+tool claims, each answer checked as Batiyao checks it. The body names an
+enrolled server, `{"server": "my-models"}`, or one not added yet,
+`{"url": "http://127.0.0.1:9100/mcp", "headers": {...}}` or
+`{"command": ["python3", "server.py"], "path": "..."}`; `{}` tests every
+enrolled tool. While it runs the engine pauses Batiyao's requests (as
+`POST /v1/hold`). The stream sends:
+
+- `trying`: `{"tool": "animate", "kind": "video.animate", "model": "wan2.2-flf2v-a14b", "case": "with end_image, frame first"}`
+- `case`: the same with `"ok": true` or `false`, `"problem"`, `"warning"`
+  (for example a video that doesn't open on its picture) and `"seconds"`
+- `line`: `{"text": "..."}`
+- `done`: `{"ok": true, "passed": 5, "total": 5, "tools": [...], "cases": [...]}`;
+  `tools` lists servers or tools that failed before any call (each with a
+  `problem`).
+- `error`: `{"message": "..."}`
+
+One self-test runs at a time; a second waits for the first.
+
+### `POST /v1/hold` (stream, from 0.21.0)
+
+Pauses Batiyao's requests to this engine for as long as the request stays
+open: the engine tells Batiyao it is draining, finishes what it is
+running, then sends `held` (`{"paused": true}`, or `false` when no engine
+is running) and a keep-alive comment every 30 seconds. Closing the
+request ends the hold, and the engine reconnects at once. For a test the
+app runs itself on this machine's GPU.
 
 ### `GET /v1/log` (stream)
 

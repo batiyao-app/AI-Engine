@@ -476,6 +476,15 @@ enrolled tools, `selftest <server>` one server's. It is your own early
 warning: Batiyao checks your tools again when the engine connects, and
 every result.
 
+While selftest runs, this machine's running engine pauses Batiyao's
+requests (engine 0.21.0 and later): it tells Batiyao it is draining,
+finishes what it is running, and reconnects when the test ends. A test and
+a live request never share your GPU, and Batiyao sends that time's
+requests to other machines. `selftest --json` writes one JSON object per
+line for programs: `trying` as each call starts, `case` as it ends (`tool`,
+`kind`, `model`, `case`, `ok`, `problem`, `warning`, `seconds`), `line` for
+anything said, and `done` last with every result, `passed` and `total`.
+
 **Machine names.** A machine's name is `Batiyao-` and 10 letters and digits
 (Crockford: digits and capitals without I, L, O, U), for example
 `Batiyao-7K3MQ9X2TD`. Names given before engine 0.18.0 (4 to 6 characters)

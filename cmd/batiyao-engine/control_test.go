@@ -171,6 +171,14 @@ func TestControlRoutes(t *testing.T) {
 		}
 	}
 
+	// Self-test: with nothing enrolled it says so; url and command are one or the other.
+	if resp, body := call(t, c, "POST", "/v1/selftest", `{}`, nil); resp.StatusCode != 200 || !strings.Contains(body, "event: error") || !strings.Contains(body, "no tools enrolled yet") {
+		t.Errorf("selftest of nothing: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := call(t, c, "POST", "/v1/selftest", `{"url":"http://127.0.0.1:1/mcp","command":["x"]}`, nil); resp.StatusCode != 400 {
+		t.Errorf("selftest of url and command: %d %s", resp.StatusCode, body)
+	}
+
 	// Adding: one of url or command; chatgpt names belong to the adapter.
 	for _, bad := range []string{`{}`, `{"url":"http://127.0.0.1:1/mcp","command":["x"]}`, `{"name":"chatgpt","command":["x"]}`} {
 		if resp, body := call(t, c, "POST", "/v1/tools", bad, nil); resp.StatusCode != 400 {

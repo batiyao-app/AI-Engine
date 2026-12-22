@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -83,11 +84,17 @@ type Engine struct {
 	byID     map[string]EnrolledTool
 	clients  map[string]*mcpClient // local-only stdio servers, by name, started on first use
 	dropConn func()                // ends the current connection to Batiyao
-	http     *http.Client
-	mu       sync.Mutex
-	inflight map[string]context.CancelFunc
-	slots    chan struct{} // one per request it may run at once
-	state    atomic.Value  // State: what the running engine is doing now
+	// holds pause Batiyao's requests while a self-test runs (Hold);
+	// drainConn drains and ends the current connection for one.
+	holdMu    sync.Mutex
+	holds     int
+	unheld    chan struct{}
+	drainConn func(context.Context)
+	http      *http.Client
+	mu        sync.Mutex
+	inflight  map[string]context.CancelFunc
+	slots     chan struct{} // one per request it may run at once
+	state     atomic.Value  // State: what the running engine is doing now
 	// OnLock, if set, runs once Run holds the machine's run lock: this is
 	// the engine that serves (the control API starts here).
 	OnLock func(*Engine)
@@ -388,11 +395,19 @@ func (e *Engine) run(ctx context.Context) error {
 	defer keepAwake()()
 	backoff := time.Second
 	for ctx.Err() == nil {
+		e.waitUnheld(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
 		start := time.Now()
 		e.state.Store(StateConnecting)
 		err := e.session(ctx, cert)
 		if ctx.Err() != nil {
 			return nil
+		}
+		if errors.Is(err, errPaused) || e.held() != nil {
+			backoff = time.Second
+			continue // waits for the hold to end, then reconnects at once
 		}
 		log.Printf("connection ended: %v", err)
 		if time.Since(start) > time.Minute {
@@ -418,7 +433,9 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	u, _ := url.Parse(e.cfg.Server)
 	u.Scheme = "wss"
 	u.Path = "/api/v1/engine/connect"
-	d := websocket.Dialer{TLSClientConfig: protocol.ClientTLS(u.Hostname()), HandshakeTimeout: 20 * time.Second}
+	tlsCfg := protocol.ClientTLS(u.Hostname())
+	tlsCfg.RootCAs = batiyaoRoots
+	d := websocket.Dialer{TLSClientConfig: tlsCfg, HandshakeTimeout: 20 * time.Second}
 	conn, _, err := d.DialContext(ctx, u.String(), nil)
 	if err != nil {
 		return err
@@ -427,6 +444,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	e.mu.Lock()
 	e.dropConn = func() { _ = conn.Close() }
 	e.mu.Unlock()
+	paused := make(chan struct{})
 	maxCall, _ := e.MaxCall()
 	conn.SetReadLimit(maxCall) // a task carries the person's files inline; Batiyao sends nothing larger
 	var wmu sync.Mutex
@@ -457,6 +475,30 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	log.Printf("connected to Batiyao as %s", welcome.Name)
 	e.state.Store(StateConnected)
 	defer e.state.Store(StateConnecting)
+	// A hold drains like a stop, but only this connection: Batiyao sends
+	// nothing new, the running requests finish, then it closes.
+	var pauseOnce sync.Once
+	pause := func(hctx context.Context) {
+		pauseOnce.Do(func() {
+			_ = send(protocol.Frame{Type: protocol.FrameDrain, Time: time.Now().Unix()})
+			e.drainWait(hctx)
+			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "paused for a self-test"), time.Now().Add(5*time.Second))
+			close(paused)
+			_ = conn.Close()
+		})
+	}
+	e.holdMu.Lock()
+	e.drainConn = pause
+	alreadyHeld := e.holds > 0
+	e.holdMu.Unlock()
+	defer func() {
+		e.holdMu.Lock()
+		e.drainConn = nil
+		e.holdMu.Unlock()
+	}()
+	if alreadyHeld {
+		go pause(ctx) // held while this connection was being made
+	}
 	// Tasks don't stop with the process's stop signal: on it the instance
 	// tells Batiyao it is draining, finishes what it has (up to DrainFor),
 	// and only then closes. Batiyao sends a draining instance nothing new
@@ -489,6 +531,11 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 		var f protocol.Frame
 		if err := conn.ReadJSON(&f); err != nil {
+			select {
+			case <-paused:
+				return errPaused
+			default:
+			}
 			return err
 		}
 		switch f.Type {
@@ -553,6 +600,10 @@ func (e *Engine) reconnect() {
 		drop()
 	}
 }
+
+// batiyaoRoots are the CAs trusted for Batiyao's address: nil, the
+// system's (tests trust a local fake of Batiyao).
+var batiyaoRoots *x509.CertPool
 
 // DrainFor is how long a stopping instance keeps working on what it has.
 // A video can take several minutes; the service managers' stop timeouts in

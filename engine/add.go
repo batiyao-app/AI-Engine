@@ -23,13 +23,13 @@ var (
 
 // ToolReport is what `add` and `check` found about one tool.
 type ToolReport struct {
-	Tool    string
-	Kind    string
-	Model   string
-	Host    string // _meta batiyao/host as declared; "" for this machine
-	OK      bool
-	Problem string
-	Seconds float64
+	Tool    string  `json:"tool"`
+	Kind    string  `json:"kind"`
+	Model   string  `json:"model"`
+	Host    string  `json:"host,omitempty"` // _meta batiyao/host as declared; "" for this machine
+	OK      bool    `json:"ok"`
+	Problem string  `json:"problem,omitempty"`
+	Seconds float64 `json:"seconds,omitempty"`
 }
 
 // Add connects to a supplier's MCP server, checks every tool tagged with a

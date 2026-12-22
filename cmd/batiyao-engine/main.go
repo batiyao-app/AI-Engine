@@ -46,7 +46,7 @@ const usage = `usage:
                                                           --device-code: a code on any device (not Sign in with ChatGPT; see its warning);
                                                           --refresh: enrol the account's tools again from its saved sign-in
   batiyao-engine check                  try every enrolled tool with a sample request
-  batiyao-engine selftest [<server> | [--header "K: V"]... <url> | -- <command>]
+  batiyao-engine selftest [--json] [<server> | [--header "K: V"]... <url> | -- <command>]
                                         try each tool with every combination of inputs it claims
                                         (each optional input with and without, each list at 1 and at
                                         its limit, every frame), checked as Batiyao checks results;
@@ -140,27 +140,7 @@ func main() {
 		}
 		fmt.Println(applied)
 	case "selftest":
-		var srv *engine.MCPServer
-		name := ""
-		args := os.Args[2:]
-		if len(args) == 1 && args[0] != "--" && !strings.HasPrefix(args[0], "http://") && !strings.HasPrefix(args[0], "https://") {
-			name = args[0]
-		} else if len(args) > 0 {
-			s, _, err := parseAdd(args)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err, "\n\n"+usage)
-				os.Exit(2)
-			}
-			srv = &s
-		}
-		reports, cases, err := e.SelfTest(ctx, srv, name, say)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		if !printSelfTest(reports, cases) {
-			os.Exit(1)
-		}
+		selftest(ctx, e, os.Args[2:])
 	case "check":
 		reports, err := e.Check(ctx, say)
 		if err != nil {

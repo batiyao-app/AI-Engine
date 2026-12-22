@@ -13,14 +13,14 @@ import (
 // CaseReport is one self-test call: a tool tried with one combination of
 // the inputs it claims (spec.Cases).
 type CaseReport struct {
-	Tool    string
-	Kind    string
-	Model   string
-	Case    string
-	OK      bool
-	Problem string
-	Warning string
-	Seconds float64
+	Tool    string  `json:"tool"`
+	Kind    string  `json:"kind"`
+	Model   string  `json:"model"`
+	Case    string  `json:"case"`
+	OK      bool    `json:"ok"`
+	Problem string  `json:"problem,omitempty"`
+	Warning string  `json:"warning,omitempty"`
+	Seconds float64 `json:"seconds"`
 }
 
 // SelfTest tries tools with every combination of inputs they claim, each
@@ -31,6 +31,15 @@ type CaseReport struct {
 // when name isn't "". The supplier's own early warning: Batiyao checks
 // again at hello and on every result.
 func (e *Engine) SelfTest(ctx context.Context, srv *MCPServer, name string, say func(string)) ([]ToolReport, []CaseReport, error) {
+	return e.SelfTestEach(ctx, srv, name, say, nil)
+}
+
+// SelfTestEach is SelfTest telling each as every call starts (done false,
+// the case named) and ends (done true, with its outcome).
+func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, say func(string), each func(r CaseReport, done bool)) ([]ToolReport, []CaseReport, error) {
+	if each == nil {
+		each = func(CaseReport, bool) {}
+	}
 	type job struct {
 		srv   MCPServer
 		tool  EnrolledTool
@@ -72,14 +81,14 @@ func (e *Engine) SelfTest(ctx context.Context, srv *MCPServer, name string, say 
 	}
 	var cases []CaseReport
 	for _, j := range jobs {
-		cases = append(cases, e.runCases(ctx, j.srv, j.tool, j.hosts, say)...)
+		cases = append(cases, e.runCases(ctx, j.srv, j.tool, j.hosts, say, each)...)
 	}
 	return reports, cases, nil
 }
 
 // runCases calls one tool with each of its cases: on one session for a
 // local stdio server with only local tools, else a new session per call.
-func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, hosts []string, say func(string)) []CaseReport {
+func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, hosts []string, say func(string), each func(CaseReport, bool)) []CaseReport {
 	head := CaseReport{Tool: t.Name, Kind: t.Kind, Model: t.Model}
 	cs, err := e.spec.Cases(t.Kind, first(t.Languages), t.InputSchema)
 	if t.Kind == spec.TemplateKind {
@@ -102,6 +111,7 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 		r := head
 		r.Case = cs.Name
 		say(fmt.Sprintf("Trying %s (%s): %s...", t.Name, t.Kind, cs.Name))
+		each(r, false)
 		tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		start := time.Now()
 		var raw []byte
@@ -131,6 +141,7 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			r.Warning = frameWarning(ctx, t.Kind, cs.Arguments, files)
 		}
 		r.OK = r.Problem == ""
+		each(r, true)
 		out = append(out, r)
 		if ctx.Err() != nil {
 			break
