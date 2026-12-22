@@ -184,7 +184,16 @@
     },
     "cover": {
       "$ref": "#/$defs/Plate",
-      "description": "A clean plate: the design without the person's photo or name, at the layout's still_at_ms. Free to see. At most 100 KB."
+      "properties": {
+        "mime_type": {
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        }
+      },
+      "description": "A clean plate, always a picture (PNG, JPEG or WebP): the design without the person's photo or name, at the layout's still_at_ms (a supplier's template without a layout: its own clean frame, with no default words). Free to see. At most 100 KB."
     },
     "preview": {
       "$ref": "#/$defs/Plate",
@@ -351,7 +360,7 @@
         "type",
         "properties"
       ],
-      "description": "A JSON Schema object, exactly like a tool's inputSchema (a supplier's template tool uses it as its inputSchema), with only the Tool Spec's common types. Each property says its type and label in x-batiyao-slot. In a zero-step template no photo or name slot is required: a name-only make and a photo-hidden make always work.",
+      "description": "A JSON Schema object, exactly like a tool's inputSchema (a supplier's template tool uses it as its inputSchema), with only the Tool Spec's common types. Each property says its type and label in x-batiyao-slot. In a zero-step template Batiyao hosts, no photo or name slot is required: a name-only make and a photo-hidden make always work. A supplier's card may require any slot (it's their tool). Lengths count Unicode code points.",
       "properties": {
         "type": {
           "const": "object"

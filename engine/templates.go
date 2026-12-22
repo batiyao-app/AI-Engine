@@ -53,6 +53,29 @@ func checkTemplateResult(ctx context.Context, card json.RawMessage, result json.
 		return fmt.Sprintf("the video is %d by %d; the card's output is %d by %d", v.width, v.height, width, height), ""
 	case v.seconds > float64(maxSeconds)+0.5:
 		return fmt.Sprintf("the video is %.1f s; the card's max_seconds is %d", v.seconds, maxSeconds), ""
+	case len(v.audio) > 0 && s.TemplateMusic(card) == "none":
+		return "the card's music is none, which means no sound track at all; this video has one", ""
 	}
 	return encodingProblem(v, files[0].Data), ""
+}
+
+// listsModel says whether a tool's inputSchema takes model.
+func listsModel(schema json.RawMessage) bool {
+	var s struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	_ = json.Unmarshal(schema, &s)
+	_, ok := s.Properties["model"]
+	return ok
+}
+
+// withModel adds model to a call's arguments.
+func withModel(args json.RawMessage, model string) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal(args, &m) != nil {
+		return args
+	}
+	m["model"] = model
+	b, _ := json.Marshal(m)
+	return b
 }

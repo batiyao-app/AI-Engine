@@ -314,7 +314,11 @@ price. Its card (`_meta` `batiyao/template`) says the slots, the output and
 the free cover and preview; its `inputSchema` is the card's slots and its
 `batiyao/model` the card's id. The engine checks the card and sends it to
 Batiyao with the tool, and a new template tool is reviewed before it is
-listed. Only adults are sent template tools. See
+listed. Only adults are sent template tools. Return exactly one file of the
+first type the card lists, and no text. Never draw the "Template by" credit
+or the AI label: the app shows both outside the picture. `UNSUPPORTED` from
+a template tool means that the person sees "This template can't do that
+right now", nothing is charged, and no other tool is tried. See
 [capabilities/template.md](capabilities/template.md).
 
 ## 3. Calls

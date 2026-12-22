@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/cover/mime_type": "video/mp4"
+  },
+  "error": "/cover/mime_type"
+}

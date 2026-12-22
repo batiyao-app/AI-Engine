@@ -92,7 +92,11 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 	head := CaseReport{Tool: t.Name, Kind: t.Kind, Model: t.Model}
 	cs, err := e.spec.Cases(t.Kind, first(t.Languages), t.InputSchema)
 	if t.Kind == spec.TemplateKind {
-		cs, err = e.spec.TemplateCases(t.Template)
+		if cs, err = e.spec.TemplateCases(t.Template); err == nil && listsModel(t.InputSchema) {
+			for i := range cs {
+				cs[i].Arguments = withModel(cs[i].Arguments, t.Model) // the template's id
+			}
+		}
 	}
 	if err != nil {
 		head.Problem = err.Error()

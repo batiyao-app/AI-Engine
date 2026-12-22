@@ -328,12 +328,12 @@ Since 1.7. One card ([`template.json`](v1/template.json)) describes a template B
 
 - **Who and what:** `id` (`tpl_…`), `version` (raised on every change), `author` (`batiyao` or `engine`, with a display name), `title` and `description` per language, and `language`, the language of the template's own words.
 - **When and where:** `occasions` from Batiyao's calendar, with a `window` of days before and after; `regions` (ISO 3166-1 alpha-2). Neither means evergreen and everywhere. `variants` links a free greeting to its AI version (`moving`) and back (`still`).
-- **Slots:** a JSON Schema object exactly like a tool's inputSchema, with only the common types (picture, text, audio, video files). Each property says its type, label and default in `x-batiyao-slot`. A default is `profile_photo`, `profile_name`, or editable words per language. In a template without steps, the photo and the name are never required: a name-only make and a photo-hidden make always work.
+- **Slots:** a JSON Schema object exactly like a tool's inputSchema, with only the common types (picture, text, audio, video files). Each property says its type, label and default in `x-batiyao-slot`. A default is `profile_photo`, `profile_name`, or editable words per language. In a template Batiyao hosts without steps, the photo and the name are never required: a name-only make and a photo-hidden make always work. A supplier's card may require any slot (it's their tool). The phone fills defaults before sending, in the person's app language, falling back to the card's language; Batiyao doesn't fill them. A slot left out is absent. On the card, file slots are links (`{url, mime_type, name}`, as apps send them); a supplier's tool receives them inline (`{data, mime_type, name}`), as for kinds. Lengths count Unicode code points: a name in an Indic script shows fewer letters than its number suggests.
 - **Steps** (Batiyao-hosted only): engine requests run one at a time, each at its own price. Each input is `{"slot": key}`, `{"step": id}` (an earlier step's result) or a literal.
 - **Output:** a video is 720 by 1280 with `max_seconds` (at most 90), and may also list picture types for its picture version. A picture states its own size, at most 2048 on the long side.
-- **Free to see:** `cover` (a picture, at most 100 KB) and `preview` (a loop or a still, at most 400 KB) are clean plates without the person's photo or name, which the phone draws over them. `example`, a finished sample, is optional.
+- **Free to see:** `cover` (always a picture, PNG, JPEG or WebP, at most 100 KB) and `preview` (a loop or a still, at most 400 KB, and may be an MP4) are clean plates without the person's photo or name, which the phone draws over them. A supplier's template without a layout has its own clean frame as the cover, with no default words. `example`, a finished sample, is optional.
 - **Price:** `fee_millis` for a template Batiyao hosts (0 is free; Batiyao's platform fee is added above 0). A supplier's template is priced by its tool's price.
-- **Music:** `batiyao_library`, `author_owned` (a supplier's needs a `credit`) or `none`.
+- **Music:** `batiyao_library`, `author_owned` (a supplier's needs a `credit`) or `none` (no sound track at all).
 - **audience** is Batiyao's to write, never the author's: `adults` when any step is an engine kind or for a supplier's template, otherwise `all`.
 
 A template Batiyao hosts is drawn on the phone from a layout ([`layout.json`](v1/layout.json), `batiyao-layout/1`):
@@ -345,7 +345,7 @@ A template Batiyao hosts is drawn on the phone from a layout ([`layout.json`](v1
 
 Fonts are Batiyao's shared fonts ([`font.json`](v1/font.json)), named by id and licensed OFL-1.1 or Apache-2.0. A package (every file the layout names) is at most 10 MB.
 
-The `spec` package checks them: `CheckTemplate`, `CheckLayout`, `CheckTemplateInputs`, `CheckTemplateTool` and `CheckTemplateOutput`. It also gives `TemplateAudience`, `TemplateInputSchema`, `LayoutFiles`, `TemplateCases` and `PreviewOverlay`, which lists the layers that draw the person's photo or words at the cover's frame, for listings. Samples are in [`v1/samples/templates/`](v1/samples/templates/).
+The `spec` package checks them: `CheckTemplate`, `CheckLayout`, `CheckTemplateInputs`, `CheckTemplateTool` (the tool's constraints equal the card's: lengths, list sizes, enums, required slots) and `CheckTemplateOutput` (exactly one file of an output type, and no text). `TemplateMusic` gives the card's music source. It also gives `TemplateAudience`, `TemplateInputSchema`, `LayoutFiles`, `TemplateCases` and `PreviewOverlay`, which lists the layers that draw the person's photo or words at the cover's frame, for listings. Samples are in [`v1/samples/templates/`](v1/samples/templates/).
 
 ## Voices
 

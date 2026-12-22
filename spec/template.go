@@ -123,8 +123,9 @@ func (s *Spec) parseCard(raw []byte) (*card, error) {
 
 // CheckTemplate says whether a card, as its author sends it, can be listed:
 // the schema, then the rules it can't say. The slots use only the common
-// types, each as its x-batiyao-slot says; in a zero-step template the photo
-// and the name are never required. A supplier's card has no steps, layout
+// types, each as its x-batiyao-slot says; in a zero-step template Batiyao
+// hosts the photo and the name are never required (a supplier's card may
+// require any slot: it's their tool). A supplier's card has no steps, layout
 // or fee (its tool's price is its price) and its music is Batiyao's
 // library's or its own with a credit. Steps are engine kinds whose inputs
 // come from slots, earlier steps or literals, and make valid requests. A
@@ -825,27 +826,33 @@ func (s *Spec) CheckTemplateTool(cardRaw []byte, model string, toolSchema json.R
 	}
 	c, _ := s.parseCard(cardRaw)
 	if c.Author.Type != "engine" {
-		return errors.New("a template tool's card has author type engine")
+		return fmt.Errorf(`a template tool's card says author.type "engine" (a supplier's template); this one says %q`, c.Author.Type)
 	}
 	if model != c.ID {
 		return fmt.Errorf("batiyao/model is %q; a template tool's model is its card's id, %s", model, c.ID)
 	}
-	var got struct {
-		Properties map[string]struct {
-			MaxItems *int `json:"maxItems"`
-		} `json:"properties"`
-		Required []string `json:"required"`
+	var got, want struct {
+		Properties map[string]map[string]json.RawMessage `json:"properties"`
+		Required   []string                              `json:"required"`
 	}
 	if err := json.Unmarshal(toolSchema, &got); err != nil {
 		return fmt.Errorf("inputSchema is not a JSON object: %v", err)
 	}
-	for k, d := range c.Slots.Properties {
+	var whole struct {
+		Slots json.RawMessage `json:"slots"`
+	}
+	_ = json.Unmarshal(cardRaw, &whole)
+	_ = json.Unmarshal(whole.Slots, &want)
+	for _, k := range sortedSlotKeys(c) {
 		p, ok := got.Properties[k]
-		switch {
-		case !ok:
+		if !ok {
 			return fmt.Errorf("inputSchema lacks slot %s", k)
-		case d.list() && (p.MaxItems == nil || *p.MaxItems != *d.MaxItems):
-			return fmt.Errorf("inputSchema's %s takes a different number of items than the card says", k)
+		}
+		// The constraints are the card's; descriptions may differ.
+		for _, kw := range []string{"minLength", "maxLength", "minItems", "maxItems", "enum"} {
+			if !sameJSON(p[kw], want.Properties[k][kw]) {
+				return fmt.Errorf("inputSchema's %s has %s %s; the card's slot has %s", k, kw, orNone(p[kw]), orNone(want.Properties[k][kw]))
+			}
 		}
 	}
 	for k := range got.Properties {
@@ -860,6 +867,25 @@ func (s *Spec) CheckTemplateTool(cardRaw []byte, model string, toolSchema json.R
 		return fmt.Errorf("inputSchema requires %v; the card's slots require %v", a, b)
 	}
 	return nil
+}
+
+func sameJSON(a, b json.RawMessage) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return len(a) == len(b)
+	}
+	var x, y any
+	_ = json.Unmarshal(a, &x)
+	_ = json.Unmarshal(b, &y)
+	xb, _ := json.Marshal(x)
+	yb, _ := json.Marshal(y)
+	return bytes.Equal(xb, yb)
+}
+
+func orNone(v json.RawMessage) string {
+	if len(v) == 0 {
+		return "none"
+	}
+	return string(v)
 }
 
 // TemplateCases are the calls selftest makes to a template tool: with no
@@ -969,6 +995,12 @@ func (s *Spec) CheckTemplateOutput(cardRaw []byte, result json.RawMessage, fs []
 	if err != nil {
 		return err
 	}
+	var r struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(result, &r) == nil && r.Text != "" {
+		return errors.New("a template's result is one file and no text items")
+	}
 	f := fs[0]
 	if !slices.Contains(c.Output.MimeTypes, f.MimeType) {
 		return fmt.Errorf("the result is %s; the card's output is %v", f.MimeType, c.Output.MimeTypes)
@@ -983,6 +1015,16 @@ func (s *Spec) CheckTemplateOutput(cardRaw []byte, result json.RawMessage, fs []
 		}
 	}
 	return nil
+}
+
+// TemplateMusic is a card's music source: batiyao_library, author_owned
+// or none (no sound track at all).
+func (s *Spec) TemplateMusic(cardRaw []byte) string {
+	c, err := s.parseCard(cardRaw)
+	if err != nil {
+		return ""
+	}
+	return c.Music.Source
 }
 
 // TemplateOutput is a card's promised output: its types, size and, for a

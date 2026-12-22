@@ -6,17 +6,20 @@ Since 1.7. Make a template's result on the supplier's machine: the person's slot
 
 ## What good work is
 
-One finished picture or video that looks like the template's cover and preview, with the person's photo, name and words where the card says, made the same way every time. A template must work with less: the person may leave out every slot the card doesn't require (selftest makes each such call). No AI in the result unless the person asked for it with this template.
+One finished picture or video that looks like the template's cover and preview, with the person's photo, name and words where the card says, made the same way every time. Your card may require slots: it's your tool (the sample requires the name). Only a template Batiyao hosts with no steps never requires the photo or the name. Every slot the card doesn't require may be left out, and selftest makes each such call. A slot left out is simply absent, and the tool doesn't draw it. The phone fills a slot's default before sending, in the person's app language, falling back to the card's language; Batiyao doesn't fill defaults. No AI in the result unless the person asked for it with this template.
+
+Never draw "Template by <name>" or the AI label, and leave no room for them. The app shows the credit in its own UI and in the caption, and shows "Made with AI" outside the picture for a result with AI in it. The engine writes Batiyao's AI marker into every result file.
 
 ## Your MCP tool
 
 A template is one tool. Write its card ([template.json](../../spec/v1/template.json), described in [the spec README](../../spec/README.md#templates)) with `author.type` `engine` and no steps, layout or fee, then:
 
 - `_meta`: `batiyao/kind` `template`, `batiyao/model` the card's `id`, and `batiyao/template` the card itself.
-- `inputSchema`: the card's `slots` (the same inputs, the same required ones, the same list caps; files arrive inline as `{data, mime_type, name}`). `model` is optional: list it only if you want the template's id.
+- `inputSchema`: the card's `slots`: the same inputs, the same required ones and the same constraints (`minLength`, `maxLength`, `minItems`, `maxItems`, `enum`); only descriptions may differ. The card's file slots are links (`{url, mime_type, name}`, as apps send them); your tool receives files inline as `{data, mime_type, name}`, as for every kind. Lengths count Unicode code points, as JSON Schema does, so a name in an Indic script shows fewer letters than its number suggests; Batiyao's own cards allow 40. `model` is optional: list it only if you want the template's id, and selftest then sends it.
+- `batiyao/languages`, if you give it, is the language of the template's words.
 - Price: your tool's one price per request (the card has no fee). Batiyao adds its platform fee.
-- Cover and preview: clean plates (no photo or name) at any https URL. Batiyao copies both into its own storage at review and serves only its copies; a changed URL or card is a new version, reviewed again.
-- Music: Batiyao's library's, or your own with a `credit`, or none.
+- Cover and preview: clean plates (no photo or name) at any https URL. The cover is always a picture (PNG, JPEG or WebP): your own clean frame, with no default words. The preview may be an MP4. Batiyao copies both into its own storage at review and serves only its copies; a changed URL or card is a new version, reviewed again.
+- Music: Batiyao's library's, or your own with a `credit`, or `none`: no sound track at all.
 - A new template tool is reviewed before it is listed, and only adults are sent it.
 
 Run `batiyao-engine selftest` first: it checks the card and calls the tool with no optional slots, with each one alone and with all of them, and with each list at its fewest and most items, then checks every result against the card's `output` (a video's size and length with ffprobe).
@@ -276,7 +279,7 @@ The sample card's tool:
 
 ## What to return
 
-One file of a type the card's `output` lists, at its size: a video as a `resource` content item (at most `max_seconds` long), a picture as an `image` item. Batiyao checks the file's actual bytes against its type.
+Exactly one file of a type the card's `output` lists, at its size, and no text items: a video as a `resource` blob (at most `max_seconds` long), a picture as an `image` item. There is no way yet to ask for a template's picture version, so return the first type the card lists. Batiyao checks the file's actual bytes against its type.
 
 ## Example
 
@@ -313,4 +316,4 @@ The call, with every slot:
 }
 ```
 
-Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.
+Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you. `UNSUPPORTED` from a template tool means that the person sees "This template can't do that right now", nothing is charged, and no other tool is tried.

@@ -108,8 +108,20 @@ func TestTemplateSamples(t *testing.T) {
 	if err := s.CheckTemplateTool(kite, "tpl_kite_festival", []byte(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`)); err == nil {
 		t.Error("an inputSchema without the card's photo accepted")
 	}
-	if err := s.CheckTemplateTool(card, "tpl_diwali_lamps_01", schema); err == nil {
-		t.Error("a Batiyao card accepted for a tool")
+	if err := s.CheckTemplateTool(card, "tpl_diwali_lamps_01", schema); err == nil || !strings.Contains(err.Error(), `this one says "batiyao"`) {
+		t.Errorf("a Batiyao card for a tool: %v", err)
+	}
+	// The constraints are the card's: a longer name isn't the same tool.
+	looser := strings.Replace(string(schema), `"maxLength":40`, `"maxLength":80`, 1)
+	if looser == string(schema) {
+		t.Fatal("the sample's name has no maxLength 40")
+	}
+	if err := s.CheckTemplateTool(kite, "tpl_kite_festival", json.RawMessage(looser)); err == nil || !strings.Contains(err.Error(), "maxLength 80; the card's slot has 40") {
+		t.Errorf("a tool with a longer name: %v", err)
+	}
+	described := strings.Replace(string(schema), `"What the person asked for, in their own words."`, `"Your name, as it should appear."`, 1)
+	if err := s.CheckTemplateTool(kite, "tpl_kite_festival", json.RawMessage(described)); err != nil {
+		t.Errorf("another description refused: %v", err)
 	}
 	if err := s.CheckToolSchema(TemplateKind, schema); err == nil {
 		t.Error("a template tool checked without its card")
@@ -134,6 +146,14 @@ func TestTemplateSamples(t *testing.T) {
 	result := json.RawMessage(`{"kind":"template","spec":"1.7","model":{"name":"x","version":"1","hash":"sha256:` + strings.Repeat("0", 64) + `"}}`)
 	if err := s.CheckTemplateOutput(birthday, result, []ResultFile{{Name: "a.png", MimeType: "image/png", Data: png}}); err == nil || !strings.Contains(err.Error(), "1080 by 1350") {
 		t.Errorf("a 512 by 512 picture: %v", err)
+	}
+	// One file and no text.
+	withText := json.RawMessage(strings.Replace(string(result), `"spec":"1.7"`, `"spec":"1.7","text":"Here is your card!"`, 1))
+	if err := s.CheckTemplateOutput(birthday, withText, []ResultFile{{Name: "a.png", MimeType: "image/png", Data: png}}); err == nil || !strings.Contains(err.Error(), "no text") {
+		t.Errorf("a result with text: %v", err)
+	}
+	if got := s.TemplateMusic(kite); got != "author_owned" {
+		t.Errorf("music %q", got)
 	}
 }
 
