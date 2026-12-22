@@ -2,7 +2,7 @@
 
 Change the person's picture by a prompt: restyle, change, extend, upscale or remove the background.
 
-**Family:** image · **Priced per:** image
+**Family:** image · **Priced per:** request
 
 ## What good work is
 

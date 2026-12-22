@@ -2,7 +2,7 @@
 
 Since 1.2. The person in the picture performs the movements of the video (motion copy).
 
-**Family:** video · **Priced per:** second · **Since spec:** 1.2
+**Family:** video · **Priced per:** request · **Since spec:** 1.2
 
 ## What good work is
 

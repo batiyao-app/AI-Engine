@@ -2,7 +2,7 @@
 
 Write text from a prompt: answers, writing, captions.
 
-**Family:** text · **Priced per:** 1000 tokens
+**Family:** text · **Priced per:** request
 
 ## What good work is
 

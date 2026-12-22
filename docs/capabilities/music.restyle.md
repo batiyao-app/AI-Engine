@@ -2,7 +2,7 @@
 
 Give the person's own track, or one from Batiyao's music library, a new style or new vocals.
 
-**Family:** music · **Priced per:** second
+**Family:** music · **Priced per:** request
 
 ## What good work is
 

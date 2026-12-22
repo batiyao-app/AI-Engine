@@ -2,7 +2,7 @@
 
 Since 1.3. Remake one stretch of the person's track (3 to 90 seconds); the rest stays identical.
 
-**Family:** music · **Priced per:** second · **Since spec:** 1.3
+**Family:** music · **Priced per:** request · **Since spec:** 1.3
 
 ## What good work is
 

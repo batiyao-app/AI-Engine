@@ -2,7 +2,7 @@
 
 Read text aloud in the person's own voice. The sample is recorded live in the Batiyao app; never an uploaded clip of someone else.
 
-**Family:** audio · **Priced per:** 100 characters
+**Family:** audio · **Priced per:** request
 
 ## What good work is
 

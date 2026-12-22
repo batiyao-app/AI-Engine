@@ -2,7 +2,7 @@
 
 Since 1.2. A person in the picture speaks or sings the recording, lip-synced; the recording is the soundtrack. One or two speakers.
 
-**Family:** video · **Priced per:** second · **Since spec:** 1.2
+**Family:** video · **Priced per:** request · **Since spec:** 1.2
 
 ## What good work is
 

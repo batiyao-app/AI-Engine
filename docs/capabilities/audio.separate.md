@@ -2,7 +2,7 @@
 
 Split the person's own track into vocals, drums, bass and other.
 
-**Family:** audio · **Priced per:** minute
+**Family:** audio · **Priced per:** request
 
 ## What good work is
 

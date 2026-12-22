@@ -2,7 +2,7 @@
 
 Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video makes its own opening shot.
 
-**Family:** video · **Priced per:** second
+**Family:** video · **Priced per:** request
 
 ## What good work is
 

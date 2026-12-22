@@ -169,8 +169,8 @@ func TestOptionalInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Version != Version || Version != "1.5" {
-		t.Fatalf("spec %s, package %s; want 1.5", s.Version, Version)
+	if s.Version != Version || Version != "1.6" {
+		t.Fatalf("spec %s, package %s; want 1.6", s.Version, Version)
 	}
 	for _, k := range s.Kinds() {
 		got := strings.Join(s.OptionalInputs(k.Kind), ",")
@@ -427,6 +427,26 @@ func TestNoKindMixesFramesAndReferences(t *testing.T) {
 		_, end := m.Properties["end_image"]
 		if refs && (frame || end) {
 			t.Errorf("%s has reference_images and a frame input", k.Kind)
+		}
+	}
+}
+
+// Owner, 2026-12-22: "Video priced per request". Batiyao has always charged
+// one price per request, so every kind says so, in index.json and in its
+// own file.
+func TestPricePerRequest(t *testing.T) {
+	s, _ := Load()
+	for _, k := range s.Kinds() {
+		d, _ := s.MCPKind(k.Kind)
+		file, _ := files.ReadFile("v1/" + k.Schema)
+		var x struct {
+			X struct {
+				PriceUnit string `json:"price_unit"`
+			} `json:"x-batiyao"`
+		}
+		_ = json.Unmarshal(file, &x)
+		if k.PriceUnit != "request" || d.PriceUnit != "request" || x.X.PriceUnit != "request" {
+			t.Errorf("%s: price_unit %q in index.json, %q in its file; want request", k.Kind, k.PriceUnit, x.X.PriceUnit)
 		}
 	}
 }

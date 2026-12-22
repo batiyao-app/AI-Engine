@@ -2,7 +2,7 @@
 
 Since 1.3. Add one new part to the person's track (a bass line, strings, a backing vocal...).
 
-**Family:** music · **Priced per:** second · **Since spec:** 1.3
+**Family:** music · **Priced per:** request · **Since spec:** 1.3
 
 ## What good work is
 

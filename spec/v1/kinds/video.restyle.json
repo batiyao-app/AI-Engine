@@ -6,7 +6,7 @@
   "x-batiyao": {
     "family": "video",
     "reference": true,
-    "price_unit": "second",
+    "price_unit": "request",
     "output": {
       "text": false,
       "files": 1,

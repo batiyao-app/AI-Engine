@@ -20,8 +20,9 @@ import (
 // 1.3 added music.repaint, music.layer, music.accompany and music details;
 // 1.4 added optional inputs (x-batiyao-optional), first video.animate's
 // end_image; 1.5 added per-tool limits on optional lists (maxItems), first
-// video.generate's reference_images.
-const Version = "1.5"
+// video.generate's reference_images; 1.6 prices every kind per request
+// (price_unit "request"), as Batiyao always charged.
+const Version = "1.6"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.

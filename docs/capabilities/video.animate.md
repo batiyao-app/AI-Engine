@@ -1,12 +1,12 @@
 # video.animate
 
-Animate the person's picture into a short video: the picture as its first or last frame, or, with end_image, a video that starts on the picture and ends on the second one.
+Animate the person's picture into a short video that opens on the picture itself (or closes on it, with frame last), or, with end_image, opens on the picture and closes on the second one. The pictures are literal frames, not references for who appears: a model that only uses pictures as references (reference-to-video) belongs in video.generate with reference_images.
 
-**Family:** video · **Priced per:** second
+**Family:** video · **Priced per:** request
 
 ## What good work is
 
-Animate the person's picture into a `duration_s` second MP4, the picture as its `frame` (first or last). With `end_image`, the video starts on `image` and ends on `end_image` (`frame` is then `first` or left out). Keep the person's look.
+Animate the person's picture into a `duration_s` second MP4. The picture is a literal frame: the video opens on that picture itself (or closes on it, with `frame` last), not on a new shot of who is in it. With `end_image`, the video opens on `image` and closes on `end_image` (`frame` is then `first` or left out). Keep the person's look. A model that only uses pictures as references for who appears (reference-to-video) doesn't belong here: offer it as `video.generate`, listing `reference_images`.
 
 ## Your MCP tool
 
@@ -31,7 +31,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
     },
     "end_image": {
       "additionalProperties": false,
-      "description": "Since 1.4. The picture the video ends on; it starts on image. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it.",
+      "description": "Since 1.4. The video's literal last frame: it opens on image and closes on this picture itself. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it.",
       "properties": {
         "data": {
           "contentEncoding": "base64",
@@ -59,7 +59,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
     },
     "frame": {
       "default": "first",
-      "description": "Which frame image is. With end_image, only first.",
+      "description": "Which frame image is: first (the video opens on it) or last (it closes on it). With end_image, only first.",
       "enum": [
         "first",
         "last"
@@ -68,7 +68,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
     },
     "image": {
       "additionalProperties": false,
-      "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB.",
+      "description": "The video's literal first frame (its last, with frame last): the video opens (or closes) on this picture itself, not on a new shot of who or what is in it.",
       "properties": {
         "data": {
           "contentEncoding": "base64",

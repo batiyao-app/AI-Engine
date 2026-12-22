@@ -2,7 +2,7 @@
 
 Since 1.3. Build a band around a single part of the person's (an a-cappella vocal, a guitar).
 
-**Family:** music · **Priced per:** second · **Since spec:** 1.3
+**Family:** music · **Priced per:** request · **Since spec:** 1.3
 
 ## What good work is
 

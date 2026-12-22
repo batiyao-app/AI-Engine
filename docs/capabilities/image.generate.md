@@ -2,7 +2,7 @@
 
 Make pictures from a prompt.
 
-**Family:** image · **Priced per:** image
+**Family:** image · **Priced per:** request
 
 ## What good work is
 

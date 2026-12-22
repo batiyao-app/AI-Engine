@@ -6,7 +6,7 @@
   "x-batiyao": {
     "family": "text",
     "reference": false,
-    "price_unit": "1000_tokens",
+    "price_unit": "request",
     "output": {
       "text": true,
       "files": 0

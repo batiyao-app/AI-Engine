@@ -2,7 +2,7 @@
 
 Read text aloud in a voice from Batiyao's voice list.
 
-**Family:** audio · **Priced per:** 100 characters
+**Family:** audio · **Priced per:** request
 
 ## What good work is
 

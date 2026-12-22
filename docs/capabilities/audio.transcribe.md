@@ -2,7 +2,7 @@
 
 Turn speech in the person's recording into text.
 
-**Family:** audio · **Priced per:** minute
+**Family:** audio · **Priced per:** request
 
 ## What good work is
 

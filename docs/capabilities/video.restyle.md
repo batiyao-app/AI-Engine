@@ -2,7 +2,7 @@
 
 Restyle the person's own clip (at most 30 seconds) by a prompt.
 
-**Family:** video · **Priced per:** second
+**Family:** video · **Priced per:** request
 
 ## What good work is
 

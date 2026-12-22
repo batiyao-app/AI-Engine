@@ -2,7 +2,7 @@
 
 Make music from a prompt, with or without lyrics.
 
-**Family:** music · **Priced per:** second
+**Family:** music · **Priced per:** request
 
 ## What good work is
 

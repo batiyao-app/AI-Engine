@@ -21,7 +21,7 @@
     "price_millis": {
       "type": "integer",
       "minimum": 1,
-      "description": "Price per price unit, in thousandths of a BuckBuck."
+      "description": "Price per request, whatever its length or count, in thousandths of a BuckBuck."
     },
     "limits": {
       "type": "object",

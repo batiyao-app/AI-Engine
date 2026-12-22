@@ -6,7 +6,7 @@
   "x-batiyao": {
     "family": "audio",
     "reference": false,
-    "price_unit": "100_characters",
+    "price_unit": "request",
     "output": {
       "text": false,
       "files": 1,

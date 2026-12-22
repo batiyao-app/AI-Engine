@@ -392,7 +392,8 @@ Settings → AI engines (`PUT /api/v1/engine/instances/:id/sharing`).
 
 Every tool is free until you price it. In **Settings → AI engines** on
 batiyao.com (`/settings/engines`), open your engine and set a price per
-tool, in BuckBuck per request, from 0 (free) to 1000.
+tool, in BuckBuck per request, from 0 (free) to 1000. A tool's price is
+per request, whatever its length or count.
 
 - People see your price beside your tool's measured speed and success rate,
   and agree to it before they ask.

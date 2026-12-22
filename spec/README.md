@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.5, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.6, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -16,27 +16,29 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 
 ## Tool kinds
 
-| Kind | Family | Reference | Priced per |
-| --- | --- | --- | --- |
-| [`text.generate`](#textgenerate) | text | no | 1,000 tokens |
-| [`text.transform`](#texttransform) | text | yes | 1,000 tokens |
-| [`image.generate`](#imagegenerate) | image | no | image |
-| [`image.edit`](#imageedit) | image | yes | image |
-| [`video.generate`](#videogenerate) | video | no | second of output |
-| [`video.animate`](#videoanimate) | video | yes | second of output |
-| [`video.restyle`](#videorestyle) | video | yes | second of output |
-| [`video.speak`](#videospeak) | video | yes | second of output |
-| [`video.motion`](#videomotion) | video | yes | second of output |
-| [`audio.speech`](#audiospeech) | audio | no | 100 characters |
-| [`audio.voice`](#audiovoice) | audio | yes | 100 characters |
-| [`audio.transcribe`](#audiotranscribe) | audio | yes | minute of input |
-| [`audio.separate`](#audioseparate) | audio | yes | minute of input |
-| [`music.generate`](#musicgenerate) | music | no | second of output |
-| [`music.extend`](#musicextend) | music | yes | second of output |
-| [`music.restyle`](#musicrestyle) | music | yes | second of output |
-| [`music.repaint`](#musicrepaint) | music | yes | second of output |
-| [`music.layer`](#musiclayer) | music | yes | second of output |
-| [`music.accompany`](#musicaccompany) | music | yes | second of output |
+A tool's price is per request, whatever its length or count (since 1.6, as Batiyao always charged).
+
+| Kind | Family | Reference |
+| --- | --- | --- |
+| [`text.generate`](#textgenerate) | text | no |
+| [`text.transform`](#texttransform) | text | yes |
+| [`image.generate`](#imagegenerate) | image | no |
+| [`image.edit`](#imageedit) | image | yes |
+| [`video.generate`](#videogenerate) | video | no |
+| [`video.animate`](#videoanimate) | video | yes |
+| [`video.restyle`](#videorestyle) | video | yes |
+| [`video.speak`](#videospeak) | video | yes |
+| [`video.motion`](#videomotion) | video | yes |
+| [`audio.speech`](#audiospeech) | audio | no |
+| [`audio.voice`](#audiovoice) | audio | yes |
+| [`audio.transcribe`](#audiotranscribe) | audio | yes |
+| [`audio.separate`](#audioseparate) | audio | yes |
+| [`music.generate`](#musicgenerate) | music | no |
+| [`music.extend`](#musicextend) | music | yes |
+| [`music.restyle`](#musicrestyle) | music | yes |
+| [`music.repaint`](#musicrepaint) | music | yes |
+| [`music.layer`](#musiclayer) | music | yes |
+| [`music.accompany`](#musicaccompany) | music | yes |
 
 ### text.generate
 
@@ -112,12 +114,12 @@ Returns: 1 file (video/mp4).
 
 ### video.animate
 
-Animate the person's picture into a short video: the picture as its first or last frame, or, with end_image, a video that starts on the picture and ends on the second one.
+Animate the person's picture into a short video that opens on the picture itself (or closes on it, with frame last), or, with end_image, opens on the picture and closes on the second one. The pictures are literal frames, not references for who appears: a model that only uses pictures as references (reference-to-video) belongs in `video.generate` with `reference_images`.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `image` | yes | picture file |
-| `end_image` | no, optional for tools (1.4) | picture file: the video ends on it |
+| `image` | yes | picture file: the video's literal first frame (last, with `frame` last) |
+| `end_image` | no, optional for tools (1.4) | picture file: the video's literal last frame |
 | `frame` | no | first, last (default "first"); only first with `end_image` |
 | `prompt` | yes | text, up to 2,000 characters |
 | `duration_s` | yes | 5, 10, 15 |
@@ -316,7 +318,7 @@ The engine's own CPU speech (Supertonic 3) has all ten and speaks 31 languages: 
 ## Results, offers and errors
 
 - [`result.json`](v1/result.json): the text and files an instance returns, each file with its SHA-256, and the model that made it (name, version and hash).
-- [`offer.json`](v1/offer.json): what an instance offers for a kind: model, price per unit in thousandths of a BuckBuck, limits, typical time, and whether a seed makes results repeatable.
+- [`offer.json`](v1/offer.json): what an instance offers for a kind: model, price per request in thousandths of a BuckBuck, limits, typical time, and whether a seed makes results repeatable.
 - [`error.json`](v1/error.json): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT`, `TOO_LARGE`, `TIMEOUT` or `INTERNAL`, with a sentence.
 
 ## References

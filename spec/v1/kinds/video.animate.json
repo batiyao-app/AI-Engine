@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.animate.json",
   "title": "video.animate",
-  "description": "Animate the person's picture into a short video: the picture as its first or last frame, or, with end_image, a video that starts on the picture and ends on the second one.",
+  "description": "Animate the person's picture into a short video that opens on the picture itself (or closes on it, with frame last), or, with end_image, opens on the picture and closes on the second one. The pictures are literal frames, not references for who appears: a model that only uses pictures as references (reference-to-video) belongs in video.generate with reference_images.",
   "x-batiyao": {
     "family": "video",
     "reference": true,
-    "price_unit": "second",
+    "price_unit": "request",
     "output": {
       "text": false,
       "files": 1,
@@ -41,12 +41,13 @@
       ],
       "properties": {
         "image": {
-          "$ref": "../common.json#/$defs/ImageRef"
+          "$ref": "../common.json#/$defs/ImageRef",
+          "description": "The video's literal first frame (its last, with frame last): the video opens (or closes) on this picture itself, not on a new shot of who or what is in it."
         },
         "end_image": {
           "$ref": "../common.json#/$defs/ImageRef",
           "x-batiyao-optional": true,
-          "description": "Since 1.4. The picture the video ends on; it starts on image. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it."
+          "description": "Since 1.4. The video's literal last frame: it opens on image and closes on this picture itself. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it."
         },
         "frame": {
           "type": "string",
@@ -55,7 +56,7 @@
             "last"
           ],
           "default": "first",
-          "description": "Which frame image is. With end_image, only first."
+          "description": "Which frame image is: first (the video opens on it) or last (it closes on it). With end_image, only first."
         },
         "prompt": {
           "$ref": "../common.json#/$defs/Prompt"

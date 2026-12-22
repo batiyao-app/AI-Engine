@@ -1,137 +1,137 @@
 {
-  "spec": "1.5",
+  "spec": "1.6",
   "kinds": [
     {
       "kind": "text.generate",
       "family": "text",
       "reference": false,
-      "price_unit": "1000_tokens",
+      "price_unit": "request",
       "schema": "kinds/text.generate.json"
     },
     {
       "kind": "text.transform",
       "family": "text",
       "reference": true,
-      "price_unit": "1000_tokens",
+      "price_unit": "request",
       "schema": "kinds/text.transform.json"
     },
     {
       "kind": "image.generate",
       "family": "image",
       "reference": false,
-      "price_unit": "image",
+      "price_unit": "request",
       "schema": "kinds/image.generate.json"
     },
     {
       "kind": "image.edit",
       "family": "image",
       "reference": true,
-      "price_unit": "image",
+      "price_unit": "request",
       "schema": "kinds/image.edit.json"
     },
     {
       "kind": "video.generate",
       "family": "video",
       "reference": false,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/video.generate.json"
     },
     {
       "kind": "video.animate",
       "family": "video",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/video.animate.json"
     },
     {
       "kind": "video.restyle",
       "family": "video",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/video.restyle.json"
     },
     {
       "kind": "audio.speech",
       "family": "audio",
       "reference": false,
-      "price_unit": "100_characters",
+      "price_unit": "request",
       "schema": "kinds/audio.speech.json"
     },
     {
       "kind": "audio.voice",
       "family": "audio",
       "reference": true,
-      "price_unit": "100_characters",
+      "price_unit": "request",
       "schema": "kinds/audio.voice.json"
     },
     {
       "kind": "audio.transcribe",
       "family": "audio",
       "reference": true,
-      "price_unit": "minute",
+      "price_unit": "request",
       "schema": "kinds/audio.transcribe.json"
     },
     {
       "kind": "audio.separate",
       "family": "audio",
       "reference": true,
-      "price_unit": "minute",
+      "price_unit": "request",
       "schema": "kinds/audio.separate.json"
     },
     {
       "kind": "music.generate",
       "family": "music",
       "reference": false,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/music.generate.json"
     },
     {
       "kind": "music.extend",
       "family": "music",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/music.extend.json"
     },
     {
       "kind": "music.restyle",
       "family": "music",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/music.restyle.json"
     },
     {
       "kind": "video.speak",
       "family": "video",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/video.speak.json"
     },
     {
       "kind": "video.motion",
       "family": "video",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/video.motion.json"
     },
     {
       "kind": "music.repaint",
       "family": "music",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/music.repaint.json"
     },
     {
       "kind": "music.layer",
       "family": "music",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/music.layer.json"
     },
     {
       "kind": "music.accompany",
       "family": "music",
       "reference": true,
-      "price_unit": "second",
+      "price_unit": "request",
       "schema": "kinds/music.accompany.json"
     }
   ]

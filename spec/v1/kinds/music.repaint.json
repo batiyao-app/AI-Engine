@@ -6,7 +6,7 @@
   "x-batiyao": {
     "family": "music",
     "reference": true,
-    "price_unit": "second",
+    "price_unit": "request",
     "since": "1.3",
     "output": {
       "text": false,

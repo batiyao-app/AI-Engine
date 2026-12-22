@@ -6,7 +6,7 @@
   "x-batiyao": {
     "family": "image",
     "reference": true,
-    "price_unit": "image",
+    "price_unit": "request",
     "output": {
       "text": false,
       "files": 1,

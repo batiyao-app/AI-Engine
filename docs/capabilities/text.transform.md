@@ -2,7 +2,7 @@
 
 Change the person's text, document or picture by an instruction: translate, summarise, rewrite, describe a picture.
 
-**Family:** text · **Priced per:** 1000 tokens
+**Family:** text · **Priced per:** request
 
 ## What good work is
 
