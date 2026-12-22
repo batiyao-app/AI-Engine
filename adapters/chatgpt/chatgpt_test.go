@@ -20,6 +20,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -696,6 +697,9 @@ func TestLargeCall(t *testing.T) {
 	if testing.Short() {
 		t.Skip("sends a 400 MB call")
 	}
+	if avail := availableMemory(); avail > 0 && avail < 3<<30 {
+		t.Skipf("sends a 400 MB call, which needs about 2.3 GB; %d MB is free", avail>>20)
+	}
 	f := newFake(t)
 	home := t.TempDir()
 	if err := Save(acct(home), login(t, f, home)); err != nil {
@@ -710,4 +714,20 @@ func TestLargeCall(t *testing.T) {
 	if !strings.Contains(out.String(), `"id":1`) || !strings.Contains(out.String(), "no tool no-such-tool") {
 		t.Fatalf("no answer to the large call: %.300s", out.String())
 	}
+}
+
+// availableMemory is the memory free for new work on Linux (MemAvailable),
+// or 0 where it isn't known.
+func availableMemory() int64 {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) >= 2 && f[0] == "MemAvailable:" {
+			kb, _ := strconv.ParseInt(f[1], 10, 64)
+			return kb << 10
+		}
+	}
+	return 0
 }

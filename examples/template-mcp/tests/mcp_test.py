@@ -239,10 +239,18 @@ def main():
             ("photo unreadable", {"photo": garbage_png}, "INVALID_INPUT"),
             ("photo extra field", {"photo": dict(photos["png"], url="https://x")}, "INVALID_INPUT"),
             ("arguments not an object", ["x"], "INVALID_INPUT"),
-            ("Chinese name (no font here)", {"name": "你好"}, "UNSUPPORTED"),
         ]
         for label, args, code in cases:
             check_error(s.call(args), code, label)
+
+        # Letters the tool has no font for are UNSUPPORTED, never drawn as
+        # boxes; where it has one (common on Linux) the name is drawn.
+        resp = s.call({"name": "你好"})
+        r = (resp or {}).get("result") or {}
+        if r.get("isError"):
+            check_error(resp, "UNSUPPORTED", "Chinese name (no font for it here)")
+        else:
+            check(bool(r.get("content")), "Chinese name (a font for it here): drawn")
 
         print("cancellation")
         s.next_id += 1
