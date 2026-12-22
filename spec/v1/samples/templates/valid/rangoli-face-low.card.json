@@ -93,6 +93,18 @@
     "bytes": 318004,
     "sha256": "56def548b6dec2295b02237152bbbcfc74068190991c7d51b7f17f5baf17f74f"
   },
+  "example": {
+    "file": "example.mp4",
+    "mime_type": "video/mp4",
+    "bytes": 1480233,
+    "sha256": "18f2ba8bff5ae1b74b2b4392bf2b9786ea648f035f801318598ec3b882083101",
+    "poster": {
+      "file": "example-poster.jpg",
+      "mime_type": "image/jpeg",
+      "bytes": 61840,
+      "sha256": "02e8d64ad3ecc4fc2bb2177ea4b3fb35a48f242dfcad06e649bd38649cf690a8"
+    }
+  },
   "overlay": {
     "at_ms": 3000,
     "layers": [

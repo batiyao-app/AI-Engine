@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-face-low",
+  "set": {
+    "/card/example/mime_type": "image/jpeg"
+  },
+  "error": "a poster is for a video example"
+}

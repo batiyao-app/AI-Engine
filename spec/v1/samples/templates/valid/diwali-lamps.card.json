@@ -116,6 +116,11 @@
     "mime_type": "video/mp4",
     "bytes": 301234
   },
+  "example": {
+    "url": "https://api.batiyao.com/templates/tpl_diwali_lamps_01/example.mp4",
+    "mime_type": "video/mp4",
+    "poster": "https://api.batiyao.com/templates/tpl_diwali_lamps_01/example-poster.jpg"
+  },
   "fee_millis": 0,
   "music": {
     "source": "batiyao_library",

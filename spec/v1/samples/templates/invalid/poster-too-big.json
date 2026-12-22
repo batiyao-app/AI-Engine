@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-face-low",
+  "set": {
+    "/card/example/poster/bytes": 300000
+  },
+  "error": "/example/poster/bytes"
+}

@@ -38,6 +38,8 @@ const LayoutFormat = "batiyao-layout/1"
 const (
 	MaxCoverBytes   = 102400
 	MaxPreviewBytes = 409600
+	MaxExampleBytes = 2097152 // a supplier's finished sample (1.11)
+	MaxPosterBytes  = 204800  // its poster
 	MaxPackageBytes = 10485760
 )
 
@@ -64,6 +66,7 @@ type card struct {
 	} `json:"output"`
 	Cover     plate    `json:"cover"`
 	Preview   plate    `json:"preview"`
+	Example   *example `json:"example"`
 	Overlay   *overlay `json:"overlay"`
 	FeeMillis *int64   `json:"fee_millis"`
 	Music     struct {
@@ -85,6 +88,23 @@ type plate struct {
 	MimeType string `json:"mime_type"`
 	Bytes    int    `json:"bytes"`
 	SHA256   string `json:"sha256"`
+}
+
+// example is a finished sample: a file the supplier's tool serves, with an
+// optional poster (1.11), or Batiyao's URL for a template it hosts (poster
+// then a URL too).
+type example struct {
+	plate
+	Poster json.RawMessage `json:"poster"`
+}
+
+// posterFile is a supplier's sample's poster, when it has one.
+func (x *example) posterFile() *plate {
+	var p plate
+	if x == nil || json.Unmarshal(x.Poster, &p) != nil || p.File == "" {
+		return nil
+	}
+	return &p
 }
 
 // overlay is where a supplier's tool draws the person's photo and words
@@ -115,16 +135,29 @@ func (s *Spec) CardFiles(cardRaw []byte) ([]NamedFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []NamedFile
-	for _, p := range []struct {
+	return c.files(), nil
+}
+
+// files is every file the card names, with its role.
+func (c *card) files() []NamedFile {
+	type named struct {
 		role string
 		p    plate
-	}{{"cover", c.Cover}, {"preview", c.Preview}} {
-		if p.p.File != "" {
-			out = append(out, NamedFile{Name: p.p.File, Role: p.role, MimeType: p.p.MimeType, Bytes: p.p.Bytes, SHA256: p.p.SHA256})
+	}
+	all := []named{{"cover", c.Cover}, {"preview", c.Preview}}
+	if c.Example != nil {
+		all = append(all, named{"example", c.Example.plate})
+		if p := c.Example.posterFile(); p != nil {
+			all = append(all, named{"example_poster", *p})
 		}
 	}
-	return out, nil
+	var out []NamedFile
+	for _, n := range all {
+		if n.p.File != "" {
+			out = append(out, NamedFile{Name: n.p.File, Role: n.role, MimeType: n.p.MimeType, Bytes: n.p.Bytes, SHA256: n.p.SHA256})
+		}
+	}
+	return out
 }
 
 // CheckNamedFile checks a named file's bytes against what its card says:
@@ -305,10 +338,19 @@ func (s *Spec) checkCard(c *card) error {
 		return errors.New("overlay is for a supplier's template: Batiyao derives a hosted template's from its layout")
 	case c.Author.Type == "engine" && (c.Cover.URL != "" || c.Preview.URL != ""):
 		return errors.New("a supplier's template names its cover and preview as files its tool serves (file, sha256), not URLs: Batiyao fetches them through the engine")
-	case c.Author.Type != "engine" && (c.Cover.File != "" || c.Preview.File != ""):
-		return errors.New("a template Batiyao hosts gives its cover and preview at Batiyao's URLs; file is for a supplier's template")
-	case c.Cover.File != "" && c.Cover.File == c.Preview.File:
-		return errors.New("the cover and the preview are different files")
+	case c.Author.Type == "engine" && c.Example != nil && c.Example.URL != "":
+		return errors.New("a supplier's template names its example as a file its tool serves (file, sha256), not a URL: Batiyao fetches it through the engine")
+	case c.Author.Type != "engine" && (c.Cover.File != "" || c.Preview.File != "" || (c.Example != nil && c.Example.File != "")):
+		return errors.New("a template Batiyao hosts gives its cover, preview and example at Batiyao's URLs; file is for a supplier's template")
+	case c.Example.posterFile() != nil && c.Example.MimeType != "video/mp4":
+		return errors.New("a poster is for a video example")
+	}
+	seen := map[string]string{}
+	for _, f := range c.files() {
+		if role, ok := seen[f.Name]; ok {
+			return fmt.Errorf("the %s and the %s are different files", role, f.Role)
+		}
+		seen[f.Name] = f.Role
 	}
 	if c.Overlay != nil {
 		if err := s.checkOverlay(c); err != nil {

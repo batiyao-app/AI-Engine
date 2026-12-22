@@ -314,8 +314,9 @@ price. Its card (`_meta` `batiyao/template`) says the slots, the output and
 the free cover and preview; its `inputSchema` is the card's slots and its
 `batiyao/model` the card's id. The engine checks the card and sends it to
 Batiyao with the tool, and a new template tool is reviewed before it is
-listed. The card names its cover and preview as files your tool serves,
-never as URLs (Tool Spec 1.10): serve each as an MCP resource at
+listed. The card names its cover, preview and optional example (with its
+poster) as files your tool serves, never as URLs (Tool Spec 1.10 and
+1.11): serve each as an MCP resource at
 `batiyao-file://<tool>/<file>` (declare the `resources` capability, list
 them in `resources/list`, and answer `resources/read` with the bytes as a
 `blob`). Batiyao asks your engine for them when it reviews the template,

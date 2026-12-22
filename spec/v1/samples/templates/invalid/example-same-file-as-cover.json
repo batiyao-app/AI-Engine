@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-face-low",
+  "set": {
+    "/card/example/file": "cover.jpg"
+  },
+  "error": "the cover and the example are different files"
+}

@@ -1,0 +1,10 @@
+{
+  "base": "kite-festival",
+  "set": {
+    "/card/example": {
+      "url": "https://kites.example.com/example.mp4",
+      "mime_type": "video/mp4"
+    }
+  },
+  "error": "names its example as a file"
+}

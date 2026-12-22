@@ -204,35 +204,19 @@
       "description": "Since 1.9. A supplier's template only (a template Batiyao hosts has its layout): where the tool draws the person's photo and words on its output, so the phone can place them over the cover and preview. Checked against the slots."
     },
     "example": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "url",
-        "mime_type"
-      ],
-      "properties": {
-        "url": {
-          "type": "string",
-          "format": "uri",
-          "pattern": "^https://",
-          "maxLength": 2000
-        },
-        "mime_type": {
-          "enum": [
-            "video/mp4",
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-          ]
-        },
-        "poster": {
-          "type": "string",
-          "format": "uri",
-          "pattern": "^https://",
-          "maxLength": 2000
-        }
+      "description": "Optional: a finished sample result. A supplier's template names it as a file its tool serves (since 1.11), with an optional poster; a template Batiyao hosts gives Batiyao's URL.",
+      "if": {
+        "type": "object",
+        "required": [
+          "file"
+        ]
       },
-      "description": "Optional: a finished sample result."
+      "then": {
+        "$ref": "#/$defs/ExampleFile"
+      },
+      "else": {
+        "$ref": "#/$defs/ExampleURL"
+      }
     },
     "fee_millis": {
       "type": "integer",
@@ -752,6 +736,101 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
           "description": "The file's SHA-256, lower-case hex."
+        }
+      }
+    },
+    "ExampleURL": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "mime_type"
+      ],
+      "description": "A template Batiyao hosts: a finished sample at Batiyao's own https URL, with an optional poster frame.",
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2000
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "poster": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2000
+        }
+      }
+    },
+    "ExampleFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "mime_type",
+        "bytes",
+        "sha256"
+      ],
+      "description": "Since 1.11, a supplier's template: a finished sample its tool serves as an MCP resource, like the cover, with an optional poster (a picture, for a video sample).",
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/FileName"
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2097152,
+          "description": "At most 2 MB."
+        },
+        "sha256": {
+          "$ref": "#/$defs/PlateFile/properties/sha256"
+        },
+        "poster": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "mime_type",
+            "bytes",
+            "sha256"
+          ],
+          "description": "A still of a video sample, shown before it plays. At most 200 KB.",
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/FileName"
+            },
+            "mime_type": {
+              "enum": [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+              ]
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 204800
+            },
+            "sha256": {
+              "$ref": "#/$defs/PlateFile/properties/sha256"
+            }
+          }
         }
       }
     }
