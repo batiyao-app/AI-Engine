@@ -19,8 +19,9 @@ import (
 // optional "model" to every kind; 1.2 added video.speak and video.motion;
 // 1.3 added music.repaint, music.layer, music.accompany and music details;
 // 1.4 added optional inputs (x-batiyao-optional), first video.animate's
-// end_image.
-const Version = "1.4"
+// end_image; 1.5 added per-tool limits on optional lists (maxItems), first
+// video.generate's reference_images.
+const Version = "1.5"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
@@ -45,7 +46,8 @@ type Kind struct {
 type Spec struct {
 	Version  string
 	kinds    map[string]Kind
-	optional map[string][]string // kind: its optional inputs, sorted
+	optional map[string][]string        // kind: its optional inputs, sorted
+	lists    map[string]map[string]list // kind: its list inputs and bounds
 	request  map[string]*jsonschema.Schema
 	result   *jsonschema.Schema
 	offer    *jsonschema.Schema
@@ -83,7 +85,7 @@ func Load() (*Spec, error) {
 	if err := json.Unmarshal(raw, &index); err != nil {
 		return nil, err
 	}
-	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, request: map[string]*jsonschema.Schema{}}
+	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, lists: map[string]map[string]list{}, request: map[string]*jsonschema.Schema{}}
 	for _, k := range index.Kinds {
 		sch, err := c.Compile(Base + k.Schema)
 		if err != nil {
@@ -91,6 +93,9 @@ func Load() (*Spec, error) {
 		}
 		s.kinds[k.Kind], s.request[k.Kind] = k, sch
 		if s.optional[k.Kind], err = optionalInputs(k.Schema); err != nil {
+			return nil, fmt.Errorf("%s: %w", k.Kind, err)
+		}
+		if s.lists[k.Kind], err = listInputs(k.Schema); err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 	}

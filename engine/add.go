@@ -184,10 +184,10 @@ func first(l []string) string {
 
 // tryTool calls a tool once with the kind's sample request, in the tool's
 // own first language when it lists some, and with the optional inputs its
-// inputSchema lists: on c, a local stdio server kept running, or when c is
-// nil in a new session of its own on srv.
+// inputSchema lists, cut to its limits: on c, a local stdio server kept
+// running, or when c is nil in a new session of its own on srv.
 func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name, kind, model, lang string, schema json.RawMessage) (float64, string) {
-	args, err := e.spec.SampleArgumentsFor(kind, lang, e.spec.Takes(kind, schema))
+	args, err := e.spec.SampleArgumentsForTool(kind, lang, schema)
 	if err != nil {
 		return 0, err.Error()
 	}

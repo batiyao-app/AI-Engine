@@ -32,7 +32,18 @@ func (s *Spec) SampleArgumentsIn(kind, lang string) (json.RawMessage, error) {
 // optional inputs (Takes): the sample keeps those of them it has, and
 // leaves out the rest.
 func (s *Spec) SampleArgumentsFor(kind, lang string, takes []string) (json.RawMessage, error) {
-	raw, err := s.sampleArguments(kind, takes)
+	return s.sampleFor(kind, lang, takes, nil)
+}
+
+// SampleArgumentsForTool is the sample a tool is tried with: in lang, with
+// the optional inputs its inputSchema lists (Takes), each list cut to the
+// tool's limit (Limits).
+func (s *Spec) SampleArgumentsForTool(kind, lang string, toolSchema json.RawMessage) (json.RawMessage, error) {
+	return s.sampleFor(kind, lang, s.Takes(kind, toolSchema), s.Limits(kind, toolSchema))
+}
+
+func (s *Spec) sampleFor(kind, lang string, takes []string, limits map[string]int) (json.RawMessage, error) {
+	raw, err := s.sampleArguments(kind, takes, limits)
 	if err != nil || lang == "" {
 		return raw, err
 	}
@@ -55,12 +66,13 @@ func (s *Spec) SampleArgumentsFor(kind, lang string, takes []string) (json.RawMe
 // receives: files inline (small samples of the right type), no "model",
 // and none of the kind's optional inputs.
 func (s *Spec) SampleArguments(kind string) (json.RawMessage, error) {
-	return s.sampleArguments(kind, nil)
+	return s.sampleArguments(kind, nil, nil)
 }
 
 // sampleArguments reads a kind's valid sample, which carries every
-// optional input, and keeps only the optional inputs in takes.
-func (s *Spec) sampleArguments(kind string, takes []string) (json.RawMessage, error) {
+// optional input, keeps only the optional inputs in takes, and cuts each
+// list to its limit.
+func (s *Spec) sampleArguments(kind string, takes []string, limits map[string]int) (json.RawMessage, error) {
 	raw, err := files.ReadFile("v1/samples/valid/" + kind + ".json")
 	if err != nil {
 		return nil, fmt.Errorf("no sample for %s", kind)
@@ -79,6 +91,11 @@ func (s *Spec) sampleArguments(kind string, takes []string) (json.RawMessage, er
 	for _, o := range s.optional[kind] {
 		if !keep[o] {
 			delete(sample.Inputs, o)
+		}
+	}
+	for name, n := range limits {
+		if items, ok := sample.Inputs[name].([]any); ok && len(items) > n {
+			sample.Inputs[name] = items[:n]
 		}
 	}
 	var walk func(any) (any, error)

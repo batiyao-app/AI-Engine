@@ -1,8 +1,20 @@
 {
   "kind": "video.generate",
-  "spec": "1.0",
+  "spec": "1.5",
   "inputs": {
-    "prompt": "Waves at sunset",
+    "prompt": "The girl from picture 1 flies the red kite from picture 2 on a windy beach at sunset",
+    "reference_images": [
+      {
+        "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000011?exp=1&sig=x",
+        "mime_type": "image/png",
+        "name": "girl.png"
+      },
+      {
+        "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000012?exp=1&sig=x",
+        "mime_type": "image/png",
+        "name": "red-kite.png"
+      }
+    ],
     "duration_s": 5,
     "aspect_ratio": "9:16"
   }

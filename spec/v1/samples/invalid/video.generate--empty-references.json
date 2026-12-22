@@ -1,0 +1,10 @@
+{
+  "kind": "video.generate",
+  "spec": "1.5",
+  "inputs": {
+    "prompt": "The girl from picture 1 flies the red kite from picture 2 on a windy beach at sunset",
+    "reference_images": [],
+    "duration_s": 5,
+    "aspect_ratio": "9:16"
+  }
+}

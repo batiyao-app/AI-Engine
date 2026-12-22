@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.4, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.5, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -11,6 +11,8 @@ Every kind also takes an optional `model` (since 1.1): the model to run, as an i
 Versions only add: a new input or kind is a minor version (1.1); a breaking change is a new kind name.
 
 **Optional inputs** (since 1.4). An input marked `"x-batiyao-optional": true` may be left out of a tool's inputSchema. A tool that lists it takes it; Batiyao sends it only to tools that list it. An optional input is never required. The first is `video.animate`'s `end_image`.
+
+**List limits** (since 1.5). A tool may cap an optional list input by giving it a lower `maxItems` in its inputSchema (at least the list's `minItems`, at most the spec's `maxItems`). Batiyao sends it no more items than that. The first is `video.generate`'s `reference_images`.
 
 ## Tool kinds
 
@@ -96,11 +98,12 @@ Returns: 1 file (image/png, image/jpeg).
 
 ### video.generate
 
-Make a short video from a prompt.
+Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video makes its own opening shot.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `prompt` | yes | text, up to 2,000 characters |
+| `reference_images` | no, optional for tools (1.5) | list of picture file, 1–4: who or what should appear; none of them is a frame |
 | `duration_s` | yes | 5, 10, 15 |
 | `aspect_ratio` | yes | 1:1, 4:5, 9:16 or 16:9 |
 | `seed` | no | whole number |

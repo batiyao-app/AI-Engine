@@ -179,7 +179,10 @@ its `_meta`:
   may accept less only by answering `UNSUPPORTED` for what it can't do, or
   by leaving out an optional input (marked `"x-batiyao-optional": true`,
   such as video.animate's `end_image`): Batiyao sends an optional input only
-  to tools whose inputSchema lists it.
+  to tools whose inputSchema lists it. A tool that takes fewer items of an
+  optional list (such as video.generate's `reference_images`) gives it a
+  lower `maxItems`, at least the list's `minItems`; Batiyao sends it no more
+  than that.
 
 ## 3. Calls
 

@@ -25,7 +25,7 @@ var notes = map[string]string{
 	"text.transform":   "Change the given `text` as `instruction` says (rewrite, translate, summarise, fix). Keep the meaning and any names. `files` (documents or pictures) are context to read.",
 	"image.generate":   "Draw `count` pictures (1 to 4) at `aspect_ratio`. Return them as PNG or JPEG, about a megapixel or more. `seed` must make the same picture again. `negative_prompt` and `style` are hints you may follow.",
 	"image.edit":       "Change the person's picture(s) as `prompt` says. `images[0]` is the one to change; the others are references (\"picture 2\"...). `operation`: `change` (default), `restyle`, `extend`, `upscale`, `remove_background` (return a PNG with transparency). Keep the framing unless asked. Edits of real people pass Batiyao's moderation before anyone sees them. Answer `UNSUPPORTED` for an operation or `mask` you don't do.",
-	"video.generate":   "Make a `duration_s` second video (5, 10 or 15) at `aspect_ratio` from the prompt. Return one MP4 (H.264, with sound if your model makes it).",
+	"video.generate":   "Make a `duration_s` second video (5, 10 or 15) at `aspect_ratio` from the prompt. With `reference_images`, the pictures show who or what should appear (\"picture 1\", \"picture 2\"... in the prompt): keep their looks, but make your own opening shot; none of them is a frame. Return one MP4 (H.264, with sound if your model makes it).",
 	"video.animate":    "Animate the person's picture into a `duration_s` second MP4, the picture as its `frame` (first or last). With `end_image`, the video starts on `image` and ends on `end_image` (`frame` is then `first` or left out). Keep the person's look.",
 	"video.speak":      "Make the person in `image` speak or sing `audio`, lip-synced; the audio is the soundtrack. With `second_audio`, two people side by side (`layout`), speaking in `sequence` or `together`. Return one MP4. Answer `UNSUPPORTED` for two speakers if your model takes one, and `INVALID_INPUT` if the audio is longer than your model allows.",
 	"video.motion":     "Make the person in `image` perform the movements of `video` (motion copy). Return one MP4.",
@@ -114,6 +114,23 @@ func render(d *spec.KindDoc) string {
 			names[i] = "`" + n + "`"
 		}
 		fmt.Fprintf(&b, "**Optional inputs:** %s (marked `\"x-batiyao-optional\": true`). Leave one out of your `inputSchema` if your model can't do it; Batiyao sends it only to tools that list it, and the example below shows them all.\n\n", strings.Join(names, ", "))
+		var lists []string
+		var sch struct {
+			Properties map[string]struct {
+				Type     string `json:"type"`
+				MinItems int    `json:"minItems"`
+				MaxItems int    `json:"maxItems"`
+			} `json:"properties"`
+		}
+		_ = json.Unmarshal(d.InputSchema, &sch)
+		for _, n := range d.OptionalInputs {
+			if p := sch.Properties[n]; p.Type == "array" {
+				lists = append(lists, fmt.Sprintf("`%s` (%d to %d)", n, p.MinItems, p.MaxItems))
+			}
+		}
+		if len(lists) > 0 {
+			fmt.Fprintf(&b, "**Lists you may cap:** %s. If your model takes fewer, give the list a lower `maxItems` in your `inputSchema` (at least the minimum); Batiyao sends you no more than that.\n\n", strings.Join(lists, ", "))
+		}
 	}
 	b.WriteString("## What to return\n\n")
 	switch {

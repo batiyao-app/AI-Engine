@@ -11,7 +11,8 @@ import (
 // CheckToolSchema says whether an MCP tool's inputSchema fits a kind: it
 // must accept every input the kind defines (Batiyao may send any of them),
 // except the optional ones (Batiyao sends those only to tools that list
-// them), and require nothing the kind doesn't require.
+// them), require nothing the kind doesn't require, and cap an optional
+// list (maxItems) no higher than the spec and no lower than its minimum.
 func (s *Spec) CheckToolSchema(kind string, toolSchema json.RawMessage) error {
 	d, err := s.MCPKind(kind)
 	if err != nil {
@@ -53,7 +54,7 @@ func (s *Spec) CheckToolSchema(kind string, toolSchema json.RawMessage) error {
 	case len(extra) > 0:
 		return fmt.Errorf("inputSchema requires %s, which %s doesn't always send", strings.Join(extra, ", "), kind)
 	}
-	return nil
+	return s.checkLimits(kind, toolSchema)
 }
 
 // ResultFile is one file in a result, decoded.

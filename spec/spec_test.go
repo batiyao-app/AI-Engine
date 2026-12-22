@@ -169,12 +169,12 @@ func TestOptionalInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Version != "1.4" || Version != "1.4" {
-		t.Fatalf("spec %s, package %s; want 1.4", s.Version, Version)
+	if s.Version != Version || Version != "1.5" {
+		t.Fatalf("spec %s, package %s; want 1.5", s.Version, Version)
 	}
 	for _, k := range s.Kinds() {
 		got := strings.Join(s.OptionalInputs(k.Kind), ",")
-		want := map[string]string{"video.animate": "end_image"}[k.Kind]
+		want := map[string]string{"video.animate": "end_image", "video.generate": "reference_images"}[k.Kind]
 		if got != want {
 			t.Errorf("%s: optional inputs %q, want %q", k.Kind, got, want)
 		}
@@ -321,6 +321,112 @@ func TestREADMEMatchesTheSchemas(t *testing.T) {
 		}
 		for name := range listed {
 			t.Errorf("%s: the README lists %s, which the schema doesn't have", k.Kind, name)
+		}
+	}
+}
+
+// Owner, 2026-12-22 ("Photos in a scene"): video.generate takes reference
+// pictures, and any optional list may be capped per tool by its own
+// maxItems; Batiyao sends a tool no more than its limit.
+func TestListLimits(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, _ := s.MCPKind("video.generate")
+	withMax := func(n any) json.RawMessage {
+		var m map[string]any
+		_ = json.Unmarshal(full.InputSchema, &m)
+		m["properties"].(map[string]any)["reference_images"].(map[string]any)["maxItems"] = n
+		b, _ := json.Marshal(m)
+		return b
+	}
+	var plain map[string]any
+	_ = json.Unmarshal(full.InputSchema, &plain)
+	delete(plain["properties"].(map[string]any), "reference_images")
+	without, _ := json.Marshal(plain)
+
+	ref := full.InputSchema
+	if !strings.Contains(string(ref), `"reference_images":{`) || !strings.Contains(string(ref), "base64") {
+		t.Fatalf("MCP schema lacks inline reference_images: %s", ref)
+	}
+	for _, c := range []struct {
+		schema json.RawMessage
+		err    string
+	}{
+		{full.InputSchema, ""}, {withMax(1), ""}, {withMax(3), ""}, {without, ""},
+		{withMax(5), "sends at most 4"}, {withMax(0), "leave reference_images out"}, {withMax(2.5), "whole number"},
+	} {
+		err := s.CheckToolSchema("video.generate", c.schema)
+		if (c.err == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.err)) {
+			t.Errorf("CheckToolSchema(%.60s...): %v, want %q", c.schema, err, c.err)
+		}
+	}
+	if l := s.Limits("video.generate", full.InputSchema); len(l) != 0 {
+		t.Errorf("Limits(spec's own maxItems) = %v, want none", l)
+	}
+	if l := s.Limits("video.generate", withMax(3)); l["reference_images"] != 3 || len(l) != 1 {
+		t.Errorf("Limits(maxItems 3) = %v", l)
+	}
+	if l := s.Limits("video.generate", without); len(l) != 0 {
+		t.Errorf("Limits(no reference_images) = %v", l)
+	}
+	img := `{"url":"https://api.batiyao.com/api/v1/supplier-tasks/inputs/x?exp=1&sig=x","mime_type":"image/png"}`
+	four := json.RawMessage(`{"prompt":"p","duration_s":5,"aspect_ratio":"1:1","reference_images":[` + strings.Repeat(img+",", 3) + img + `]}`)
+	none := json.RawMessage(`{"prompt":"p","duration_s":5,"aspect_ratio":"1:1"}`)
+	if c := s.Counts("video.generate", four); c["reference_images"] != 4 || len(c) != 1 {
+		t.Errorf("Counts(four) = %v", c)
+	}
+	if c := s.Counts("video.generate", none); len(c) != 0 {
+		t.Errorf("Counts(none) = %v", c)
+	}
+	if c := s.Counts("image.edit", json.RawMessage(`{"images":[`+img+`,`+img+`]}`)); c["images"] != 2 {
+		t.Errorf("Counts(image.edit) = %v", c)
+	}
+	for _, c := range []struct {
+		schema json.RawMessage
+		inputs json.RawMessage
+		err    string
+	}{
+		{full.InputSchema, four, ""}, {withMax(3), none, ""}, {without, none, ""},
+		{withMax(3), four, "at most 3 reference_images; the request has 4"},
+		{without, four, "doesn't take reference_images"},
+	} {
+		err := s.Fits("video.generate", c.schema, c.inputs)
+		if (c.err == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.err)) {
+			t.Errorf("Fits: %v, want %q", err, c.err)
+		}
+	}
+	sample, err := s.SampleArgumentsForTool("video.generate", "", withMax(1))
+	var args struct {
+		Refs []any `json:"reference_images"`
+	}
+	_ = json.Unmarshal(sample, &args)
+	if err != nil || len(args.Refs) != 1 {
+		t.Errorf("sample for a tool taking 1 reference: %d refs (%v)", len(args.Refs), err)
+	}
+	sample, _ = s.SampleArgumentsForTool("video.generate", "", without)
+	if strings.Contains(string(sample), "reference_images") {
+		t.Errorf("sample for a tool without references: %.200s", sample)
+	}
+}
+
+// MiniMax, Seedance and Veo refuse a frame and references in one call: no
+// kind combines reference_images with a frame input (image, end_image)
+// until the spec says how.
+func TestNoKindMixesFramesAndReferences(t *testing.T) {
+	s, _ := Load()
+	for _, k := range s.Kinds() {
+		d, _ := s.MCPKind(k.Kind)
+		var m struct {
+			Properties map[string]any `json:"properties"`
+		}
+		_ = json.Unmarshal(d.InputSchema, &m)
+		_, refs := m.Properties["reference_images"]
+		_, frame := m.Properties["image"]
+		_, end := m.Properties["end_image"]
+		if refs && (frame || end) {
+			t.Errorf("%s has reference_images and a frame input", k.Kind)
 		}
 	}
 }
