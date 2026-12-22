@@ -53,7 +53,7 @@ Tag it with `"_meta": {"batiyao/kind": "audio.speech", "batiyao/model": "<your m
 
 ## Example
 
-The call:
+The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it and every other combination your tool claims):
 
 ```json
 {

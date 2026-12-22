@@ -65,7 +65,7 @@ As many as `count` asks (1 to 4) `image` content item(s), of type image/png or i
 
 ## Example
 
-The call:
+The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it and every other combination your tool claims):
 
 ```json
 {

@@ -47,7 +47,7 @@
         "end_image": {
           "$ref": "../common.json#/$defs/ImageRef",
           "x-batiyao-optional": true,
-          "description": "Since 1.4. The video's literal last frame: it opens on image and closes on this picture itself. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it."
+          "description": "Since 1.4. The video's literal last frame: it opens on image and closes on this picture itself. A picture of another shape is fitted inside the frame, keeping its shape (letterbox or pad, never stretch); the frame is judged after fitting. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it."
         },
         "frame": {
           "type": "string",

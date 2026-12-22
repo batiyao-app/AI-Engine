@@ -22,7 +22,7 @@ These pages are generated from the Tool Spec (`go run ./cmd/capdocs`); don't edi
 | [`text.generate`](text.generate.md) | Write text from a prompt: answers, writing, captions. | text |
 | [`text.transform`](text.transform.md) | Change the person's text, document or picture by an instruction: translate, summarise, rewrite, describe a picture. | text |
 | [`video.animate`](video.animate.md) | Animate the person's picture into a short video that opens on the picture itself (or closes on it, with frame last), or, with end_image, opens on the picture and closes on the second one. | 1 file (video/mp4) |
-| [`video.generate`](video.generate.md) | Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video makes its own opening shot. | 1 file (video/mp4) |
+| [`video.generate`](video.generate.md) | Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video doesn't open or close on a reference used unchanged. | 1 file (video/mp4) |
 | [`video.motion`](video.motion.md) | The person in the picture performs the movements of the video (motion copy). | 1 file (video/mp4) |
 | [`video.restyle`](video.restyle.md) | Restyle the person's own clip (at most 30 seconds) by a prompt. | 1 file (video/mp4) |
 | [`video.speak`](video.speak.md) | A person in the picture speaks or sings the recording, lip-synced; the recording is the soundtrack. | 1 file (video/mp4) |

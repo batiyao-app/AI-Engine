@@ -211,9 +211,27 @@ limit it fits (section 7). Your server needs no internet access and never
 sees Batiyao's links or who the person is.
 
 A call may take as long as the work takes; Batiyao waits up to 15 minutes.
-If the person cancels, the engine stops waiting for your answer (a stdio
-call's reply is dropped; an HTTP call's request is closed): stop the work if
-you can, and keep nothing.
+
+**How the engine runs your server.**
+- **Streamable HTTP:** every call is its own MCP session (since engine
+  0.11.0): `initialize`, one `tools/call`, then `DELETE` of the session.
+- **stdio with any `remote` or `external` tool:** the engine starts your
+  command for each call and stops it after.
+- **stdio with only local tools:** one process is kept running, so models
+  stay loaded. It is initialized once. Calls arrive on it concurrently, as
+  many as the engine's capacity (`max_concurrent`, at least 1, at most what
+  the hardware allows), matched to answers by their JSON-RPC id.
+- Your process gets the running engine's environment (the service's, not
+  the shell `add` ran in) with its PATH. Its stderr goes nowhere, so a log
+  there is never kept.
+- To stop it (on `remove`, `add`, an update, or the engine stopping), the
+  engine closes its stdin and, if it hasn't exited 3 seconds later, stops
+  it. Exit when stdin closes.
+- **Cancelling** (engine 0.21.0 and later): when the person cancels, or the
+  15 minutes run out, the engine sends
+  `{"method": "notifications/cancelled", "params": {"requestId": <the call's id>, "reason": "..."}}`
+  and stops waiting. Stop the work and keep nothing. Its answer, if any, is
+  dropped.
 
 ## 4. Results
 
@@ -231,9 +249,26 @@ Answer with ordinary MCP content:
 - You may name the exact model and version that ran in the result's
   `_meta`: `{"batiyao/model": {"name": "my-flux-1", "version": "2026-12"}}`.
 - Each capability page says what it must return (text or files, how many,
-  which types). Batiyao checks every result, including each file's actual
-  bytes against its type; a result that doesn't match is not delivered and
-  counts against you.
+  which types).
+
+**Checked by Batiyao** on every result: the result's shape, the number of
+files, each file's type against the capability's list, and that its bytes
+really are that type. A result that doesn't match is not delivered and
+counts against you.
+
+**Expected, and tested by `batiyao-engine selftest`** (not checked by
+Batiyao):
+- a video is `duration_s` long, within a second;
+- it follows `aspect_ratio` where the capability has one, otherwise the
+  shape of `image`;
+- video.animate opens on its picture (closes on it with `frame` last);
+  video.generate doesn't open or close on a reference used unchanged;
+- sound in a video is allowed, never required.
+
+**Every video** is H.264 (`avc1`), `yuv420p`, 24 to 30 fps, at most 1920
+pixels on the long side, with the `moov` box at the front (`-movflags
++faststart`), and AAC if it has sound: every phone plays that. selftest
+checks it with ffprobe.
 
 ## 5. Errors
 
@@ -253,6 +288,9 @@ Set `"isError": true` and say why, with a code in `structuredContent`:
 | `TOO_LARGE` | Over your limits | no |
 | `TIMEOUT` | It took too long | yes |
 | `INTERNAL` | Anything else went wrong | yes |
+
+A list with more items than your `maxItems` is `INVALID_INPUT`: Batiyao
+never sends one, so it is a bad request, not something you don't do.
 
 A provider's own usage or plan limit (for example OpenAI's
 `subscription_sharing_usage_limit_exceeded`) is `UNSUPPORTED`: it doesn't
@@ -315,18 +353,19 @@ batiyao-engine list                                      # your tools, and where
 ```
 
 **Run selftest before you add** (engine 0.21.0 and later).
-`batiyao-engine selftest <url>` (or `selftest -- <command>`) checks a server
-the way `add` does, without enrolling it, then calls each tool once for
-every combination it claims:
+`batiyao-engine selftest <url>` (or `selftest -- <command>`) shows exactly
+what Batiyao will send. It checks a server the way `add` does, without
+enrolling it, then calls each tool once for every combination it claims:
 - each optional input it lists, with and without;
 - each list of files at one item and at its `maxItems`;
 - every `frame`.
 
-Each answer is checked the way Batiyao checks results, and it exits non-zero
-with the reason when one fails. For video.animate it also compares the
-video's opening and closing frames with the pictures (with `ffmpeg`, if
-installed). A model that only uses the pictures as references gets a
-warning that it belongs in video.generate. `selftest` alone tests your
+Each answer is checked the way Batiyao checks results, and against what
+section 4 expects, and it exits non-zero with the reason when one fails.
+It also compares a video's opening and closing frames with the pictures
+(with `ffmpeg` and `ffprobe`, if installed). A video.animate model that
+only uses the pictures as references gets a warning that it belongs in
+video.generate. `selftest` alone tests your
 enrolled tools, `selftest <server>` one server's. It is your own early
 warning: Batiyao checks your tools again when the engine connects, and
 every result.

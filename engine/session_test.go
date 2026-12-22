@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
 )
@@ -40,9 +42,21 @@ func serveStdioPID() {
 		var m struct {
 			ID     *int   `json:"id"`
 			Method string `json:"method"`
+			Params struct {
+				RequestID *int `json:"requestId"`
+				Arguments struct {
+					Wait bool `json:"wait"`
+				} `json:"arguments"`
+			} `json:"params"`
 		}
-		if json.Unmarshal(sc.Bytes(), &m) != nil || m.ID == nil {
+		if json.Unmarshal(sc.Bytes(), &m) != nil {
 			continue
+		}
+		if m.Method == "notifications/cancelled" && m.Params.RequestID != nil {
+			_ = os.WriteFile(os.Getenv("BATIYAO_TEST_CANCELLED"), []byte(fmt.Sprint(*m.Params.RequestID)), 0o600)
+		}
+		if m.ID == nil || m.Params.Arguments.Wait {
+			continue // a notification, or a call that waits to be cancelled
 		}
 		var result any = map[string]any{}
 		switch m.Method {
@@ -186,4 +200,32 @@ func TestStdioSessions(t *testing.T) {
 			t.Errorf("host %q: %d processes for 3 requests, want %d", c.host, len(pids), want)
 		}
 	}
+}
+
+// Server, 2026-12-22: when Batiyao cancels a task (or it runs out of
+// time), the engine tells the server with notifications/cancelled.
+func TestCancelledIsSent(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(t.TempDir(), "cancelled")
+	t.Setenv("BATIYAO_TEST_STDIO_MCP", "1")
+	t.Setenv("BATIYAO_TEST_CANCELLED", marker)
+	e, tool := engineWith(t, MCPServer{Name: "p", Command: []string{exe}}, "")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := e.runTool(ctx, tool, json.RawMessage(`{"wait": true}`)); err == nil {
+		t.Fatal("a call that never answers returned")
+	}
+	for i := 0; i < 40; i++ {
+		if b, err := os.ReadFile(marker); err == nil {
+			if string(b) != "2" { // 1 was initialize
+				t.Errorf("cancelled request %s, want 2", b)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Error("no notifications/cancelled")
 }

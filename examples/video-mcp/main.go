@@ -1075,12 +1075,15 @@ func (s *server) generate(ctx context.Context, dir string, raw json.RawMessage) 
 				frames = left - frames*(len(srcs)-1)
 			}
 			// Fit into the frame on the card colour, then a gentle zoom from
-			// 1.05: no reference picture is ever shown as a frame unchanged.
+			// 1.05, fading in from the card colour and out to it: no
+			// reference picture is ever shown as a frame unchanged, and the
+			// video never opens or closes on one.
+			f := min(12, frames/2) // the fade out ends a frame early: the last is the card colour
 			fmt.Fprintf(&g, ";[%d:v]scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos,"+
 				"pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=0x%06x,setsar=1,format=rgb24,"+
 				"zoompan=z='1.05+0.1*on/%d':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=%d:s=%dx%d:fps=%d,"+
-				"fade=t=in:s=0:n=%d:color=0x%06x,setsar=1,format=rgb24,settb=1/%d[r%d]",
-				i, 2*W, 2*H, 2*W, 2*H, bg, max(frames-1, 1), frames, W, H, fps, min(12, frames), bg, fps, i)
+				"fade=t=in:s=0:n=%d:color=0x%06x,fade=t=out:s=%d:n=%d:color=0x%06x,setsar=1,format=rgb24,settb=1/%d[r%d]",
+				i, 2*W, 2*H, 2*W, 2*H, bg, max(frames-1, 1), frames, W, H, fps, max(f, 1), bg, max(frames-max(f, 1)-1, 0), max(f, 1), bg, fps, i)
 		}
 		g.WriteString(";[t]")
 		for i := range srcs {

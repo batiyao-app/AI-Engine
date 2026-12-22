@@ -4,12 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/batiyao-app/AI-Engine/spec"
 )
@@ -48,40 +45,14 @@ func checkTemplateResult(ctx context.Context, card json.RawMessage, result json.
 	if os.WriteFile(path, files[0].Data, 0o600) != nil {
 		return "", ""
 	}
-	w, h, secs, err := probeVideo(ctx, ffprobe, path)
+	v, err := probeVideo(ctx, ffprobe, path)
 	switch {
 	case err != nil:
 		return "the video can't be read: " + err.Error(), ""
-	case w != width || h != height:
-		return fmt.Sprintf("the video is %d by %d; the card's output is %d by %d", w, h, width, height), ""
-	case secs > float64(maxSeconds)+0.5:
-		return fmt.Sprintf("the video is %.1f s; the card's max_seconds is %d", secs, maxSeconds), ""
+	case v.width != width || v.height != height:
+		return fmt.Sprintf("the video is %d by %d; the card's output is %d by %d", v.width, v.height, width, height), ""
+	case v.seconds > float64(maxSeconds)+0.5:
+		return fmt.Sprintf("the video is %.1f s; the card's max_seconds is %d", v.seconds, maxSeconds), ""
 	}
-	return "", ""
-}
-
-// probeVideo reads a video's first video stream's size and its length.
-func probeVideo(ctx context.Context, ffprobe, path string) (w, h int, secs float64, err error) {
-	out, err := exec.CommandContext(ctx, ffprobe, "-v", "error", "-select_streams", "v:0",
-		"-show_entries", "stream=width,height:format=duration", "-of", "json", path).Output()
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	var p struct {
-		Streams []struct {
-			Width  int `json:"width"`
-			Height int `json:"height"`
-		} `json:"streams"`
-		Format struct {
-			Duration string `json:"duration"`
-		} `json:"format"`
-	}
-	if err := json.Unmarshal(out, &p); err != nil || len(p.Streams) == 0 {
-		return 0, 0, 0, fmt.Errorf("no video stream")
-	}
-	secs, err = strconv.ParseFloat(strings.TrimSpace(p.Format.Duration), 64)
-	if err != nil || math.IsNaN(secs) {
-		return 0, 0, 0, fmt.Errorf("no length")
-	}
-	return p.Streams[0].Width, p.Streams[0].Height, secs, nil
+	return encodingProblem(v, files[0].Data), ""
 }

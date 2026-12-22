@@ -101,12 +101,12 @@ Returns: 1 file (image/png, image/jpeg).
 
 ### video.generate
 
-Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video makes its own opening shot.
+Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video doesn't open or close on a reference used unchanged.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `prompt` | yes | text, up to 2,000 characters |
-| `reference_images` | no, optional for tools (1.5) | list of picture file, 1–4: who or what should appear; none of them is a frame |
+| `reference_images` | no, optional for tools (1.5) | list of picture file, 1–4: guide who or what appears; the video doesn't open or close on one used unchanged |
 | `duration_s` | yes | 5, 10, 15 |
 | `aspect_ratio` | yes | 1:1, 4:5, 9:16 or 16:9 |
 | `seed` | no | whole number |
@@ -120,7 +120,7 @@ Animate the person's picture into a short video that opens on the picture itself
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `image` | yes | picture file: the video's literal first frame (last, with `frame` last) |
-| `end_image` | no, optional for tools (1.4) | picture file: the video's literal last frame |
+| `end_image` | no, optional for tools (1.4) | picture file: the video's literal last frame (another shape is fitted inside the frame, never stretched) |
 | `frame` | no | first, last (default "first"); only first with `end_image` |
 | `prompt` | yes | text, up to 2,000 characters |
 | `duration_s` | yes | 5, 10, 15 |

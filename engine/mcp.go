@@ -257,10 +257,19 @@ func (c *mcpClient) startStdio() error {
 	return nil
 }
 
+// Close ends the session: a stdio server's stdin is closed, and the
+// process is stopped if it hasn't exited 3 seconds later; an HTTP session
+// is deleted.
 func (c *mcpClient) Close() {
 	if c.cmd != nil && c.cmd.Process != nil {
 		_ = c.stdin.Close()
-		_ = c.cmd.Process.Kill()
+		go func(p *os.Process, dead chan struct{}) {
+			select {
+			case <-dead:
+			case <-time.After(stopGrace):
+				_ = p.Kill()
+			}
+		}(c.cmd.Process, c.dead)
 	}
 	if c.http != nil && c.session != "" {
 		req, _ := http.NewRequest(http.MethodDelete, c.srv.URL, nil)
@@ -287,6 +296,25 @@ func (c *mcpClient) notify(ctx context.Context, method string) error {
 	return err
 }
 
+// stopGrace is how long a stdio server has to exit once its stdin closes.
+const stopGrace = 3 * time.Second
+
+// cancelled tells the server the engine no longer wants request id's
+// answer (Batiyao cancelled the task, or it ran out of time), so it can
+// stop the work.
+func (c *mcpClient) cancelled(id int, reason string) {
+	msg, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": map[string]any{"requestId": id, "reason": reason}})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if c.http != nil {
+		_, _ = c.post(ctx, msg, -1)
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, _ = c.stdin.Write(append(msg, '\n'))
+}
+
 // call sends one request and decodes its result.
 func (c *mcpClient) call(ctx context.Context, method string, params, out any) error {
 	c.mu.Lock()
@@ -302,6 +330,13 @@ func (c *mcpClient) call(ctx context.Context, method string, params, out any) er
 		raw, err = c.stdioCall(ctx, msg, id)
 	}
 	if err != nil {
+		if ctx.Err() != nil && method == "tools/call" {
+			reason := "The person cancelled the request."
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				reason = "The request took too long."
+			}
+			c.cancelled(id, reason)
+		}
 		return err
 	}
 	var r rpcReply

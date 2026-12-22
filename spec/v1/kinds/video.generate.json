@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.generate.json",
   "title": "video.generate",
-  "description": "Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video makes its own opening shot.",
+  "description": "Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video doesn't open or close on a reference used unchanged.",
   "x-batiyao": {
     "family": "video",
     "reference": false,
@@ -51,7 +51,7 @@
           "items": {
             "$ref": "../common.json#/$defs/ImageRef"
           },
-          "description": "Since 1.5. The pictures show who or what should appear. The video makes its own opening shot; none of them is a frame. Optional for tools: a tool lists it only if it takes it, and may give it a lower maxItems (at least 1)."
+          "description": "Since 1.5. The pictures guide who or what appears: a likeness inside the scene is the point, but the video doesn't open or close on a reference used unchanged. Optional for tools: a tool lists it only if it takes it, and may give it a lower maxItems (at least 1)."
         },
         "duration_s": {
           "type": "integer",

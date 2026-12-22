@@ -124,7 +124,7 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			r.Problem, r.Warning = checkTemplateResult(ctx, t.Template, result, files)
 		} else if err := e.spec.CheckOutput(t.Kind, result, files, cs.Arguments); err != nil {
 			r.Problem = err.Error()
-		} else {
+		} else if r.Problem, r.Warning = videoProblem(ctx, cs.Arguments, files); r.Problem == "" && r.Warning == "" {
 			r.Warning = frameWarning(ctx, t.Kind, cs.Arguments, files)
 		}
 		r.OK = r.Problem == ""

@@ -1,12 +1,12 @@
 # video.generate
 
-Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video makes its own opening shot.
+Make a short video from a prompt, or from a prompt and reference pictures of who or what should appear; the video doesn't open or close on a reference used unchanged.
 
 **Family:** video · **Priced per:** request
 
 ## What good work is
 
-Make a `duration_s` second video (5, 10 or 15) at `aspect_ratio` from the prompt. With `reference_images`, the pictures show who or what should appear ("picture 1", "picture 2"... in the prompt): keep their looks, but make your own opening shot; none of them is a frame. Return one MP4 (H.264, with sound if your model makes it).
+Make a `duration_s` second video (5, 10 or 15) at `aspect_ratio` from the prompt. With `reference_images`, the pictures show who or what should appear ("picture 1", "picture 2"... in the prompt): they guide who or what appears, and a likeness inside the scene is the point, but don't open or close on a reference used unchanged. Return one MP4 (see the video requirements in MCP-INTERFACE.md, section 4).
 
 ## Your MCP tool
 
@@ -40,7 +40,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.generate", "batiyao/model": "<your
       "type": "string"
     },
     "reference_images": {
-      "description": "Since 1.5. The pictures show who or what should appear. The video makes its own opening shot; none of them is a frame. Optional for tools: a tool lists it only if it takes it, and may give it a lower maxItems (at least 1).",
+      "description": "Since 1.5. The pictures guide who or what appears: a likeness inside the scene is the point, but the video doesn't open or close on a reference used unchanged. Optional for tools: a tool lists it only if it takes it, and may give it a lower maxItems (at least 1).",
       "items": {
         "additionalProperties": false,
         "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB.",
@@ -98,7 +98,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.generate", "batiyao/model": "<your
 
 ## Example
 
-The call:
+The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it and every other combination your tool claims):
 
 ```json
 {

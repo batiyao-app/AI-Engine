@@ -6,7 +6,7 @@ Animate the person's picture into a short video that opens on the picture itself
 
 ## What good work is
 
-Animate the person's picture into a `duration_s` second MP4. The picture is a literal frame: the video opens on that picture itself (or closes on it, with `frame` last), not on a new shot of who is in it. With `end_image`, the video opens on `image` and closes on `end_image` (`frame` is then `first` or left out). Keep the person's look. A model that only uses pictures as references for who appears (reference-to-video) doesn't belong here: offer it as `video.generate`, listing `reference_images`.
+Animate the person's picture into a `duration_s` second MP4. The picture is a literal frame: the video opens on that picture itself (or closes on it, with `frame` last), not on a new shot of who is in it. With `end_image`, the video opens on `image` and closes on `end_image` (`frame` is then `first` or left out); an `end_image` of another shape is fitted inside the frame, keeping its shape (letterbox or pad, never stretch), and the frame is judged after fitting. Keep the person's look. A model that only uses pictures as references for who appears (reference-to-video) doesn't belong here: offer it as `video.generate`, listing `reference_images`.
 
 ## Your MCP tool
 
@@ -31,7 +31,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
     },
     "end_image": {
       "additionalProperties": false,
-      "description": "Since 1.4. The video's literal last frame: it opens on image and closes on this picture itself. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it.",
+      "description": "Since 1.4. The video's literal last frame: it opens on image and closes on this picture itself. A picture of another shape is fitted inside the frame, keeping its shape (letterbox or pad, never stretch); the frame is judged after fitting. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it.",
       "properties": {
         "data": {
           "contentEncoding": "base64",
@@ -129,7 +129,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
 
 ## Example
 
-The call:
+The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it and every other combination your tool claims):
 
 ```json
 {
