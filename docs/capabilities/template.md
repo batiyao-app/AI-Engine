@@ -19,7 +19,7 @@ A template is one tool. Write its card ([template.json](../../spec/v1/template.j
 - Music: Batiyao's library's, or your own with a `credit`, or none.
 - A new template tool is reviewed before it is listed, and only adults are sent it.
 
-Run `batiyao-engine selftest` first: it checks the card and calls the tool once for each combination of optional slots and each list at its fewest and most items, then checks every result against the card's `output` (a video's size and length with ffprobe).
+Run `batiyao-engine selftest` first: it checks the card and calls the tool with no optional slots, with each one alone and with all of them, and with each list at its fewest and most items, then checks every result against the card's `output` (a video's size and length with ffprobe).
 
 The sample card's tool:
 

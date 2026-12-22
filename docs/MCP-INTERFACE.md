@@ -35,15 +35,17 @@ Any MCP server works (any language, any SDK), on one of two transports:
 The engine speaks MCP `2025-06-18`: `initialize`, `notifications/initialized`,
 `tools/list` and `tools/call`.
 
-**Every call is its own session** (engine 0.11.0 and later). For each
-request the engine opens a new MCP session (`initialize`), makes one
+**Over HTTP, every call is its own session** (engine 0.11.0 and later). For
+each request the engine opens a new MCP session (`initialize`), makes one
 `tools/call`, and closes it (HTTP `DELETE` of the `Mcp-Session-Id`). No
 session, `Mcp-Session-Id` or connection state is shared between two
 requests. A stdio server whose tools are `remote` or `external` is started
 fresh for each request and stopped after. A stdio server on this machine
 with only local tools keeps running between requests, so its models stay
-loaded, but it gets no session id and must keep nothing per call. `add`
-and `check` use a new session for each sample call too.
+loaded: it is one session, initialized once, that takes many calls (each
+with its own JSON-RPC id), and it must keep nothing from one call for the
+next. `add` and `selftest` start your server once to list its tools and
+once more for their calls.
 
 ### Built-in adapters (engine 0.11.0 and later)
 
@@ -447,7 +449,8 @@ batiyao-engine list                                      # your tools, and where
 `batiyao-engine selftest <url>` (or `selftest -- <command>`) shows exactly
 what Batiyao will send. It checks a server the way `add` does, without
 enrolling it, then calls each tool once for every combination it claims:
-- each optional input it lists, with and without;
+- with no optional inputs, with each one alone, and with all of them (not
+  every pair);
 - each list of files at one item and at its `maxItems`;
 - every `frame`.
 
