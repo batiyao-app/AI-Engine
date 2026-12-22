@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-face-low",
+  "set": {
+    "/card/overlay/layers/1/text": "शुभ दीपावली"
+  },
+  "error": "draws no slot"
+}

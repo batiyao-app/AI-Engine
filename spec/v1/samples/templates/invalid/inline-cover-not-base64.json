@@ -1,0 +1,7 @@
+{
+  "base": "good-morning-inline",
+  "set": {
+    "/card/cover/data": "not base64!"
+  },
+  "error": "isn't base64"
+}

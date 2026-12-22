@@ -1,0 +1,25 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/card/overlay": {
+      "at_ms": 0,
+      "layers": [
+        {
+          "type": "text",
+          "box": {
+            "x": 0.1,
+            "y": 0.8,
+            "w": 0.8,
+            "h": 0.1
+          },
+          "text": "{name}",
+          "font": "noto-sans-devanagari-bold",
+          "max_px": 60,
+          "color": "#FFFFFF",
+          "when_missing": "hide"
+        }
+      ]
+    }
+  },
+  "error": "overlay is for a supplier's template"
+}

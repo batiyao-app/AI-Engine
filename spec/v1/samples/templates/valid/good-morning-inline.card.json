@@ -1,0 +1,130 @@
+{
+  "id": "tpl_good_morning_sun",
+  "version": 1,
+  "author": {
+    "type": "engine",
+    "name": "Morning Cards"
+  },
+  "title": {
+    "en": "Good morning sun",
+    "hi": "सुप्रभात सूरज"
+  },
+  "description": {
+    "en": "A morning sky with your photo small at the top and your name across the sun.",
+    "hi": "सुबह का आसमान, ऊपर आपकी छोटी फ़ोटो और सूरज पर आपका नाम।"
+  },
+  "language": "hi",
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "photo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "mime_type"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "Your photo",
+            "hi": "आपकी फ़ोटो"
+          },
+          "default": "profile_photo"
+        }
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "Your name",
+            "hi": "आपका नाम"
+          },
+          "default": "profile_name"
+        }
+      }
+    }
+  },
+  "output": {
+    "mime_types": [
+      "image/jpeg"
+    ],
+    "width": 1080,
+    "height": 1350
+  },
+  "cover": {
+    "data": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYxLjMuMTAwAP/bAEMACBAQExATFhYWFhYWGhgaGxsbGhoaGhsbGx0dHSIiIh0dHRsbHR0gICIiJSYlIyMiIyYmKCgoMDAuLjg4OkVFU//EAEwAAQEAAAAAAAAAAAAAAAAAAAAHAQEBAAAAAAAAAAAAAAAAAAAABhABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAIYAbAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AKAAiFMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//9k=",
+    "mime_type": "image/jpeg",
+    "bytes": 317
+  },
+  "preview": {
+    "data": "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",
+    "mime_type": "video/mp4",
+    "bytes": 2308
+  },
+  "overlay": {
+    "at_ms": 0,
+    "layers": [
+      {
+        "type": "photo",
+        "box": {
+          "x": 0.06,
+          "y": 0.05,
+          "w": 0.22,
+          "h": 0.18
+        },
+        "source": {
+          "slot": "photo"
+        },
+        "when_missing": "hide",
+        "cutout": "never",
+        "frame": "circle"
+      },
+      {
+        "type": "text",
+        "box": {
+          "x": 0.15,
+          "y": 0.55,
+          "w": 0.7,
+          "h": 0.12
+        },
+        "text": "सुप्रभात, {name}",
+        "font": "noto-sans-devanagari-regular",
+        "min_px": 32,
+        "max_px": 72,
+        "max_lines": 2,
+        "color": "#3D2C1E",
+        "pad_top": 14,
+        "scripts": [
+          "Deva"
+        ],
+        "when_missing": "hide"
+      }
+    ]
+  },
+  "music": {
+    "source": "none"
+  }
+}

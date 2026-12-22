@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-face-low",
+  "set": {
+    "/card/overlay/at_ms": 6000
+  },
+  "error": "overlay.at_ms is 6000"
+}

@@ -193,11 +193,15 @@
           ]
         }
       },
-      "description": "A clean plate, always a picture (PNG, JPEG or WebP): the design without the person's photo or name, at the layout's still_at_ms (a supplier's template without a layout: its own clean frame, with no default words). Free to see. At most 100 KB."
+      "description": "A clean plate, always a picture (PNG, JPEG or WebP): the design without the person's photo or name, at the layout's still_at_ms (a supplier's template: its own clean frame, at its overlay's at_ms if it has one, with no default words). Free to see. At most 100 KB. At an https URL, or (since 1.9) inline."
     },
     "preview": {
       "$ref": "#/$defs/Plate",
-      "description": "A clean plate that moves (a 3-5 s loop at about 360p) or a still, without the person's photo or name: the phone draws theirs over it. Free to watch. At most 400 KB."
+      "description": "A clean plate that moves (a 3-5 s loop at about 360p) or a still, without the person's photo or name: the phone draws theirs over it. Free to watch. At most 400 KB. At an https URL, or (since 1.9) inline."
+    },
+    "overlay": {
+      "$ref": "#/$defs/Overlay",
+      "description": "Since 1.9. A supplier's template only (a template Batiyao hosts has its layout): where the tool draws the person's photo and words on its output, so the phone can place them over the cover and preview. Checked against the slots."
     },
     "example": {
       "type": "object",
@@ -324,33 +328,18 @@
       }
     },
     "Plate": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "url",
-        "mime_type",
-        "bytes"
-      ],
-      "properties": {
-        "url": {
-          "type": "string",
-          "format": "uri",
-          "pattern": "^https://",
-          "maxLength": 2000
-        },
-        "mime_type": {
-          "enum": [
-            "video/mp4",
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-          ]
-        },
-        "bytes": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 409600
-        }
+      "description": "A clean plate: at an https URL, or (since 1.9) inline with data.",
+      "if": {
+        "type": "object",
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/PlateInline"
+      },
+      "else": {
+        "$ref": "#/$defs/PlateURL"
       }
     },
     "Slots": {
@@ -540,6 +529,228 @@
       "properties": {
         "step": {
           "$ref": "#/$defs/SlotKey"
+        }
+      }
+    },
+    "PlateURL": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "mime_type",
+        "bytes"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2000
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 409600
+        }
+      },
+      "description": "The file at an https URL; Batiyao copies it at review."
+    },
+    "PlateInline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data",
+        "mime_type",
+        "bytes"
+      ],
+      "description": "Since 1.9. The file itself, for a supplier with nowhere to host it: the engine sends it with the tool, and Batiyao stores it and serves its own URL in listings.",
+      "properties": {
+        "data": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 4,
+          "maxLength": 546136,
+          "description": "The file, base64 (standard alphabet, padded)."
+        },
+        "mime_type": {
+          "enum": [
+            "video/mp4",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 409600,
+          "description": "The file's size, decoded."
+        }
+      }
+    },
+    "Overlay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at_ms",
+        "layers"
+      ],
+      "description": "Since 1.9. Where a supplier's tool draws the person's photo and words on its output, in the shape PreviewOverlay gives for a template Batiyao hosts, so the phone can place them over the cover and preview.",
+      "properties": {
+        "at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The moment of the output the boxes describe, which the cover and preview show: 0 for a picture."
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "photo",
+                  "text"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "photo"
+                    }
+                  }
+                },
+                "then": {
+                  "$ref": "#/$defs/OverlayPhoto"
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "text"
+                    }
+                  }
+                },
+                "then": {
+                  "$ref": "#/$defs/OverlayText"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "OverlayPhoto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "box",
+        "source",
+        "when_missing"
+      ],
+      "description": "Where the tool draws a photo slot: its box, and how (a cut-out, or a frame).",
+      "properties": {
+        "type": {
+          "const": "photo"
+        },
+        "box": {
+          "$ref": "layout.json#/$defs/Box"
+        },
+        "source": {
+          "$ref": "#/$defs/SlotRef"
+        },
+        "when_missing": {
+          "const": "hide",
+          "description": "A slot left out isn't drawn."
+        },
+        "cutout": {
+          "$ref": "layout.json#/$defs/PhotoLayer/properties/cutout"
+        },
+        "frame": {
+          "$ref": "layout.json#/$defs/PhotoLayer/properties/frame"
+        },
+        "fallback_frame": {
+          "$ref": "layout.json#/$defs/PhotoLayer/properties/fallback_frame"
+        },
+        "border": {
+          "$ref": "layout.json#/$defs/PhotoLayer/properties/border"
+        }
+      }
+    },
+    "OverlayText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "box",
+        "text",
+        "font",
+        "max_px",
+        "color",
+        "when_missing"
+      ],
+      "description": "Where the tool draws a slot's words ({key} in text), and in which of Batiyao's shared fonts the phone shows them.",
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "box": {
+          "$ref": "layout.json#/$defs/Box"
+        },
+        "when_missing": {
+          "const": "hide",
+          "description": "A slot left out isn't drawn."
+        },
+        "text": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/text"
+        },
+        "font": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/font"
+        },
+        "min_px": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/min_px"
+        },
+        "max_px": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/max_px"
+        },
+        "max_lines": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/max_lines"
+        },
+        "align": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/align"
+        },
+        "fit": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/fit"
+        },
+        "color": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/color"
+        },
+        "pad_top": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/pad_top"
+        },
+        "pad_bottom": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/pad_bottom"
+        },
+        "scripts": {
+          "$ref": "layout.json#/$defs/TextLayer/properties/scripts"
         }
       }
     }

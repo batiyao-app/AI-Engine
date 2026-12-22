@@ -314,7 +314,10 @@ price. Its card (`_meta` `batiyao/template`) says the slots, the output and
 the free cover and preview; its `inputSchema` is the card's slots and its
 `batiyao/model` the card's id. The engine checks the card and sends it to
 Batiyao with the tool, and a new template tool is reviewed before it is
-listed. Only adults are sent template tools. Return exactly one file of the
+listed. Since Tool Spec 1.9 the card may carry its cover and preview inline,
+if you have nowhere to host them, and an `overlay` saying where your tool
+draws the person's photo and words, so the phone places them on the
+preview. Only adults are sent template tools. Return exactly one file of the
 first type the card lists, and no text. Never draw the "Template by" credit
 or the AI label: the app shows both outside the picture. `UNSUPPORTED` from
 a template tool means that the person sees "This template can't do that

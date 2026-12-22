@@ -1,0 +1,7 @@
+{
+  "base": "good-morning-inline",
+  "set": {
+    "/card/cover/bytes": 999
+  },
+  "error": "not the 999 it says"
+}

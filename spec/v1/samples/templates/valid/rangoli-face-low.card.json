@@ -1,0 +1,144 @@
+{
+  "id": "tpl_rangoli_wishes",
+  "version": 1,
+  "author": {
+    "type": "engine",
+    "name": "Rangoli Studio"
+  },
+  "title": {
+    "en": "Rangoli wishes",
+    "hi": "रंगोली शुभकामनाएँ"
+  },
+  "description": {
+    "en": "A rangoli blooms above you, with your photo small at the bottom and your name under it.",
+    "hi": "ऊपर रंगोली खिलती है, नीचे आपकी छोटी फ़ोटो और उसके नीचे आपका नाम।"
+  },
+  "language": "hi",
+  "occasions": [
+    "diwali"
+  ],
+  "regions": [
+    "IN"
+  ],
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "photo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "mime_type"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "Your photo",
+            "hi": "आपकी फ़ोटो"
+          },
+          "default": "profile_photo"
+        }
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "Your name",
+            "hi": "आपका नाम"
+          },
+          "default": "profile_name"
+        }
+      }
+    }
+  },
+  "output": {
+    "mime_types": [
+      "video/mp4"
+    ],
+    "width": 720,
+    "height": 1280,
+    "max_seconds": 6
+  },
+  "cover": {
+    "url": "https://rangoli.example.com/tpl_rangoli_wishes/cover.jpg",
+    "mime_type": "image/jpeg",
+    "bytes": 41872
+  },
+  "preview": {
+    "url": "https://rangoli.example.com/tpl_rangoli_wishes/preview.mp4",
+    "mime_type": "video/mp4",
+    "bytes": 318004
+  },
+  "overlay": {
+    "at_ms": 3000,
+    "layers": [
+      {
+        "type": "photo",
+        "box": {
+          "x": 0.36,
+          "y": 0.66,
+          "w": 0.28,
+          "h": 0.16
+        },
+        "source": {
+          "slot": "photo"
+        },
+        "when_missing": "hide",
+        "cutout": "preferred",
+        "fallback_frame": "circle",
+        "border": {
+          "width_px": 6,
+          "color": "#FFFFFF"
+        }
+      },
+      {
+        "type": "text",
+        "box": {
+          "x": 0.1,
+          "y": 0.84,
+          "w": 0.8,
+          "h": 0.08
+        },
+        "text": "{name}",
+        "font": "noto-sans-devanagari-bold",
+        "min_px": 28,
+        "max_px": 56,
+        "max_lines": 1,
+        "align": "center",
+        "color": "#FFF4D6",
+        "pad_top": 12,
+        "scripts": [
+          "Deva",
+          "Latn"
+        ],
+        "when_missing": "hide"
+      }
+    ]
+  },
+  "music": {
+    "source": "author_owned",
+    "credit": "Diya, by Rangoli Studio"
+  }
+}

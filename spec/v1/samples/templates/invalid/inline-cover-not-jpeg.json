@@ -1,0 +1,7 @@
+{
+  "base": "good-morning-inline",
+  "set": {
+    "/card/cover/mime_type": "image/png"
+  },
+  "error": "declared image/png"
+}

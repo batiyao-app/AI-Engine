@@ -1,0 +1,7 @@
+{
+  "base": "good-morning-inline",
+  "set": {
+    "/card/cover/url": "https://example.com/c.jpg"
+  },
+  "error": "/cover"
+}

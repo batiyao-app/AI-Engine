@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-face-low",
+  "set": {
+    "/card/overlay/layers/0/source/slot": "name"
+  },
+  "error": "a photo layer draws one ImageRef"
+}

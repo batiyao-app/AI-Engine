@@ -1,0 +1,7 @@
+{
+  "base": "rangoli-face-low",
+  "set": {
+    "/card/overlay/layers/0/when_missing": "replace"
+  },
+  "error": "/overlay/layers/0"
+}

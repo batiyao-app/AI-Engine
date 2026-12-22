@@ -2,6 +2,7 @@ package spec
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,11 +61,10 @@ type card struct {
 		Height     int      `json:"height"`
 		MaxSeconds int      `json:"max_seconds"`
 	} `json:"output"`
-	Cover struct {
-		MimeType string `json:"mime_type"`
-		Bytes    int    `json:"bytes"`
-	} `json:"cover"`
-	FeeMillis *int64 `json:"fee_millis"`
+	Cover     plate    `json:"cover"`
+	Preview   plate    `json:"preview"`
+	Overlay   *overlay `json:"overlay"`
+	FeeMillis *int64   `json:"fee_millis"`
 	Music     struct {
 		Source string `json:"source"`
 		Credit string `json:"credit"`
@@ -74,6 +74,79 @@ type card struct {
 	Layout   *struct {
 		File string `json:"file"`
 	} `json:"layout"`
+}
+
+// plate is a cover or preview: at an https URL, or inline (1.9).
+type plate struct {
+	URL      string `json:"url"`
+	Data     string `json:"data"`
+	MimeType string `json:"mime_type"`
+	Bytes    int    `json:"bytes"`
+}
+
+// overlay is where a supplier's tool draws the person's photo and words
+// (1.9), in PreviewOverlay's shape.
+type overlay struct {
+	AtMS   int     `json:"at_ms"`
+	Layers []layer `json:"layers"`
+}
+
+// checkPlate checks an inline plate's bytes against what it says.
+func checkPlate(what string, p plate, limit int) error {
+	if p.Data == "" {
+		return nil
+	}
+	b, err := base64.StdEncoding.DecodeString(p.Data)
+	switch {
+	case err != nil:
+		return fmt.Errorf("the %s's data isn't base64", what)
+	case len(b) != p.Bytes:
+		return fmt.Errorf("the %s is %d bytes, not the %d it says", what, len(b), p.Bytes)
+	case len(b) > limit:
+		return fmt.Errorf("the %s is %d bytes; at most %d", what, len(b), limit)
+	}
+	if err := CheckFileType(p.MimeType, b); err != nil {
+		return fmt.Errorf("the %s: %v", what, err)
+	}
+	return nil
+}
+
+// checkOverlay checks a supplier card's overlay against its slots: every
+// layer draws a slot it can show, inside the frame, at a moment of the
+// output.
+func (s *Spec) checkOverlay(c *card) error {
+	o := c.Overlay
+	video := slices.Contains(c.Output.MimeTypes, "video/mp4")
+	switch {
+	case !video && o.AtMS != 0:
+		return errors.New("overlay.at_ms is 0 for a picture template")
+	case video && o.AtMS >= c.Output.MaxSeconds*1000:
+		return fmt.Errorf("overlay.at_ms is %d; the video is at most %d s", o.AtMS, c.Output.MaxSeconds)
+	}
+	for i, ly := range o.Layers {
+		n := i + 1
+		var slots []string
+		for _, k := range ly.draws() {
+			if _, ok := c.Slots.Properties[k]; !ok {
+				return fmt.Errorf("overlay layer %d draws %s, which isn't one of the card's slots", n, k)
+			}
+			if err := s.drawable(c, nil, ly.Type, k); err != nil {
+				return fmt.Errorf("overlay layer %d: %v", n, err)
+			}
+			slots = append(slots, k)
+		}
+		switch {
+		case len(slots) == 0:
+			return fmt.Errorf("overlay layer %d draws no slot: an overlay says where the person's photo and words go", n)
+		case !ly.Box.fits():
+			return fmt.Errorf("overlay layer %d runs off the frame", n)
+		case ly.Type == "text" && ly.MinPX > ly.MaxPX:
+			return fmt.Errorf("overlay layer %d: min_px is above max_px", n)
+		case ly.Type == "photo" && ly.Cutout != "never" && ly.FallbackFrame == "":
+			return fmt.Errorf("overlay layer %d: a cut-out photo needs fallback_frame, for when no cut-out is possible", n)
+		}
+	}
+	return nil
 }
 
 type slotDef struct {
@@ -196,6 +269,19 @@ func (s *Spec) checkCard(c *card) error {
 		return errors.New("the cover is a picture")
 	case c.Cover.Bytes > MaxCoverBytes:
 		return fmt.Errorf("the cover is %d bytes; at most %d", c.Cover.Bytes, MaxCoverBytes)
+	case c.Overlay != nil && c.Author.Type != "engine":
+		return errors.New("overlay is for a supplier's template: Batiyao derives a hosted template's from its layout")
+	}
+	if err := checkPlate("cover", c.Cover, MaxCoverBytes); err != nil {
+		return err
+	}
+	if err := checkPlate("preview", c.Preview, MaxPreviewBytes); err != nil {
+		return err
+	}
+	if c.Overlay != nil {
+		if err := s.checkOverlay(c); err != nil {
+			return err
+		}
 	}
 	for _, v := range c.Variants {
 		if v == c.ID {

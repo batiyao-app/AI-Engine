@@ -28,7 +28,7 @@ func TestTemplateSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	audience := map[string]string{"diwali-lamps": "all", "diwali-lamps-ai": "adults", "birthday-balloons": "all", "kite-festival": "adults"}
+	audience := map[string]string{"diwali-lamps": "all", "diwali-lamps-ai": "adults", "birthday-balloons": "all", "kite-festival": "adults", "rangoli-face-low": "adults", "good-morning-inline": "adults"}
 	for base, want := range audience {
 		card, layout := templateSample(t, base)
 		if err := s.CheckTemplate(card); err != nil {
