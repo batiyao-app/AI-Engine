@@ -152,14 +152,27 @@ its `_meta`:
 
 - `batiyao/kind` is one of the capabilities in [capabilities/](capabilities/README.md).
   Tools without it are ignored, so your server can offer other tools too.
-- `batiyao/model` names your model: letters, digits, `.`, `_`, `:`, `/`, `-`,
-  2 to 80 characters. People choose by it, and Batiyao keeps a measured
+- `batiyao/model` names your model: lowercase letters, digits, `.`, `:`,
+  `/` and `-`, 2 to 80 characters. Use the real model name with its version
+  (`flux-2-klein-9b`), never "batiyao" or another company's name for
+  something it isn't. People choose by it, and Batiyao keeps a measured
   record (response time, success rate) per model per supplier. Two tools may
-  serve the same kind with different models.
+  serve the same kind with different models. (The engine still accepts the
+  capitals and `_` that earlier tools used. A template tool's tag is its
+  card's id.)
+- People don't see your tool's `name` or `description`: they see the model
+  tag, the machine and where it runs.
 - `batiyao/languages` (optional) lists the only languages the tool serves,
   as ISO 639-1 codes: `["hi", "my"]`. Batiyao then sends it only requests in
-  those languages, and `batiyao-engine add` tries it in the first one. Leave
-  it out if the tool takes any language the capability allows.
+  those languages, and `batiyao-engine add` tries it in the first one. Give
+  it only when the model is limited to some languages for the words it
+  speaks or writes (video.speak, for example); otherwise leave it out.
+- **Test and reference tools** (no real model, such as
+  [examples/video-mcp](../examples/video-mcp)) may enrol, so you can run
+  selftest and live tests. Their model tag has `test` or `reference` as a
+  whole word (words split on `-` `.` `:` `/` `_`): `reference-ffmpeg` or
+  `my-test-model`, not `flux-latest`. They stay Just for me: Batiyao refuses
+  to share one (409 `TEST_TOOL`). Only they may ignore an input.
 - `batiyao/host` (optional) says where the work runs:
 
   | Value | Where | People see |
@@ -175,7 +188,18 @@ its `_meta`:
   when the person picked that tool by name, never as "best available", and
   never for anyone known to be under 18.
 - `inputSchema` must be the capability's input schema as published (each
-  capability page has it, and the engine checks it when you enrol). Your tool
+  capability page has it, and the engine checks it when you enrol). "As
+  published" means:
+  - every input the capability defines is there (optional ones aside);
+  - nothing is required that the capability doesn't require;
+  - a list is narrowed only by a lower `maxItems` on an optional list.
+
+  Descriptions may be edited or translated. The schemas are also
+  machine-readable at their own URLs,
+  `https://batiyao.com/spec/ai-engine/v1/kinds/<kind>.json` (files as
+  Batiyao's links; the capability pages show the inline form a tool takes),
+  and `https://batiyao.com/spec/ai-engine/v1/index.json` names Batiyao's
+  current Tool Spec version. Your tool
   may accept less only by answering `UNSUPPORTED` for what it can't do, or
   by leaving out an optional input (marked `"x-batiyao-optional": true`,
   such as video.animate's `end_image`): Batiyao sends an optional input only
@@ -210,6 +234,50 @@ largest call it will take, and Batiyao sends a call only to an engine whose
 limit it fits (section 7). Your server needs no internet access and never
 sees Batiyao's links or who the person is.
 
+**Files:**
+- They come as standard base64 (RFC 4648 §4, with padding).
+- Apply EXIF orientation if there is one, and treat a picture with no
+  colour profile as sRGB.
+- Alpha may arrive: flatten it or use it as your model needs. Results carry
+  none.
+- Batiyao never sends animated images: refuse one with `INVALID_INPUT`.
+- The bytes decide the type, not `mime_type`.
+- `name` is a display hint only: never a path, never trusted.
+- Batiyao never sends a file over 100 MB.
+
+**Inputs:**
+- Batiyao checks every request against the capability's published schema
+  and your tool's optional inputs and list limits before sending it. It
+  doesn't check what your own schema adds beyond those `maxItems`, so
+  validate anyway.
+- Honour every input, the prompt included. Only test and reference tools
+  may ignore one.
+- `seed` is best effort: the same tool, inputs and seed should give the
+  same output where the model allows. It isn't checked.
+- Batiyao doesn't fill in defaults. A missing input that has one (`frame`:
+  `first`) means the default, and your tool applies it.
+- References are numbered in the order sent: "picture 1" in a prompt is
+  `reference_images[0]`.
+
+**While you work:**
+- Files of your own for one call are fine if they are deleted when the call
+  ends, failure included; keep nothing after.
+- Keep them under one directory of your own, and when your server starts,
+  delete whatever earlier calls left there (after a crash or a power cut).
+- Any text you draw into a result must render correctly in the request's
+  script, with a font that covers it. Better to draw none.
+
+**stdio:**
+- It is newline-delimited JSON (MCP stdio): one message per line, with no
+  newlines inside.
+- A line can be as long as the largest call (`run --max-call`, up to
+  1.2 GB), so read lines that long.
+- The engine sends `initialize`, `notifications/initialized`, `tools/list`,
+  `tools/call`, `ping` and `notifications/cancelled`. Answer anything else
+  with JSON-RPC error -32601.
+- Never send requests of your own to the engine (sampling, elicitation,
+  roots): it won't answer them.
+
 A call may take as long as the work takes; Batiyao waits up to 15 minutes.
 
 **How the engine runs your server.**
@@ -242,12 +310,15 @@ Answer with ordinary MCP content:
 | text | `{"type": "text", "text": "..."}` |
 | a picture | `{"type": "image", "data": "<base64>", "mimeType": "image/png"}` |
 | sound or a song | `{"type": "audio", "data": "<base64>", "mimeType": "audio/mpeg"}` |
-| a video | `{"type": "resource", "resource": {"uri": "batiyao:result/1", "mimeType": "video/mp4", "blob": "<base64>"}}` |
+| a video | `{"type": "resource", "resource": {"mimeType": "video/mp4", "blob": "<base64>"}}` (a `uri`, such as `batiyao:result/1`, is optional and not used) |
 
 - A separated stem says which one: `"_meta": {"batiyao/stem": "vocals"}` on
   that audio item.
 - You may name the exact model and version that ran in the result's
   `_meta`: `{"batiyao/model": {"name": "my-flux-1", "version": "2026-12"}}`.
+  `name` must be your tool's `batiyao/model`; `version` is free text.
+- Batiyao reads an answer of up to 700 MB as sent, so keep a result's files
+  to 500 MB in all, before base64.
 - Each capability page says what it must return (text or files, how many,
   which types).
 
@@ -261,8 +332,16 @@ Batiyao):
 - a video is `duration_s` long, within a second;
 - it follows `aspect_ratio` where the capability has one, otherwise the
   shape of `image`;
-- video.animate opens on its picture (closes on it with `frame` last);
-  video.generate doesn't open or close on a reference used unchanged;
+- video.animate opens on its picture (closes on it with `frame` last). A
+  literal frame is the same picture to a viewer: the same content, framing
+  and colours. Codec loss is fine. selftest's check (a perceptual hash and
+  the tone) is the measure: passing it is passing;
+- video.generate's opening shot may be anything your model makes, a title
+  card included, but not a reference used unchanged, and it doesn't close
+  on one either;
+- `aspect_ratio`: the short side at least 720, the long side at most 1920,
+  and the shape within 1%. The usual sizes are 720×1280 (9:16), 1280×720
+  (16:9), 720×720 (1:1) and 720×900 (4:5);
 - sound in a video is allowed, never required.
 
 **Every video** is H.264 (`avc1`), `yuv420p`, 24 to 30 fps, at most 1920
@@ -291,6 +370,18 @@ Set `"isError": true` and say why, with a code in `structuredContent`:
 
 A list with more items than your `maxItems` is `INVALID_INPUT`: Batiyao
 never sends one, so it is a bad request, not something you don't do.
+
+A JSON-RPC error counts as `INTERNAL`. Anything that is the request's
+fault must be an `isError` result with a code. A request too large for your
+tool is `TOO_LARGE`.
+
+The message goes to the machine's owner and to the logs. Batiyao's apps
+show people their own words, chosen by the code. Write one plain English
+sentence with no personal data in it.
+
+The engine's 15 minutes are the only limit, and a call dropped at the end
+of them is `TIMEOUT`. Answer `TIMEOUT` as soon as you know you won't finish:
+it scores the same, and the person learns sooner.
 
 A provider's own usage or plan limit (for example OpenAI's
 `subscription_sharing_usage_limit_exceeded`) is `UNSUPPORTED`: it doesn't

@@ -121,6 +121,12 @@ func TestTemplateTools(t *testing.T) {
 	if got := strings.Join(results["kites_small"], " | "); !strings.Contains(got, "the picture is 64 by 64; the card's output is 96 by 120") {
 		t.Errorf("a picture of the wrong size passed: %s", got)
 	}
+	if p := modelNameProblem([]byte(`{"_meta":{"batiyao/model":{"name":"kites-v1","version":"2"}}}`), "tpl_kite_festival"); !strings.Contains(p, "must be the tool's batiyao/model") {
+		t.Errorf("a result naming another model: %q", p)
+	}
+	if p := modelNameProblem([]byte(`{"_meta":{"batiyao/model":{"name":"tpl_kite_festival","version":"any text"}}}`), "tpl_kite_festival"); p != "" {
+		t.Errorf("a result naming its own model: %q", p)
+	}
 	if len(names) == 0 || names[0] != "name" {
 		t.Errorf("the first case sends only the required slot: %v", names)
 	}

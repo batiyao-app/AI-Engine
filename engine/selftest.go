@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -120,6 +121,8 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			} else {
 				r.Problem = err.Error()
 			}
+		} else if p := modelNameProblem(raw, t.Model); p != "" {
+			r.Problem = p
 		} else if t.Kind == spec.TemplateKind {
 			r.Problem, r.Warning = checkTemplateResult(ctx, t.Template, result, files)
 		} else if err := e.spec.CheckOutput(t.Kind, result, files, cs.Arguments); err != nil {
@@ -134,4 +137,20 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 		}
 	}
 	return out
+}
+
+// modelNameProblem: a result that names its model in _meta names the
+// tool's own batiyao/model (its version is free text).
+func modelNameProblem(raw []byte, model string) string {
+	var r struct {
+		Meta struct {
+			Model *struct {
+				Name string `json:"name"`
+			} `json:"batiyao/model"`
+		} `json:"_meta"`
+	}
+	if json.Unmarshal(raw, &r) == nil && r.Meta.Model != nil && r.Meta.Model.Name != model {
+		return fmt.Sprintf("the result's _meta batiyao/model name is %q; it must be the tool's batiyao/model, %q", r.Meta.Model.Name, model)
+	}
+	return ""
 }
