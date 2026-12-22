@@ -1,0 +1,132 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/batiyao-app/AI-Engine/spec"
+)
+
+// CaseReport is one self-test call: a tool tried with one combination of
+// the inputs it claims (spec.Cases).
+type CaseReport struct {
+	Tool    string
+	Kind    string
+	Model   string
+	Case    string
+	OK      bool
+	Problem string
+	Warning string
+	Seconds float64
+}
+
+// SelfTest tries tools with every combination of inputs they claim, each
+// answer checked the way Batiyao checks results, and video.animate's
+// frames compared with its pictures (a warning, never a failure). With
+// srv set, it is a server not added yet, checked as add checks it but not
+// enrolled; otherwise the enrolled tools, only those of the server named
+// when name isn't "". The supplier's own early warning: Batiyao checks
+// again at hello and on every result.
+func (e *Engine) SelfTest(ctx context.Context, srv *MCPServer, name string, say func(string)) ([]ToolReport, []CaseReport, error) {
+	type job struct {
+		srv   MCPServer
+		tool  EnrolledTool
+		hosts []string
+	}
+	var jobs []job
+	var reports []ToolReport
+	if srv != nil {
+		s, rs, tools, err := e.inspect(ctx, *srv, false, say)
+		if err != nil {
+			return nil, nil, err
+		}
+		reports = rs
+		var hosts []string
+		for _, t := range tools {
+			hosts = append(hosts, t.Host)
+		}
+		for _, t := range tools {
+			jobs = append(jobs, job{s, t, hosts})
+		}
+	} else {
+		for _, t := range e.cfg.Tools {
+			if name != "" && t.Server != name {
+				continue
+			}
+			s, ok := e.server(t.Server)
+			if !ok {
+				reports = append(reports, ToolReport{Tool: t.ID(), Kind: t.Kind, Model: t.Model, Problem: fmt.Sprintf("no MCP server %q", t.Server)})
+				continue
+			}
+			jobs = append(jobs, job{s, t, e.hostsOf(t.Server)})
+		}
+		if len(jobs) == 0 && len(reports) == 0 {
+			if name != "" {
+				return nil, nil, fmt.Errorf("no enrolled server named %q (batiyao-engine list)", name)
+			}
+			return nil, nil, errors.New("no tools enrolled yet; give a server to test before adding it: batiyao-engine selftest <url>  (or: selftest -- <command>)")
+		}
+	}
+	var cases []CaseReport
+	for _, j := range jobs {
+		cases = append(cases, e.runCases(ctx, j.srv, j.tool, j.hosts, say)...)
+	}
+	return reports, cases, nil
+}
+
+// runCases calls one tool with each of its cases: on one session for a
+// local stdio server with only local tools, else a new session per call.
+func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, hosts []string, say func(string)) []CaseReport {
+	head := CaseReport{Tool: t.Name, Kind: t.Kind, Model: t.Model}
+	cs, err := e.spec.Cases(t.Kind, first(t.Languages), t.InputSchema)
+	if err != nil {
+		head.Problem = err.Error()
+		return []CaseReport{head}
+	}
+	var c *mcpClient
+	if !sessionPerCall(srv, hosts) {
+		if c, err = dialMCP(ctx, srv); err != nil {
+			head.Problem = fmt.Sprintf("could not connect to %s: %v", srv, err)
+			return []CaseReport{head}
+		}
+		defer c.Close()
+	}
+	var out []CaseReport
+	for _, cs := range cs {
+		r := head
+		r.Case = cs.Name
+		say(fmt.Sprintf("Trying %s (%s): %s...", t.Name, t.Kind, cs.Name))
+		tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+		start := time.Now()
+		var raw []byte
+		if c != nil {
+			raw, err = c.callTool(tctx, t.Name, cs.Arguments)
+		} else {
+			raw, err = callOnce(tctx, srv, t.Name, cs.Arguments)
+		}
+		cancel()
+		r.Seconds = time.Since(start).Seconds()
+		if err != nil {
+			r.Problem = "the call failed: " + err.Error()
+		} else if result, files, err := spec.FromMCP(t.Kind, t.Model, raw); err != nil {
+			var te *spec.ToolError
+			if errors.As(err, &te) {
+				r.Problem = fmt.Sprintf("it answered %s (%s); a tool must do every combination it claims, so leave out what it can't take", te.Code, te.Message)
+			} else {
+				r.Problem = err.Error()
+			}
+		} else if err := e.spec.CheckOutput(t.Kind, result, files, cs.Arguments); err != nil {
+			r.Problem = err.Error()
+		} else {
+			r.Warning = frameWarning(ctx, t.Kind, cs.Arguments, files)
+		}
+		r.OK = r.Problem == ""
+		out = append(out, r)
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return out
+}

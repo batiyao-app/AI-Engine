@@ -450,3 +450,55 @@ func TestPricePerRequest(t *testing.T) {
 		}
 	}
 }
+
+// A self-test tries every combination a tool claims (owner, 2026-12-22:
+// "make sure that we are able to build based on specs").
+func TestCases(t *testing.T) {
+	s, _ := Load()
+	names := func(kind string, schema json.RawMessage) []string {
+		cs, err := s.Cases(kind, "", schema)
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		var out []string
+		for _, c := range cs {
+			out = append(out, c.Name)
+			if strings.Contains(string(c.Arguments), `"url"`) || strings.Contains(string(c.Arguments), `"model"`) {
+				t.Errorf("%s %s: not MCP arguments: %.200s", kind, c.Name, c.Arguments)
+			}
+		}
+		return out
+	}
+	animate, _ := s.MCPKind("video.animate")
+	got := strings.Join(names("video.animate", animate.InputSchema), " | ")
+	if got != "no optional inputs, frame first | no optional inputs, frame last | with end_image, frame first" {
+		t.Errorf("video.animate cases: %s", got)
+	}
+	cs, _ := s.Cases("video.animate", "", animate.InputSchema)
+	var both map[string]struct {
+		Data string `json:"data"`
+	}
+	_ = json.Unmarshal(cs[2].Arguments, &both)
+	if both["image"].Data == "" || both["image"].Data == both["end_image"].Data {
+		t.Errorf("image and end_image are the same sample picture")
+	}
+	generate, _ := s.MCPKind("video.generate")
+	var m map[string]any
+	_ = json.Unmarshal(generate.InputSchema, &m)
+	m["properties"].(map[string]any)["reference_images"].(map[string]any)["maxItems"] = 2
+	capped, _ := json.Marshal(m)
+	got = strings.Join(names("video.generate", capped), " | ")
+	if got != "no optional inputs | with reference_images, 1 reference_images | with reference_images, 2 reference_images" {
+		t.Errorf("video.generate cases (cap 2): %s", got)
+	}
+	got = strings.Join(names("video.generate", generate.InputSchema), " | ")
+	if !strings.Contains(got, "4 reference_images") {
+		t.Errorf("video.generate cases (no cap): %s", got)
+	}
+	for _, k := range s.Kinds() {
+		d, _ := s.MCPKind(k.Kind)
+		if _, err := s.Cases(k.Kind, "", d.InputSchema); err != nil {
+			t.Errorf("%s: %v", k.Kind, err)
+		}
+	}
+}

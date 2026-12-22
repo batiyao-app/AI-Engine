@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 )
 
 // sampleMedia are small files the self-check sends in place of a person's.
@@ -42,37 +43,41 @@ func (s *Spec) SampleArgumentsForTool(kind, lang string, toolSchema json.RawMess
 	return s.sampleFor(kind, lang, s.Takes(kind, toolSchema), s.Limits(kind, toolSchema))
 }
 
-func (s *Spec) sampleFor(kind, lang string, takes []string, limits map[string]int) (json.RawMessage, error) {
-	raw, err := s.sampleArguments(kind, takes, limits)
-	if err != nil || lang == "" {
-		return raw, err
-	}
-	var args map[string]any
-	if err := json.Unmarshal(raw, &args); err != nil {
-		return nil, err
-	}
-	if _, ok := args["language"]; ok {
-		args["language"] = lang
-		if t, ok := sampleText[lang]; ok {
-			if _, has := args["text"]; has {
-				args["text"] = t
-			}
-		}
-	}
-	return json.Marshal(args)
-}
-
 // SampleArguments is a kind's sample request as the MCP arguments a tool
 // receives: files inline (small samples of the right type), no "model",
 // and none of the kind's optional inputs.
 func (s *Spec) SampleArguments(kind string) (json.RawMessage, error) {
-	return s.sampleArguments(kind, nil, nil)
+	return s.sampleFor(kind, "", nil, nil)
 }
 
-// sampleArguments reads a kind's valid sample, which carries every
-// optional input, keeps only the optional inputs in takes, and cuts each
-// list to its limit.
-func (s *Spec) sampleArguments(kind string, takes []string, limits map[string]int) (json.RawMessage, error) {
+// sampleFor reads a kind's valid sample, which carries every optional
+// input, keeps only the optional inputs in takes, cuts each list to its
+// limit, and inlines it in lang.
+func (s *Spec) sampleFor(kind, lang string, takes []string, limits map[string]int) (json.RawMessage, error) {
+	inputs, err := sampleInputs(kind)
+	if err != nil {
+		return nil, err
+	}
+	keep := map[string]bool{}
+	for _, t := range takes {
+		keep[t] = true
+	}
+	for _, o := range s.optional[kind] {
+		if !keep[o] {
+			delete(inputs, o)
+		}
+	}
+	for name, n := range limits {
+		if items, ok := inputs[name].([]any); ok && len(items) > n {
+			inputs[name] = items[:n]
+		}
+	}
+	return inlineArgs(inputs, lang)
+}
+
+// sampleInputs reads a kind's valid sample inputs (files as Batiyao links),
+// without "model".
+func sampleInputs(kind string) (map[string]any, error) {
 	raw, err := files.ReadFile("v1/samples/valid/" + kind + ".json")
 	if err != nil {
 		return nil, fmt.Errorf("no sample for %s", kind)
@@ -84,20 +89,19 @@ func (s *Spec) sampleArguments(kind string, takes []string, limits map[string]in
 		return nil, err
 	}
 	delete(sample.Inputs, "model")
-	keep := map[string]bool{}
-	for _, t := range takes {
-		keep[t] = true
-	}
-	for _, o := range s.optional[kind] {
-		if !keep[o] {
-			delete(sample.Inputs, o)
-		}
-	}
-	for name, n := range limits {
-		if items, ok := sample.Inputs[name].([]any); ok && len(items) > n {
-			sample.Inputs[name] = items[:n]
-		}
-	}
+	return sample.Inputs, nil
+}
+
+// samplePictures are the pictures sample files get, a different one for
+// each differently named picture in a sample (in input-name order), so a
+// tool's frames can be told apart: image and end_image, two references.
+var samplePictures = []string{"picture.png", "picture2.png"}
+
+// inlineArgs turns sample inputs into the MCP arguments a tool receives:
+// each file inline, a small sample of its type; and, in lang, the language
+// input and the words where the sample says some.
+func inlineArgs(inputs map[string]any, lang string) (json.RawMessage, error) {
+	pictures := map[string]string{} // sample file name: picture
 	var walk func(any) (any, error)
 	walk = func(x any) (any, error) {
 		switch t := x.(type) {
@@ -111,35 +115,62 @@ func (s *Spec) sampleArguments(kind string, takes []string, limits map[string]in
 				if mt == "image/jpeg" || mt == "image/webp" {
 					mt = "image/png"
 				}
+				if name == "picture.png" {
+					given, _ := t["name"].(string)
+					if p, seen := pictures[given]; seen {
+						name = p
+					} else {
+						name = samplePictures[len(pictures)%len(samplePictures)]
+						pictures[given] = name
+					}
+				}
 				data, err := files.ReadFile("v1/samples/media/" + name)
 				if err != nil {
 					return nil, err
 				}
 				return map[string]any{"data": base64.StdEncoding.EncodeToString(data), "mime_type": mt, "name": name}, nil
 			}
-			for k, v := range t {
-				w, err := walk(v)
+			keys := make([]string, 0, len(t))
+			for k := range t {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			out := make(map[string]any, len(t))
+			for _, k := range keys {
+				w, err := walk(t[k])
 				if err != nil {
 					return nil, err
 				}
-				t[k] = w
+				out[k] = w
 			}
-			return t, nil
+			return out, nil
 		case []any:
+			out := make([]any, len(t))
 			for i := range t {
 				w, err := walk(t[i])
 				if err != nil {
 					return nil, err
 				}
-				t[i] = w
+				out[i] = w
 			}
-			return t, nil
+			return out, nil
 		}
 		return x, nil
 	}
-	args, err := walk(sample.Inputs)
+	w, err := walk(inputs)
 	if err != nil {
 		return nil, err
+	}
+	args := w.(map[string]any)
+	if lang != "" {
+		if _, ok := args["language"]; ok {
+			args["language"] = lang
+			if t, ok := sampleText[lang]; ok {
+				if _, has := args["text"]; has {
+					args["text"] = t
+				}
+			}
+		}
 	}
 	return json.Marshal(args)
 }

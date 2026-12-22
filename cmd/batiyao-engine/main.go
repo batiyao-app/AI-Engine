@@ -6,6 +6,7 @@
 //	batiyao-engine add -- <command...>   ... or one the engine starts (stdio)
 //	batiyao-engine add chatgpt          connect your ChatGPT plan (built-in adapter)
 //	batiyao-engine check                 try every enrolled tool with a sample request
+//	batiyao-engine selftest [server]     try tools with every combination of inputs they claim
 //	batiyao-engine list                  the servers and tools enrolled
 //	batiyao-engine remove <server>       forget a server and its tools
 //	batiyao-engine run                   stay connected and pass Batiyao's calls to the tools
@@ -44,6 +45,11 @@ const usage = `usage:
                                                           --device-code: a code on any device (not Sign in with ChatGPT; see its warning);
                                                           --refresh: enrol the account's tools again from its saved sign-in
   batiyao-engine check                  try every enrolled tool with a sample request
+  batiyao-engine selftest [<server> | [--header "K: V"]... <url> | -- <command>]
+                                        try each tool with every combination of inputs it claims
+                                        (each optional input with and without, each list at 1 and at
+                                        its limit, every frame), checked as Batiyao checks results;
+                                        run it before you add: a server not added yet isn't enrolled
   batiyao-engine list                   the servers and tools enrolled
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in)
   batiyao-engine run [--max-call SIZE]  stay connected and pass Batiyao's calls to the tools
@@ -128,6 +134,28 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println(applied)
+	case "selftest":
+		var srv *engine.MCPServer
+		name := ""
+		args := os.Args[2:]
+		if len(args) == 1 && args[0] != "--" && !strings.HasPrefix(args[0], "http://") && !strings.HasPrefix(args[0], "https://") {
+			name = args[0]
+		} else if len(args) > 0 {
+			s, _, err := parseAdd(args)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err, "\n\n"+usage)
+				os.Exit(2)
+			}
+			srv = &s
+		}
+		reports, cases, err := e.SelfTest(ctx, srv, name, say)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if !printSelfTest(reports, cases) {
+			os.Exit(1)
+		}
 	case "check":
 		reports, err := e.Check(ctx, say)
 		if err != nil {
@@ -372,6 +400,56 @@ func parseAdd(args []string) (engine.MCPServer, bool, error) {
 }
 
 // printReports prints each tool's outcome and returns how many passed.
+// printSelfTest prints the tools that failed add's checks, then each case,
+// and says whether everything passed (warnings don't fail).
+func printSelfTest(reports []engine.ToolReport, cases []engine.CaseReport) bool {
+	ok := true
+	fmt.Println()
+	for _, r := range reports {
+		if r.Problem != "" {
+			ok = false
+			fmt.Printf("✗ %-20s %-18s %s\n    %s\n", r.Tool, r.Kind, r.Model, r.Problem)
+		}
+	}
+	passed, warned, last := 0, 0, ""
+	for _, c := range cases {
+		if c.Tool != last {
+			fmt.Printf("%s  %s  %s\n", c.Tool, c.Kind, c.Model)
+			last = c.Tool
+		}
+		mark := "✓"
+		switch {
+		case !c.OK:
+			mark, ok = "✗", false
+		case c.Warning != "":
+			mark, warned = "!", warned+1
+		}
+		if c.OK {
+			passed++
+		}
+		line := "  " + mark + " " + c.Case
+		if c.Case == "" {
+			line = "  " + mark
+		}
+		if c.Seconds > 0 {
+			line += fmt.Sprintf("  (%.1f s)", c.Seconds)
+		}
+		fmt.Println(line)
+		if c.Problem != "" {
+			fmt.Println("      " + c.Problem)
+		}
+		if c.Warning != "" {
+			fmt.Println("      warning: " + c.Warning)
+		}
+	}
+	fmt.Printf("\n%d of %d call(s) passed", passed, len(cases))
+	if warned > 0 {
+		fmt.Printf(", %d with a warning", warned)
+	}
+	fmt.Println(".")
+	return ok && len(cases) > 0
+}
+
 func printReports(reports []engine.ToolReport) int {
 	ok := 0
 	fmt.Println()

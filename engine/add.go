@@ -38,6 +38,35 @@ type ToolReport struct {
 // Batiyao checks results), and enrols the ones that pass. It replaces what
 // was enrolled from that server before.
 func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(string)) ([]ToolReport, error) {
+	srv, reports, enrolled, err := e.inspect(ctx, srv, live, say)
+	if err != nil {
+		return nil, err
+	}
+	// Replace this server and its tools in the config.
+	var servers []MCPServer
+	for _, s := range e.cfg.Servers {
+		if s.Name != srv.Name {
+			servers = append(servers, s)
+		}
+	}
+	var kept []EnrolledTool
+	for _, t := range e.cfg.Tools {
+		if t.Server != srv.Name {
+			kept = append(kept, t)
+		}
+	}
+	if len(enrolled) > 0 {
+		servers = append(servers, srv)
+	}
+	e.cfg.Servers, e.cfg.Tools = servers, append(kept, enrolled...)
+	return reports, e.save()
+}
+
+// inspect connects to a supplier's MCP server and checks every tool tagged
+// with a Batiyao capability, as Add does (with live, a sample call each),
+// without enrolling anything: the server (named), a report per tool, and
+// the tools that passed.
+func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func(string)) (MCPServer, []ToolReport, []EnrolledTool, error) {
 	if srv.Name == "" {
 		srv.Name = serverName(srv)
 	}
@@ -45,11 +74,11 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		srv.Path = os.Getenv("PATH") // the adding shell's: the service has a bare one
 	}
 	if err := srv.CheckURL(); err != nil {
-		return nil, err
+		return srv, nil, nil, err
 	}
 	c, err := dialMCP(ctx, srv)
 	if err != nil {
-		return nil, fmt.Errorf("could not connect to %s: %w", srv, err)
+		return srv, nil, nil, fmt.Errorf("could not connect to %s: %w", srv, err)
 	}
 	defer func() {
 		if c != nil {
@@ -58,7 +87,7 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 	}()
 	tools, err := c.listTools(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("tools/list: %w", err)
+		return srv, nil, nil, fmt.Errorf("tools/list: %w", err)
 	}
 	// Every sample call is its own session too, unless this is a stdio
 	// server on this machine with only local tools.
@@ -122,26 +151,9 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		reports = append(reports, r)
 	}
 	if len(reports) == 0 {
-		return nil, errors.New("none of this server's tools is tagged with _meta batiyao/kind; see MCP-INTERFACE.md")
+		return srv, nil, nil, errors.New("none of this server's tools is tagged with _meta batiyao/kind; see MCP-INTERFACE.md")
 	}
-	// Replace this server and its tools in the config.
-	var servers []MCPServer
-	for _, s := range e.cfg.Servers {
-		if s.Name != srv.Name {
-			servers = append(servers, s)
-		}
-	}
-	var kept []EnrolledTool
-	for _, t := range e.cfg.Tools {
-		if t.Server != srv.Name {
-			kept = append(kept, t)
-		}
-	}
-	if len(enrolled) > 0 {
-		servers = append(servers, srv)
-	}
-	e.cfg.Servers, e.cfg.Tools = servers, append(kept, enrolled...)
-	return reports, e.save()
+	return srv, reports, enrolled, nil
 }
 
 // Check runs every enrolled tool once with a sample request, checked the

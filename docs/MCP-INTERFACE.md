@@ -297,11 +297,29 @@ The engine comes two ways, the same signed releases either way:
 
 ```sh
 curl -fsSL https://batiyao.com/engine/install.sh | sh     # identity + approval in your browser
+batiyao-engine selftest http://127.0.0.1:9100/mcp        # first: every combination your tools claim (or: selftest -- python my_server.py)
 batiyao-engine add http://127.0.0.1:9100/mcp             # or: batiyao-engine add -- python my_server.py
 batiyao-engine add --header "Authorization: Bearer $MY_TOKEN" https://gpu.example.com/mcp   # a server of yours elsewhere
 batiyao-engine check                                     # sample calls against your tools, checked like Batiyao checks them
 batiyao-engine list                                      # your tools, and where each runs
 ```
+
+**Run selftest before you add** (engine 0.21.0 and later).
+`batiyao-engine selftest <url>` (or `selftest -- <command>`) checks a server
+the way `add` does, without enrolling it, then calls each tool once for
+every combination it claims:
+- each optional input it lists, with and without;
+- each list of files at one item and at its `maxItems`;
+- every `frame`.
+
+Each answer is checked the way Batiyao checks results, and it exits non-zero
+with the reason when one fails. For video.animate it also compares the
+video's opening and closing frames with the pictures (with `ffmpeg`, if
+installed). A model that only uses the pictures as references gets a
+warning that it belongs in video.generate. `selftest` alone tests your
+enrolled tools, `selftest <server>` one server's. It is your own early
+warning: Batiyao checks your tools again when the engine connects, and
+every result.
 
 **Machine names.** A machine's name is `Batiyao-` and 10 letters and digits
 (Crockford: digits and capitals without I, L, O, U), for example
