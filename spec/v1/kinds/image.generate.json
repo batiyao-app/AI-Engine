@@ -48,6 +48,7 @@
           "maxLength": 1000
         },
         "aspect_ratio": {
+          "x-batiyao-narrowable": true,
           "$ref": "../common.json#/$defs/AspectRatio"
         },
         "count": {

@@ -62,6 +62,7 @@
           "$ref": "../common.json#/$defs/Prompt"
         },
         "duration_s": {
+          "x-batiyao-narrowable": true,
           "type": "integer",
           "enum": [
             5,

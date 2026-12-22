@@ -27,7 +27,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
         10,
         15
       ],
-      "type": "integer"
+      "type": "integer",
+      "x-batiyao-narrowable": true
     },
     "end_image": {
       "additionalProperties": false,
@@ -122,6 +123,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
 ```
 
 **Optional inputs:** `end_image` (marked `"x-batiyao-optional": true`). Leave one out of your `inputSchema` if your model can't do it; Batiyao sends it only to tools that list it, and the example below shows them all.
+
+**Values you may narrow** (Tool Spec 1.8): `duration_s` (5, 10, 15). If your model can't do some of them, list only the ones it can in that input's `enum`; Batiyao sends you only requests with one of those, and `selftest` tries each one you list.
 
 ## What to return
 

@@ -33,27 +33,29 @@ func (s *Spec) SampleArgumentsIn(kind, lang string) (json.RawMessage, error) {
 // optional inputs (Takes): the sample keeps those of them it has, and
 // leaves out the rest.
 func (s *Spec) SampleArgumentsFor(kind, lang string, takes []string) (json.RawMessage, error) {
-	return s.sampleFor(kind, lang, takes, nil)
+	return s.sampleFor(kind, lang, takes, nil, nil)
 }
 
 // SampleArgumentsForTool is the sample a tool is tried with: in lang, with
 // the optional inputs its inputSchema lists (Takes), each list cut to the
-// tool's limit (Limits).
+// tool's limit (Limits), and each narrowed input at a value it takes
+// (Choices).
 func (s *Spec) SampleArgumentsForTool(kind, lang string, toolSchema json.RawMessage) (json.RawMessage, error) {
-	return s.sampleFor(kind, lang, s.Takes(kind, toolSchema), s.Limits(kind, toolSchema))
+	return s.sampleFor(kind, lang, s.Takes(kind, toolSchema), s.Limits(kind, toolSchema), s.Choices(kind, toolSchema))
 }
 
 // SampleArguments is a kind's sample request as the MCP arguments a tool
 // receives: files inline (small samples of the right type), no "model",
 // and none of the kind's optional inputs.
 func (s *Spec) SampleArguments(kind string) (json.RawMessage, error) {
-	return s.sampleFor(kind, "", nil, nil)
+	return s.sampleFor(kind, "", nil, nil, nil)
 }
 
 // sampleFor reads a kind's valid sample, which carries every optional
 // input, keeps only the optional inputs in takes, cuts each list to its
-// limit, and inlines it in lang.
-func (s *Spec) sampleFor(kind, lang string, takes []string, limits map[string]int) (json.RawMessage, error) {
+// limit, puts a value the tool takes in each narrowed input, and inlines it
+// in lang.
+func (s *Spec) sampleFor(kind, lang string, takes []string, limits map[string]int, choices map[string][]any) (json.RawMessage, error) {
 	inputs, err := sampleInputs(kind)
 	if err != nil {
 		return nil, err
@@ -72,6 +74,7 @@ func (s *Spec) sampleFor(kind, lang string, takes []string, limits map[string]in
 			inputs[name] = items[:n]
 		}
 	}
+	fitChoices(inputs, choices)
 	return inlineArgs(inputs, lang)
 }
 

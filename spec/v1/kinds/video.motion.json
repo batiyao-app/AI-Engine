@@ -53,6 +53,7 @@
           "$ref": "../common.json#/$defs/Prompt"
         },
         "aspect_ratio": {
+          "x-batiyao-narrowable": true,
           "$ref": "../common.json#/$defs/AspectRatio"
         },
         "duration_s": {

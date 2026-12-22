@@ -163,5 +163,18 @@ func (s *Spec) Fits(kind string, toolSchema, inputs json.RawMessage) error {
 			return fmt.Errorf("this tool takes at most %d %s; the request has %d", limits[n], n, counts[n])
 		}
 	}
+	var got map[string]any
+	_ = json.Unmarshal(inputs, &got)
+	choices := s.Choices(kind, toolSchema)
+	names = names[:0]
+	for n := range choices {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if v, ok := got[n]; ok && v != nil && !hasValue(choices[n], v) {
+			return fmt.Errorf("this tool takes %s %s only; the request has %v", n, valuesText(choices[n]), v)
+		}
+	}
 	return nil
 }

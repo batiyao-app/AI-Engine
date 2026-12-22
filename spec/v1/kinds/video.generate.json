@@ -54,6 +54,7 @@
           "description": "Since 1.5. The pictures guide who or what appears: a likeness inside the scene is the point, but the video doesn't open or close on a reference used unchanged. Optional for tools: a tool lists it only if it takes it, and may give it a lower maxItems (at least 1)."
         },
         "duration_s": {
+          "x-batiyao-narrowable": true,
           "type": "integer",
           "enum": [
             5,
@@ -62,6 +63,7 @@
           ]
         },
         "aspect_ratio": {
+          "x-batiyao-narrowable": true,
           "$ref": "../common.json#/$defs/AspectRatio"
         },
         "seed": {

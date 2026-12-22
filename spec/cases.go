@@ -19,8 +19,10 @@ type Case struct {
 // every combination the tool claims. Each optional input it takes alone,
 // all of them together, and none; each list of files at one item and at
 // the tool's limit (the spec's maximum when the tool states none); and
-// each frame where the kind has one. A combination the kind's schema
-// refuses (frame last with end_image) is left out.
+// each frame where the kind has one; and, with no optional inputs, each
+// value the tool takes of a narrowable input (Tool Spec 1.8: duration_s
+// 15, aspect_ratio 1:1). A combination the kind's schema refuses (frame
+// last with end_image) is left out.
 func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, error) {
 	if kind == TemplateKind {
 		return nil, errors.New("a template tool's calls come from its card: TemplateCases")
@@ -29,6 +31,7 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 	if err != nil {
 		return nil, err
 	}
+	fitChoices(sample, s.Choices(kind, toolSchema))
 	takes := s.Takes(kind, toolSchema)
 	limits := s.Limits(kind, toolSchema)
 	optSets := [][]string{nil}
@@ -102,10 +105,53 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 			}
 		}
 	}
+	// Each value the tool claims of a narrowable input, once, on the sample
+	// with no optional inputs (and the first frame).
+	claimed := s.claimed(kind, toolSchema)
+	for _, name := range sortedNames(claimed) {
+		for _, v := range claimed[name] {
+			if _, has := sample[name]; !has || hasValue([]any{sample[name]}, v) {
+				continue
+			}
+			in := map[string]any{}
+			for k, x := range sample {
+				in[k] = x
+			}
+			for _, o := range s.optional[kind] {
+				delete(in, o)
+			}
+			in[name] = v
+			label := fmt.Sprintf("%s %v", name, v)
+			if len(frames) > 0 {
+				in["frame"] = frames[0]
+			}
+			req, _ := json.Marshal(map[string]any{"kind": kind, "spec": Version, "inputs": in})
+			if s.CheckRequest(req) != nil {
+				continue
+			}
+			args, err := inlineArgs(in, lang)
+			if err != nil {
+				return nil, err
+			}
+			if !seen[string(args)] {
+				seen[string(args)] = true
+				out = append(out, Case{Name: label, Arguments: args})
+			}
+		}
+	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no valid sample call for %s", kind)
 	}
 	return out, nil
+}
+
+func sortedNames(m map[string][]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // listCounts are the item counts to try for the lists of files in inputs:

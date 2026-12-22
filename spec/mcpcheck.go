@@ -57,7 +57,10 @@ func (s *Spec) CheckToolSchema(kind string, toolSchema json.RawMessage) error {
 	case len(extra) > 0:
 		return fmt.Errorf("inputSchema requires %s, which %s doesn't always send", strings.Join(extra, ", "), kind)
 	}
-	return s.checkLimits(kind, toolSchema)
+	if err := s.checkLimits(kind, toolSchema); err != nil {
+		return err
+	}
+	return s.checkChoices(kind, toolSchema)
 }
 
 // ResultFile is one file in a result, decoded.

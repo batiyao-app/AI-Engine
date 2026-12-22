@@ -169,8 +169,8 @@ func TestOptionalInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Version != Version || Version != "1.7" {
-		t.Fatalf("spec %s, package %s; want 1.7", s.Version, Version)
+	if s.Version != Version || Version != "1.8" {
+		t.Fatalf("spec %s, package %s; want 1.8", s.Version, Version)
 	}
 	for _, k := range s.Kinds() {
 		got := strings.Join(s.OptionalInputs(k.Kind), ",")
@@ -471,7 +471,7 @@ func TestCases(t *testing.T) {
 	}
 	animate, _ := s.MCPKind("video.animate")
 	got := strings.Join(names("video.animate", animate.InputSchema), " | ")
-	if got != "no optional inputs, frame first | no optional inputs, frame last | with end_image, frame first" {
+	if got != "no optional inputs, frame first | no optional inputs, frame last | with end_image, frame first | duration_s 5 | duration_s 15" {
 		t.Errorf("video.animate cases: %s", got)
 	}
 	cs, _ := s.Cases("video.animate", "", animate.InputSchema)
@@ -488,7 +488,7 @@ func TestCases(t *testing.T) {
 	m["properties"].(map[string]any)["reference_images"].(map[string]any)["maxItems"] = 2
 	capped, _ := json.Marshal(m)
 	got = strings.Join(names("video.generate", capped), " | ")
-	if got != "no optional inputs | with reference_images, 1 reference_images | with reference_images, 2 reference_images" {
+	if got != "no optional inputs | with reference_images, 1 reference_images | with reference_images, 2 reference_images | aspect_ratio 1:1 | aspect_ratio 4:5 | aspect_ratio 16:9 | duration_s 10 | duration_s 15" {
 		t.Errorf("video.generate cases (cap 2): %s", got)
 	}
 	got = strings.Join(names("video.generate", generate.InputSchema), " | ")
@@ -505,5 +505,73 @@ func TestCases(t *testing.T) {
 		} else if err != nil {
 			t.Errorf("%s: %v", k.Kind, err)
 		}
+	}
+}
+
+// A tool may narrow duration_s and aspect_ratio to the values it can do
+// (Tool Spec 1.8): add checks it, Fits routes by it, and the sample and
+// self-test use only those values.
+func TestChoices(t *testing.T) {
+	s, _ := Load()
+	narrow := func(kind string, set map[string][]any) json.RawMessage {
+		d, _ := s.MCPKind(kind)
+		var m map[string]any
+		_ = json.Unmarshal(d.InputSchema, &m)
+		for name, vals := range set {
+			m["properties"].(map[string]any)[name].(map[string]any)["enum"] = vals
+		}
+		b, _ := json.Marshal(m)
+		return b
+	}
+	wan := narrow("video.animate", map[string][]any{"duration_s": {5}})
+	if err := s.CheckToolSchema("video.animate", wan); err != nil {
+		t.Fatalf("a tool that does 5 s only: %v", err)
+	}
+	if got := fmt.Sprint(s.Choices("video.animate", wan)); got != "map[duration_s:[5]]" {
+		t.Errorf("choices: %s", got)
+	}
+	full, _ := s.MCPKind("video.animate")
+	if len(s.Choices("video.animate", full.InputSchema)) != 0 {
+		t.Error("the published schema narrows nothing")
+	}
+	for _, bad := range []map[string][]any{{"duration_s": {7}}, {"duration_s": {}}} {
+		if err := s.CheckToolSchema("video.animate", narrow("video.animate", bad)); err == nil {
+			t.Errorf("%v enrolled", bad)
+		}
+	}
+	in := func(d int) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"image":{"url":"https://x/a.png"},"prompt":"p","duration_s":%d}`, d))
+	}
+	if err := s.Fits("video.animate", wan, in(5)); err != nil {
+		t.Errorf("5 s to a 5 s tool: %v", err)
+	}
+	if err := s.Fits("video.animate", wan, in(10)); err == nil || !strings.Contains(err.Error(), "takes duration_s 5 only; the request has 10") {
+		t.Errorf("10 s to a 5 s tool: %v", err)
+	}
+	if err := s.Fits("video.animate", full.InputSchema, in(15)); err != nil {
+		t.Errorf("15 s to a tool that takes them all: %v", err)
+	}
+	// The sample is 10 s; a 5 s tool gets 5 s, and only 5 s is tried.
+	args, _ := s.SampleArgumentsForTool("video.animate", "", wan)
+	if !strings.Contains(string(args), `"duration_s":5`) {
+		t.Errorf("sample for a 5 s tool: %.300s", args)
+	}
+	cs, _ := s.Cases("video.animate", "", wan)
+	for _, c := range cs {
+		if !strings.Contains(string(c.Arguments), `"duration_s":5`) || strings.Contains(c.Name, "duration_s") {
+			t.Errorf("case %q for a 5 s tool: %.200s", c.Name, c.Arguments)
+		}
+	}
+	sq := narrow("video.generate", map[string][]any{"aspect_ratio": {"1:1", "16:9"}, "duration_s": {5, 10}})
+	if got := fmt.Sprint(s.Choices("video.generate", sq)); got != "map[aspect_ratio:[1:1 16:9] duration_s:[5 10]]" {
+		t.Errorf("choices: %s", got)
+	}
+	var names []string
+	cs, _ = s.Cases("video.generate", "", sq)
+	for _, c := range cs {
+		names = append(names, c.Name)
+	}
+	if got := strings.Join(names, " | "); !strings.HasSuffix(got, "| with reference_images, 4 reference_images | aspect_ratio 16:9 | duration_s 10") {
+		t.Errorf("cases for a square and wide 5 or 10 s tool: %s", got)
 	}
 }

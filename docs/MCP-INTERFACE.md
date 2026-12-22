@@ -194,7 +194,9 @@ its `_meta`:
   published" means:
   - every input the capability defines is there (optional ones aside);
   - nothing is required that the capability doesn't require;
-  - a list is narrowed only by a lower `maxItems` on an optional list.
+  - a list is narrowed only by a lower `maxItems` on an optional list, and
+    an input marked `"x-batiyao-narrowable": true` only by a shorter
+    `enum` (Tool Spec 1.8).
 
   Descriptions may be edited or translated. The schemas are also
   machine-readable at their own URLs,
@@ -208,7 +210,11 @@ its `_meta`:
   to tools whose inputSchema lists it. A tool that takes fewer items of an
   optional list (such as video.generate's `reference_images`) gives it a
   lower `maxItems`, at least the list's `minItems`; Batiyao sends it no more
-  than that.
+  than that. A tool that makes only some lengths or shapes (Tool Spec 1.8:
+  `duration_s` in video.animate and video.generate, `aspect_ratio` where a
+  kind has one) lists only those in the input's `enum`, such as
+  `"enum": [5]` for a model that makes 5-second clips; Batiyao sends it only
+  requests with one of them, and finds another tool for the rest.
 
 **Templates** (Tool Spec 1.7). A template is one tool of kind `template`
 that makes a finished greeting, card or video from the person's photo,
@@ -249,9 +255,9 @@ sees Batiyao's links or who the person is.
 
 **Inputs:**
 - Batiyao checks every request against the capability's published schema
-  and your tool's optional inputs and list limits before sending it. It
-  doesn't check what your own schema adds beyond those `maxItems`, so
-  validate anyway.
+  and your tool's optional inputs, list limits and narrowed values before
+  sending it. It doesn't check what your own schema adds beyond those
+  `maxItems` and `enum`s, so validate anyway.
 - Honour every input, the prompt included. Only test and reference tools
   may ignore one.
 - `seed` is best effort: the same tool, inputs and seed should give the
@@ -370,8 +376,9 @@ Set `"isError": true` and say why, with a code in `structuredContent`:
 | `TIMEOUT` | It took too long | yes |
 | `INTERNAL` | Anything else went wrong | yes |
 
-A list with more items than your `maxItems` is `INVALID_INPUT`: Batiyao
-never sends one, so it is a bad request, not something you don't do.
+A list with more items than your `maxItems`, or a value your narrowed
+`enum` leaves out, is `INVALID_INPUT`: Batiyao never sends one, so it is a
+bad request, not something you don't do.
 
 A JSON-RPC error counts as `INTERNAL`. Anything that is the request's
 fault must be an `isError` result with a code. A request too large for your
@@ -452,7 +459,10 @@ enrolling it, then calls each tool once for every combination it claims:
 - with no optional inputs, with each one alone, and with all of them (not
   every pair);
 - each list of files at one item and at its `maxItems`;
-- every `frame`.
+- every `frame`;
+- each value it takes of `duration_s` and `aspect_ratio`, once (engine
+  0.21.0 and later), so a tool that claims 15 seconds shows it makes them
+  in time.
 
 Each answer is checked the way Batiyao checks results, and against what
 section 4 expects, and it exits non-zero with the reason when one fails.

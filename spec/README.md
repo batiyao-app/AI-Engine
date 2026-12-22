@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.7, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.8, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -13,6 +13,8 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 **Optional inputs** (since 1.4). An input marked `"x-batiyao-optional": true` may be left out of a tool's inputSchema. A tool that lists it takes it; Batiyao sends it only to tools that list it. An optional input is never required. The first is `video.animate`'s `end_image`.
 
 **List limits** (since 1.5). A tool may cap an optional list input by giving it a lower `maxItems` in its inputSchema (at least the list's `minItems`, at most the spec's `maxItems`). Batiyao sends it no more items than that. The first is `video.generate`'s `reference_images`.
+
+**Narrowed values** (since 1.8). An input marked `"x-batiyao-narrowable": true` is a set of values of which a tool may take only some: it gives the input a shorter `enum` in its inputSchema (at least one value, each one the spec's). Batiyao sends it only requests with one of those values. They are `duration_s` in `video.animate` and `video.generate`, and `aspect_ratio` in `image.generate`, `video.generate`, `video.motion` and `video.speak`; a model that makes 5-second clips lists `"enum": [5]`.
 
 ## Tool kinds
 

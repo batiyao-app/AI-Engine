@@ -137,6 +137,26 @@ func render(d *spec.KindDoc) string {
 			fmt.Fprintf(&b, "**Lists you may cap:** %s. If your model takes fewer, give the list a lower `maxItems` in your `inputSchema` (at least the minimum); Batiyao sends you no more than that.\n\n", strings.Join(lists, ", "))
 		}
 	}
+	var narrow struct {
+		Properties map[string]struct {
+			Narrowable bool  `json:"x-batiyao-narrowable"`
+			Enum       []any `json:"enum"`
+		} `json:"properties"`
+	}
+	_ = json.Unmarshal(d.InputSchema, &narrow)
+	var values []string
+	for _, n := range sortedProps(narrow.Properties) {
+		if p := narrow.Properties[n]; p.Narrowable {
+			vs := make([]string, len(p.Enum))
+			for i, v := range p.Enum {
+				vs[i] = fmt.Sprint(v)
+			}
+			values = append(values, fmt.Sprintf("`%s` (%s)", n, strings.Join(vs, ", ")))
+		}
+	}
+	if len(values) > 0 {
+		fmt.Fprintf(&b, "**Values you may narrow** (Tool Spec 1.8): %s. If your model can't do some of them, list only the ones it can in that input's `enum`; Batiyao sends you only requests with one of those, and `selftest` tries each one you list.\n\n", strings.Join(values, ", "))
+	}
 	b.WriteString("## What to return\n\n")
 	switch {
 	case d.Output.Text:
@@ -305,4 +325,13 @@ func inlineData(x any) {
 			inlineData(v)
 		}
 	}
+}
+
+func sortedProps[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }

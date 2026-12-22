@@ -76,6 +76,7 @@
           "description": "The person, their manner and the scene; the words come from the audio."
         },
         "aspect_ratio": {
+          "x-batiyao-narrowable": true,
           "$ref": "../common.json#/$defs/AspectRatio"
         },
         "duration_s": {
