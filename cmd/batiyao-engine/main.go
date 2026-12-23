@@ -394,12 +394,13 @@ func update(ctx context.Context, args []string) {
 		fmt.Fprintln(os.Stderr, "update takes only --check, or --auto on|off\n\n"+usage)
 		os.Exit(2)
 	}
-	l, err := engine.CheckLatest(ctx)
+	server, _ := engine.UpdateSettings(engine.Home())
+	l, err := engine.CheckSigned(ctx, server)
 	if err != nil {
 		log.Fatal(err)
 	}
 	if !l.Newer {
-		fmt.Printf("Up to date: %s (latest release %s).\n", engine.Version, l.Version)
+		fmt.Printf("Up to date: %s (the newest release Batiyao accepts is %s).\n", engine.Version, l.Version)
 		return
 	}
 	if checkOnly {
@@ -410,7 +411,7 @@ func update(ctx context.Context, args []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("Updated %s to %s (checked against the release's SHA256SUMS).\n", exe, l.Version)
+	fmt.Printf("Updated %s to %s (checked against Batiyao's signature and its list of accepted builds).\n", exe, l.Version)
 	fmt.Println("A running engine restarts into it within a few seconds, after finishing what it's doing.")
 }
 

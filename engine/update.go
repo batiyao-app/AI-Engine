@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,10 +19,7 @@ import (
 	"github.com/batiyao-app/AI-Engine/protocol"
 )
 
-// ReleasesAPI is where `update` looks for releases (tests point it at a fake).
-var ReleasesAPI = "https://api.github.com/repos/batiyao-app/AI-Engine/releases/latest"
-
-// Latest is the newest release.
+// Latest is the newest release Batiyao accepts (CheckSigned).
 type Latest struct {
 	Version string // without the v
 	Newer   bool   // than this engine
@@ -31,6 +27,7 @@ type Latest struct {
 	asset   string // URL of this machine's program
 	sums    string // URL of SHA256SUMS
 	sig     string // URL of SHA256SUMS.sig, Batiyao's signature
+	listed  string // this program's hash on Batiyao's list of accepted builds
 }
 
 // AssetName is this machine's program in a release.
@@ -62,37 +59,6 @@ func get(ctx context.Context, u string, max int64) ([]byte, error) {
 	return b, err
 }
 
-// CheckLatest asks GitHub for the newest release.
-func CheckLatest(ctx context.Context) (*Latest, error) {
-	b, err := get(ctx, ReleasesAPI, 1<<20)
-	if err != nil {
-		return nil, fmt.Errorf("looking for the latest release: %w", err)
-	}
-	var r struct {
-		Tag    string `json:"tag_name"`
-		Assets []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.Unmarshal(b, &r); err != nil || r.Tag == "" {
-		return nil, errors.New("the release answer wasn't understood")
-	}
-	l := &Latest{Version: strings.TrimPrefix(r.Tag, "v"), tag: r.Tag}
-	l.Newer = newer(l.Version, Version)
-	for _, a := range r.Assets {
-		switch a.Name {
-		case AssetName():
-			l.asset = a.URL
-		case "SHA256SUMS":
-			l.sums = a.URL
-		case "SHA256SUMS.sig":
-			l.sig = a.URL
-		}
-	}
-	return l, nil
-}
-
 // newer reports whether version a is after b (X.Y.Z; a -suffix is older).
 func newer(a, b string) bool {
 	pa, pb := parts(a), parts(b)
@@ -117,14 +83,19 @@ func parts(v string) [4]int {
 }
 
 // Update installs the release in place of this program, only if Batiyao
-// signed it: SHA256SUMS.sig must verify against the pinned release key
-// (protocol.ReleaseKey) and list this file's hash. The running engine
-// restarts into it.
+// signed it and accepts it: SHA256SUMS.sig must verify against the pinned
+// release key (protocol.ReleaseKey) and list this file's hash, and Batiyao's
+// list of accepted builds (CheckSigned) must carry the same hash, or the
+// engine would be refused when it restarts. The running engine restarts
+// into it.
 func Update(ctx context.Context, l *Latest) (string, error) {
 	updating.Lock()
 	defer updating.Unlock()
 	if l.asset == "" || l.sums == "" {
 		return "", fmt.Errorf("release %s has no %s or SHA256SUMS; nothing was changed", l.Version, AssetName())
+	}
+	if len(l.listed) != 64 {
+		return "", fmt.Errorf("Batiyao doesn't list %s for release %s yet; nothing was changed. A new release may not be signed yet: try again in a few minutes", AssetName(), l.Version)
 	}
 	if l.sig == "" {
 		return "", fmt.Errorf("release %s isn't signed by Batiyao yet (no SHA256SUMS.sig); nothing was changed. A new release may not be signed yet: try again in a few minutes", l.Version)
@@ -144,6 +115,9 @@ func Update(ctx context.Context, l *Latest) (string, error) {
 	want := list[AssetName()]
 	if len(want) != 64 {
 		return "", fmt.Errorf("Batiyao's signed list for %s has no %s; nothing was changed", l.Version, AssetName())
+	}
+	if !strings.EqualFold(want, l.listed) {
+		return "", fmt.Errorf("Batiyao's list of accepted builds and the signed SHA256SUMS disagree about %s %s; nothing was changed", AssetName(), l.Version)
 	}
 	bin, err := get(ctx, l.asset, 512<<20)
 	if err != nil {

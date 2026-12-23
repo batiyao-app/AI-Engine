@@ -200,9 +200,10 @@ a program inside an app), or is empty.
 
 `GET`: `{"current": "0.19.0", "latest": "0.19.1", "newer": true}`.
 
-`POST` installs the latest release with the same checks as
-`batiyao-engine update` (Batiyao's signature on `SHA256SUMS`, then the
-file's hash). `done`: `{"updated": true, "version": "0.19.1", "restarts": true}`.
+`latest` is the newest release Batiyao lists (`GET /api/v1/engine/releases`;
+GitHub's latest release before engine 0.22.0). `POST` installs it with the
+same checks as `batiyao-engine update` (Batiyao's signature on `SHA256SUMS`,
+then the file's hash, on that list and on Batiyao's). `done`: `{"updated": true, "version": "0.19.1", "restarts": true}`.
 The engine then restarts into it, so the app should reconnect (on Windows
 since 0.21.0 too; earlier engines there answered `restarts: false` and
 took it at the next start).

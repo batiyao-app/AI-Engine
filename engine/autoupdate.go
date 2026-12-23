@@ -38,8 +38,10 @@ var (
 var releaseTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // CheckSigned asks Batiyao (GET /api/v1/engine/releases on server) for the
-// newest release it signed that has this machine's program. The list only
-// points the way: Update still checks Batiyao's signature itself.
+// newest release it signed and accepts that has this machine's program.
+// Both `update` and self-update install only from it, so an engine never
+// restarts into a build Batiyao would refuse. The list only points the
+// way: Update still checks Batiyao's signature itself.
 func CheckSigned(ctx context.Context, server string) (*Latest, error) {
 	b, err := get(ctx, strings.TrimRight(server, "/")+"/api/v1/engine/releases", 4<<20)
 	if err != nil {
@@ -54,13 +56,13 @@ func CheckSigned(ctx context.Context, server string) (*Latest, error) {
 	if err := json.Unmarshal(b, &r); err != nil {
 		return nil, errors.New("Batiyao's list of releases wasn't understood")
 	}
-	best := ""
+	best, hash := "", ""
 	for _, x := range r.Releases {
 		if !releaseTag.MatchString(x.Tag) || x.Files[AssetName()] == "" {
 			continue
 		}
 		if best == "" || newer(x.Tag[1:], best[1:]) {
-			best = x.Tag
+			best, hash = x.Tag, x.Files[AssetName()]
 		}
 	}
 	if best == "" {
@@ -68,7 +70,7 @@ func CheckSigned(ctx context.Context, server string) (*Latest, error) {
 	}
 	base := ReleaseDownload + url.PathEscape(best) + "/"
 	return &Latest{Version: best[1:], Newer: newer(best[1:], Version), tag: best,
-		asset: base + AssetName(), sums: base + "SHA256SUMS", sig: base + "SHA256SUMS.sig"}, nil
+		asset: base + AssetName(), sums: base + "SHA256SUMS", sig: base + "SHA256SUMS.sig", listed: hash}, nil
 }
 
 // NoAutoUpdate says why this program never updates itself, or "".

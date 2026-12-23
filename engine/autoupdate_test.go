@@ -53,10 +53,13 @@ func fakeReleases(t *testing.T, list []map[string]any) (*httptest.Server, []byte
 	return srv, bin
 }
 
+// rel is one entry of Batiyao's list, each program with the hash of
+// fakeReleases' "new program".
 func rel(tag string, assets ...string) map[string]any {
+	h := sha256.Sum256([]byte("new program"))
 	files := map[string]string{}
 	for _, a := range assets {
-		files[a] = strings.Repeat("a", 64)
+		files[a] = hex.EncodeToString(h[:])
 	}
 	return map[string]any{"tag": tag, "files": files}
 }

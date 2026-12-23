@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func TestNewer(t *testing.T) {
 	}
 }
 
-// update installs only what Batiyao signed.
+// update installs only what Batiyao signed and lists as accepted.
 func TestUpdateOnlySigned(t *testing.T) {
 	signer, _ := protocol.NewReleaseSigner(make([]byte, 32))
 	oldKey := protocol.ReleaseKey
@@ -34,37 +35,43 @@ func TestUpdateOnlySigned(t *testing.T) {
 	defer func() { protocol.ReleaseKey = oldKey }()
 	bin := []byte("new program")
 	h := sha256.Sum256(bin)
-	sums := hex.EncodeToString(h[:]) + "  " + AssetName() + "\n"
+	good := hex.EncodeToString(h[:])
+	sums := good + "  " + AssetName() + "\n"
 	sign := func(tag, s string) []byte { sr, _ := signer.Sign(tag, []byte(s)); b, _ := json.Marshal(sr); return b }
 	sig := sign("v99.0.0", sums)
-	withSig := true
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	withSig, listed := true, good
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/latest":
-			assets := []any{
-				map[string]any{"name": AssetName(), "browser_download_url": srv.URL + "/bin"},
-				map[string]any{"name": "SHA256SUMS", "browser_download_url": srv.URL + "/sums"},
+		case "/api/v1/engine/releases":
+			files := map[string]string{"batiyao-engine-plan9-386": good}
+			if listed != "" {
+				files[AssetName()] = listed
 			}
+			json.NewEncoder(w).Encode(map[string]any{"releases": []any{
+				map[string]any{"tag": "v0.1.0", "files": map[string]string{AssetName(): good}},
+				map[string]any{"tag": "v99.0.0", "files": files},
+			}})
+		case "/download/v99.0.0/SHA256SUMS.sig":
 			if withSig {
-				assets = append(assets, map[string]any{"name": "SHA256SUMS.sig", "browser_download_url": srv.URL + "/sig"})
+				w.Write(sig)
+			} else {
+				http.NotFound(w, r)
 			}
-			json.NewEncoder(w).Encode(map[string]any{"tag_name": "v99.0.0", "assets": assets})
-		case "/sig":
-			w.Write(sig)
-		case "/bin":
+		case "/download/v99.0.0/" + AssetName():
 			w.Write(bin)
-		case "/sums":
+		case "/download/v99.0.0/SHA256SUMS":
 			w.Write([]byte(sums))
+		default:
+			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
-	old := ReleasesAPI
-	ReleasesAPI = srv.URL + "/latest"
-	defer func() { ReleasesAPI = old }()
+	old := ReleaseDownload
+	ReleaseDownload = srv.URL + "/download/"
+	defer func() { ReleaseDownload = old }()
 
-	l, err := CheckLatest(context.Background())
-	if err != nil || !l.Newer || l.Version != "99.0.0" {
+	l, err := CheckSigned(context.Background(), srv.URL)
+	if err != nil || !l.Newer || l.Version != "99.0.0" || l.listed != good {
 		t.Fatalf("%+v %v", l, err)
 	}
 	exe := filepath.Join(t.TempDir(), "batiyao-engine")
@@ -79,7 +86,7 @@ func TestUpdateOnlySigned(t *testing.T) {
 	// would replace the test binary, so each case breaks a check.
 	refuse := func(what string) {
 		t.Helper()
-		l, err := CheckLatest(context.Background())
+		l, err := CheckSigned(context.Background(), srv.URL)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,20 +94,36 @@ func TestUpdateOnlySigned(t *testing.T) {
 			t.Fatalf("installed %s", what)
 		}
 	}
-	good := sums
+	goodSums := sums
 	bin = []byte("tampered program") // the list is signed, the file isn't on it
 	refuse("a file not on the signed list")
 	bin = []byte("new program")
-	sums = good + "0000000000000000000000000000000000000000000000000000000000000000  extra\n"
+	sums = goodSums + "0000000000000000000000000000000000000000000000000000000000000000  extra\n"
 	refuse("a SHA256SUMS that isn't the signed one")
-	sums, sig = good, sign("v98.0.0", good)
+	sums, sig = goodSums, sign("v98.0.0", goodSums)
 	refuse("a signature for another tag")
 	other, _ := protocol.NewReleaseSigner(append(make([]byte, 31), 1))
-	sr, _ := other.Sign("v99.0.0", []byte(good))
+	sr, _ := other.Sign("v99.0.0", []byte(goodSums))
 	sig, _ = json.Marshal(sr)
 	refuse("a release signed by another key")
+	sig = sign("v99.0.0", goodSums)
 	withSig = false
 	refuse("an unsigned release")
+	withSig = true
+	listed = strings.Repeat("0", 64)
+	refuse("a build Batiyao's list carries with another hash")
+	// Signed on GitHub, but not yet on Batiyao's list: the newest it
+	// accepts is still the old release, so there is nothing to install.
+	listed = ""
+	l, err = CheckSigned(context.Background(), srv.URL)
+	if err != nil || l.Version != "0.1.0" {
+		t.Errorf("a release not yet on Batiyao's list was offered: %+v %v", l, err)
+	}
+	if _, err := Update(context.Background(), &Latest{Version: "99.0.0", Newer: true, tag: "v99.0.0",
+		asset: ReleaseDownload + "v99.0.0/" + AssetName(), sums: ReleaseDownload + "v99.0.0/SHA256SUMS",
+		sig: ReleaseDownload + "v99.0.0/SHA256SUMS.sig"}); err == nil || !strings.Contains(err.Error(), "doesn't list") {
+		t.Errorf("installed a release Batiyao doesn't list: %v", err)
+	}
 }
 
 // Batiyao refusing an unsigned build says what to do.

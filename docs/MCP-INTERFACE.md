@@ -628,8 +628,8 @@ since 0.21.0, by starting it to take over).
   (`GET /api/v1/engine/releases`) for the newest release it signed.
 - It installs a newer one only after the checks `batiyao-engine update`
   does: Batiyao's signature on `SHA256SUMS`, with the key built into the
-  engine, and the file's hash on that signed list. Then it finishes the
-  requests it is running and restarts into it.
+  engine, and the file's hash on that signed list and on Batiyao's list.
+  Then it finishes the requests it is running and restarts into it.
 - Its log says each step, and its next hello carries the new program's
   hash (`release_hash`).
 - Only full releases install themselves, never a pre-release. Development
@@ -642,10 +642,15 @@ since 0.21.0, by starting it to take over).
 - To pin an engine at its version: `batiyao-engine update --auto off`
   (`--auto on` undoes it). `run --no-auto-update` skips it for one run.
 
-`batiyao-engine update` installs the latest release from
+`batiyao-engine update` installs the newest release Batiyao lists
+(`GET /api/v1/engine/releases`) now, downloaded from
 [github.com/batiyao-app/AI-Engine/releases](https://github.com/batiyao-app/AI-Engine/releases)
-now, with the same checks, and the running engine restarts into it.
-`update --check` only says whether there is a newer one.
+with the same checks, and the running engine restarts into it. Since
+engine 0.22.0 it takes a release only once Batiyao lists it, as engines
+that update themselves do. A release can be signed on GitHub a few minutes
+before Batiyao lists it, and an engine that restarted into it then would be
+refused until Batiyao did. `update --check` only says whether there is a
+newer one.
 
 **The largest call an engine takes** (engine 0.16.0 and later). Each engine
 tells Batiyao the largest call it will take, in bytes as sent (files in

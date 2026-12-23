@@ -636,7 +636,8 @@ func (c *control) setSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *control) checkUpdate(w http.ResponseWriter, r *http.Request) {
-	l, err := engine.CheckLatest(r.Context())
+	server, _ := engine.UpdateSettings(c.home)
+	l, err := engine.CheckSigned(r.Context(), server)
 	if err != nil {
 		fail(w, 502, err.Error())
 		return
@@ -644,8 +645,8 @@ func (c *control) checkUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"current": engine.Version, "latest": l.Version, "newer": l.Newer})
 }
 
-// installUpdate installs the latest release, with the same signature checks
-// as `batiyao-engine update`; the running engine restarts into it.
+// installUpdate installs the newest release Batiyao accepts, with the same
+// checks as `batiyao-engine update`; the running engine restarts into it.
 func (c *control) installUpdate(w http.ResponseWriter, r *http.Request) {
 	c.ops.Lock()
 	defer c.ops.Unlock()
@@ -653,7 +654,8 @@ func (c *control) installUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	l, err := engine.CheckLatest(r.Context())
+	server, _ := engine.UpdateSettings(c.home)
+	l, err := engine.CheckSigned(r.Context(), server)
 	if err != nil {
 		s.done(nil, err)
 		return
