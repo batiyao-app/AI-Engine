@@ -42,6 +42,9 @@ const usage = `usage:
                                                           enrol an MCP server's tools (Streamable HTTP):
                                                           on this machine, or https on a server of yours elsewhere
   batiyao-engine add [--name N] [--no-try] -- <command>   ... or one the engine starts (stdio)
+  batiyao-engine add --while-held [--name N] [--header "K: V"]... http://127.0.0.1:<port>/<path>
+                                                          a server an app runs: its tools are offered only while
+                                                          the app holds them open (control API; 0.24.0)
   batiyao-engine add chatgpt [--account LABEL] [--client-id ID [--redirect-uri U]] [--import FILE] [--device-code] [--refresh] [--no-try]
                                                           connect your ChatGPT plan (built-in adapter, off until you do);
                                                           --client-id only for an app you registered with OpenAI;
@@ -61,6 +64,8 @@ const usage = `usage:
                                         its limit, every frame), checked as Batiyao checks results;
                                         run it before you add: a server not added yet isn't enrolled
   batiyao-engine list                   the servers and tools enrolled
+  batiyao-engine pause <server>         stop offering a server's tools, keeping its setup (0.24.0)
+  batiyao-engine resume <server>        offer them again (no new check)
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in;
                                         remove comfyui[-LABEL] also deletes its workflow mapping)
   batiyao-engine run [--max-call SIZE] [--no-auto-update]
@@ -191,7 +196,7 @@ func main() {
 			fmt.Println("Not enrolled yet (batiyao-engine enrol)")
 		}
 		for _, s := range cfg.Servers {
-			fmt.Printf("\n%s  %s\n", s.Name, s)
+			fmt.Printf("\n%s  %s%s\n", s.Name, s, serverNote(s))
 			for _, t := range cfg.Tools {
 				if t.Server == s.Name {
 					fmt.Printf("  %-18s %-28s %-24s %s\n", t.Kind, t.Model, t.Name, hostLabel(t.Host))
@@ -235,6 +240,19 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Println("Removed", os.Args[2])
+		fmt.Println(applied)
+	case "pause", "resume":
+		if len(os.Args) < 3 {
+			log.Fatalf("say which server: batiyao-engine %s <server>", os.Args[1])
+		}
+		if err := e.Pause(os.Args[2], os.Args[1] == "pause"); err != nil {
+			log.Fatal(err)
+		}
+		if os.Args[1] == "pause" {
+			fmt.Println("Paused", os.Args[2]+": its tools aren't offered until you run batiyao-engine resume", os.Args[2])
+		} else {
+			fmt.Println("Resumed", os.Args[2]+": its tools are offered again")
+		}
 		fmt.Println(applied)
 	case "run":
 		args, auto := os.Args[2:], true
@@ -426,6 +444,17 @@ func hostLabel(h string) string {
 	return h
 }
 
+// serverNote says, in list, when a server's tools aren't always offered.
+func serverNote(s engine.MCPServer) string {
+	switch {
+	case s.Paused:
+		return "  (paused: batiyao-engine resume " + s.Name + ")"
+	case s.WhileHeld:
+		return "  (offered only while the app that runs it holds it open)"
+	}
+	return ""
+}
+
 func parseAdd(args []string) (engine.MCPServer, bool, error) {
 	var s engine.MCPServer
 	live := true
@@ -444,6 +473,8 @@ func parseAdd(args []string) (engine.MCPServer, bool, error) {
 			s.Headers[k], args = strings.TrimSpace(v), args[2:]
 		case a == "--no-try":
 			live, args = false, args[1:]
+		case a == "--while-held":
+			s.WhileHeld, args = true, args[1:]
 		case a == "--":
 			if len(s.Headers) > 0 {
 				return s, live, fmt.Errorf("--header is for a server reached by URL; a command gets its credentials from its own environment")

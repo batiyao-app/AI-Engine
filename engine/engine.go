@@ -95,6 +95,7 @@ type Engine struct {
 	inflight  map[string]context.CancelFunc
 	slots     chan struct{} // one per request it may run at once
 	state     atomic.Value  // State: what the running engine is doing now
+	welcomed  atomic.Uint64 // the offer generation of the last hello Batiyao welcomed
 	// OnLock, if set, runs once Run holds the machine's run lock: this is
 	// the engine that serves (the control API starts here).
 	OnLock func(*Engine)
@@ -462,6 +463,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	if err != nil {
 		return err
 	}
+	gen := OfferGen() // before the tools are read: a later change reconnects
 	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash(), MaxCallBytes: maxCall}); err != nil {
 		return err
 	}
@@ -473,6 +475,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return refusal(welcome)
 	}
 	log.Printf("connected to Batiyao as %s", welcome.Name)
+	e.welcomed.Store(gen)
 	e.state.Store(StateConnected)
 	defer e.state.Store(StateConnecting)
 	// A hold drains like a stop, but only this connection: Batiyao sends
@@ -580,12 +583,30 @@ func (e *Engine) Capacity() int {
 }
 
 // offered is what this instance offers Batiyao now: its enrolled tools,
-// less those of a built-in adapter whose sign-in expired.
+// less those of a built-in adapter whose sign-in expired, of a server
+// paused by hand, and of a while_held server no app holds open (whose
+// tools go with their cards as read when the app opened them).
 func (e *Engine) offered() []protocol.Tool {
 	var out []protocol.Tool
 	for _, t := range e.tools {
-		if et, ok := e.byID[t.Name]; ok && e.withdrawn(et.Server) {
+		et, ok := e.byID[t.Name]
+		if ok && e.withdrawn(et.Server) {
 			continue
+		}
+		if srv, found := e.server(et.Server); ok && found {
+			if srv.Paused {
+				continue
+			}
+			if srv.WhileHeld {
+				cards, held := offeredNow(srv.Name)
+				card, has := cards[et.Name]
+				if !held || !has {
+					continue
+				}
+				if len(card) > 0 {
+					t.Template = card
+				}
+			}
 		}
 		out = append(out, t)
 	}
@@ -653,6 +674,11 @@ func (e *Engine) client(ctx context.Context, server string) (*mcpClient, error) 
 func (e *Engine) server(name string) (MCPServer, bool) {
 	for _, s := range e.cfg.Servers {
 		if s.Name == name {
+			if s.WhileHeld {
+				if u, _, ok := heldNow(name); ok && u != "" {
+					s.URL = u // the address the app named for this run
+				}
+			}
 			return s, true
 		}
 	}
@@ -820,6 +846,10 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		fail("UNSUPPORTED", "This instance has no tool "+call.Name+".")
 		return
 	}
+	if e.closedApp(t.Server, 0) {
+		fail("UNSUPPORTED", OfflineMessage)
+		return
+	}
 	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	e.mu.Lock()
 	e.inflight[f.TaskID] = cancel
@@ -846,6 +876,11 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			fail("TIMEOUT", "The request took too long on this instance.")
+		} else if e.closedApp(t.Server, 2*time.Second) {
+			// The app serving it closed during the call: not the machine's
+			// fault, and nothing is charged (CONTRACT §5.8).
+			log.Printf("task %s: the app serving %s closed: %v", f.TaskID, t.Server, err)
+			fail("UNSUPPORTED", OfflineMessage)
 		} else {
 			log.Printf("task %s: %v", f.TaskID, err)
 			fail("INTERNAL", "The supplier's MCP server could not be reached.")

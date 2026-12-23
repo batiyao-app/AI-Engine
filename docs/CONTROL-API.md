@@ -95,7 +95,9 @@ The running engine picks the new identity up within a few seconds.
 ```
 
 `headers` lists names only; values are never given out. `host` is `local`,
-`remote` or `external:<provider>`.
+`remote` or `external:<provider>`. From 0.24.0 each server also says
+`while_held` (offered only while an app holds it open), `paused` (taken out
+by hand) and `offered` (its tools are in what this machine offers now).
 
 ### `POST /v1/tools` (stream)
 
@@ -107,7 +109,12 @@ Enrols an MCP server's tools, like `batiyao-engine add`.
 ```
 
 Give `url` or `command`, not both. `path` is the PATH a command server runs
-with (default: the engine's). `try: false` skips the sample calls. The
+with (default: the engine's). `try: false` skips the sample calls.
+`"while_held": true` (from 0.24.0) is for a server an app runs, at
+`http://127.0.0.1:<port>/<path>`: its tools are offered only while the app
+holds them open (`POST /v1/tools/{server}/offer`). An engine before 0.24.0
+ignores it and would offer them always, so check `GET /v1/status` first.
+Adding a server again offers it as added (not paused). The
 `done` event:
 
 ```json
@@ -128,6 +135,62 @@ account (`chatgpt` or `chatgpt-<label>`) it also revokes and deletes the
 sign-in: `{"removed": "chatgpt-codex", "sign_in_deleted": true, "revoked": true}`.
 For a ComfyUI workflow (`comfyui` or `comfyui-<label>`) it also deletes its
 mapping: `{"removed": "comfyui", "mapping_deleted": true}`.
+
+### `PATCH /v1/tools/{server}` (from 0.24.0)
+
+`{"paused": true}` takes a server's tools out of what this machine offers,
+keeping its setup, like `batiyao-engine pause`; `{"paused": false}` puts
+them back, with no new check. The answer is `{"server": "my-mcp", "paused":
+true}`. The running engine finishes what it is running, then says hello
+again. A paused server stays paused whatever an app holds open.
+
+### `POST /v1/tools/{server}/offer` (stream, from 0.24.0)
+
+For a server added with `while_held`: its tools are offered for as long as
+this request stays open. The app that runs the server holds it while the
+app is there to answer (the Batiyao desktop app does, for the templates a
+person shares). The body may name this run's address, since an app's port
+can change between runs:
+
+```json
+{"url": "http://127.0.0.1:53817/mcp"}
+```
+
+Only plain `http` to `127.0.0.1` with a port, and the engine follows no
+redirects there: the server's saved headers (its token) go to it. Without
+a body the saved address is used.
+
+On opening, the engine reads the server's tools again: a template whose
+card changed goes to Batiyao as changed (and is checked again there), and a
+tool that was never added, or no longer passes the standard's check, is not
+offered. Then the running engine finishes what it is running and says hello
+again. Once Batiyao has welcomed it, the stream sends `offered`:
+
+```json
+{"tools": ["tpl_my_birthday"], "paused": false}
+```
+
+and a keep-alive comment every 30 seconds. A paused server sends
+`{"tools": [], "paused": true}` at once and offers nothing.
+
+When the request ends, for any reason (the app quits, crashes or is
+killed), the tools leave what this machine offers: after 3 seconds, so an
+app that reopens at once causes no second reconnect, and after what is
+running finishes. The state is never saved: after an engine restart the
+tools stay hidden until the app opens the request again, so an app should
+reopen it whenever it ends while the app runs (waiting 1 to 30 seconds
+between tries). A request that reaches a closed app ends `UNSUPPORTED`
+("This computer just went offline, so it wasn't made. Nothing was
+charged."), never `INTERNAL`, so the machine isn't rested.
+
+Errors: `404` for an unknown server; `409` with `"code": "NOT_WHILE_HELD"`
+for a server not added with `while_held`; `400` for an address that isn't
+`http://127.0.0.1:<port>/<path>`; `502` when the server's tools can't be
+read.
+
+Batiyao's price and sharing routes take only a tool that is in the
+latest hello: hold the offer open before setting a template's price or
+sharing it.
 
 ### `POST /v1/adapters/chatgpt` (stream)
 

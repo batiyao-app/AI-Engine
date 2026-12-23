@@ -46,11 +46,37 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 			return nil, fmt.Errorf("%s is already added as %q; to replace it, add it again with --name %s (or remove %s first)", srv, old, old, old)
 		}
 	}
+	if srv.WhileHeld {
+		if len(srv.Command) > 0 {
+			return nil, errors.New("while_held is for a server an app runs, reached at http://127.0.0.1:<port>/<path>")
+		}
+		if err := CheckHeldURL(srv.URL); err != nil {
+			return nil, fmt.Errorf("while_held: %w", err)
+		}
+	}
+	srv.Paused = false // added again: offered as added
 	srv, reports, enrolled, err := e.inspect(ctx, srv, live, say)
 	if err != nil {
 		return nil, err
 	}
 	return reports, e.replaceServer(srv, enrolled)
+}
+
+// Pause takes a server's tools out of what this machine offers, or puts
+// them back, keeping its setup: no tools are read or tried again, and an
+// app holding it open changes nothing while it is paused. The running
+// engine finishes what it is running and says hello again.
+func (e *Engine) Pause(name string, paused bool) error {
+	for i, s := range e.cfg.Servers {
+		if s.Name == name {
+			if s.Paused == paused {
+				return nil
+			}
+			e.cfg.Servers[i].Paused = paused
+			return e.save()
+		}
+	}
+	return fmt.Errorf("no server named %q", name)
 }
 
 // replaceServer puts a server and the tools enrolled from it in the

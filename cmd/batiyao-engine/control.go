@@ -11,6 +11,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -161,6 +162,8 @@ func (c *control) routes() http.Handler {
 	m.HandleFunc("POST /v1/tools", c.addTools)
 	m.HandleFunc("POST /v1/tools/check", c.checkTools)
 	m.HandleFunc("DELETE /v1/tools/{server}", c.removeTools)
+	m.HandleFunc("PATCH /v1/tools/{server}", c.pauseTools)
+	m.HandleFunc("POST /v1/tools/{server}/offer", c.offer)
 	m.HandleFunc("POST /v1/adapters/chatgpt", c.signInChatGPT)
 	m.HandleFunc("POST /v1/adapters/comfyui", c.addComfyUI)
 	m.HandleFunc("GET /v1/adapters/comfyui/{server}", c.getComfyUI)
@@ -212,6 +215,11 @@ type serverJSON struct {
 	Command []string `json:"command,omitempty"`
 	Headers []string `json:"headers,omitempty"` // names only, never values
 	Adapter string   `json:"adapter,omitempty"`
+	// Since 0.24.0: added to be held open by an app, paused by hand, and
+	// whether its tools are offered now.
+	WhileHeld bool `json:"while_held"`
+	Paused    bool `json:"paused"`
+	Offered   bool `json:"offered"`
 }
 
 type toolJSON struct {
@@ -277,7 +285,7 @@ func (c *control) listTools(w http.ResponseWriter, r *http.Request) {
 		Tools   []toolJSON   `json:"tools"`
 	}{Servers: []serverJSON{}, Tools: []toolJSON{}}
 	for _, s := range cfg.Servers {
-		j := serverJSON{Name: s.Name, URL: s.URL}
+		j := serverJSON{Name: s.Name, URL: s.URL, WhileHeld: s.WhileHeld, Paused: s.Paused, Offered: e.Offered(s.Name)}
 		if chatgpt.IsAccountName(s.Name) {
 			j.Adapter = "chatgpt" // its command carries the engine's own paths
 		} else if comfyui.IsServerName(s.Name) {
@@ -294,6 +302,116 @@ func (c *control) listTools(w http.ResponseWriter, r *http.Request) {
 		out.Tools = append(out.Tools, toolJSON{Server: t.Server, Name: t.Name, Kind: t.Kind, Model: t.Model, Host: hostName(t.Host), Languages: t.Languages})
 	}
 	writeJSON(w, 200, out)
+}
+
+// pauseTools pauses or resumes a server by hand: {"paused": true} takes
+// its tools out of what this machine offers, keeping its setup (0.24.0).
+func (c *control) pauseTools(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Paused *bool `json:"paused"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in); err != nil || in.Paused == nil {
+		fail(w, 400, `give {"paused": true} or {"paused": false}`)
+		return
+	}
+	name := r.PathValue("server")
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	if err := e.Pause(name, *in.Paused); err != nil {
+		fail(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"server": name, "paused": *in.Paused})
+}
+
+// offer keeps a while_held server's tools offered for as long as the
+// request stays open (0.24.0, desktop CONTRACT §5.8): the app that runs
+// the server holds it while it is there to answer. The server's tools are
+// read again first (at the body's "url" when given: this run's address,
+// http://127.0.0.1 only). Once Batiyao has them, "offered" says which
+// ({"tools": [...], "paused": false}); then a keep-alive comment every 30
+// seconds. When the request ends, for any reason, the tools leave what
+// this machine offers within a few seconds, after what is running
+// finishes; after an engine restart they stay hidden until it is opened
+// again.
+func (c *control) offer(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in); err != nil && err != io.EOF {
+		fail(w, 400, "not JSON: "+err.Error())
+		return
+	}
+	if in.URL != "" {
+		if err := engine.CheckHeldURL(in.URL); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+	}
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	tools, paused, release, err := e.Offer(r.Context(), r.PathValue("server"), in.URL)
+	switch {
+	case errors.Is(err, engine.ErrNoServer):
+		fail(w, 404, "no server named "+r.PathValue("server"))
+		return
+	case errors.Is(err, engine.ErrNotWhileHeld):
+		writeJSON(w, 409, map[string]string{"error": err.Error() + `: add it with "while_held": true`, "code": "NOT_WHILE_HELD"})
+		return
+	case err != nil:
+		fail(w, 502, "couldn't read the server's tools: "+err.Error())
+		return
+	}
+	defer release()
+	s, ok := newSSE(w)
+	if !ok {
+		return
+	}
+	if tools == nil {
+		tools = []string{}
+	}
+	target, told := engine.OfferGen(), false
+	tell := func() {
+		if paused {
+			s.event("offered", map[string]any{"tools": []string{}, "paused": true})
+		} else {
+			s.event("offered", map[string]any{"tools": tools, "paused": false})
+		}
+		told = true
+	}
+	if paused {
+		tell()
+	}
+	keep := time.NewTicker(30 * time.Second)
+	defer keep.Stop()
+	look := time.NewTicker(200 * time.Millisecond)
+	defer look.Stop()
+	for {
+		if !told {
+			if cur := c.cur.Load(); cur != nil && cur.State() == engine.StateConnected && cur.WelcomedGen() >= target {
+				tell()
+				look.Stop()
+			}
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-look.C:
+		case <-keep.C:
+			s.mu.Lock()
+			fmt.Fprint(s.w, ": keep-alive\n\n")
+			s.f.Flush()
+			s.mu.Unlock()
+		}
+	}
 }
 
 // hostName is where a tool runs: "local", "remote" or "external:<provider>".
@@ -379,12 +497,13 @@ func (s *sse) done(reports []engine.ToolReport, err error) {
 
 func (c *control) addTools(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name    string            `json:"name"`
-		URL     string            `json:"url"`
-		Command []string          `json:"command"`
-		Headers map[string]string `json:"headers"`
-		Path    string            `json:"path"`
-		Try     *bool             `json:"try"`
+		Name      string            `json:"name"`
+		URL       string            `json:"url"`
+		Command   []string          `json:"command"`
+		Headers   map[string]string `json:"headers"`
+		Path      string            `json:"path"`
+		Try       *bool             `json:"try"`
+		WhileHeld bool              `json:"while_held"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
 		fail(w, 400, "not JSON: "+err.Error())
@@ -402,7 +521,7 @@ func (c *control) addTools(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "comfyui names are for the built-in adapter: POST /v1/adapters/comfyui")
 		return
 	}
-	srv := engine.MCPServer{Name: in.Name, URL: in.URL, Command: in.Command, Headers: in.Headers, Path: in.Path}
+	srv := engine.MCPServer{Name: in.Name, URL: in.URL, Command: in.Command, Headers: in.Headers, Path: in.Path, WhileHeld: in.WhileHeld}
 	c.ops.Lock()
 	defer c.ops.Unlock()
 	e, err := c.fresh()

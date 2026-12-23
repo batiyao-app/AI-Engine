@@ -761,7 +761,8 @@ same functions, so anything one can do, the other can.
   calls running, largest call it takes); approving this computer (enrol,
   from engine 0.20.0: the approval link and code streamed so an app can show
   them, then the machine's name; asking again with an identity already
-  there just answers its name); tools (list, add, check, remove);
+  there just answers its name); tools (list, add, check, remove, and from
+  0.24.0 pause and resume, and holding an app's own server open: below);
   sign-ins for the built-in adapters (add, with the code and link streamed
   so an app can show them; refresh; remove); settings such as `--max-call`;
   updates (check and install, with the same signature checks as
@@ -770,3 +771,29 @@ same functions, so anything one can do, the other can.
 - **What it never gives out:** the machine's private keys, sign-in tokens,
   `--header` values or anything a Batiyao call carries. A call from Batiyao
   can't be seen, changed or answered through it.
+
+### A server an app runs (engine 0.24.0 and later)
+
+An app that serves tools only while it is open, as the Batiyao desktop app
+serves the templates a person shares, adds its server with
+`"while_held": true` (`batiyao-engine add --while-held`), on
+`http://127.0.0.1:<port>/<path>` with a long random token in a header. Its
+tools are then offered only while the app keeps
+`POST /v1/tools/{server}/offer` open:
+
+- On opening, the engine reads the server's tools again. A template whose
+  card changed goes to Batiyao as changed and is checked again; a tool
+  never added isn't offered. The body may name this run's address
+  (127.0.0.1 only, no redirects).
+- When the request ends, for any reason, the tools leave what the machine
+  offers within a few seconds, after what is running finishes. After an
+  engine restart they stay hidden until the app opens it again.
+- A request that reaches a closed app ends `UNSUPPORTED` ("This computer
+  just went offline, so it wasn't made. Nothing was charged."), never
+  `INTERNAL`, so the machine isn't rested and nothing is charged.
+- A server paused by hand (`batiyao-engine pause <server>`) stays paused
+  whatever the app holds open; `resume` offers it again with no new check.
+- Batiyao's price and sharing routes take only a tool in the latest hello,
+  so hold the offer open before setting a price or sharing.
+- An engine before 0.24.0 ignores `while_held` and would offer the tools
+  always: check the engine's version first.

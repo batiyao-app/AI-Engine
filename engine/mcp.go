@@ -36,6 +36,14 @@ type MCPServer struct {
 	// Path is the PATH of the shell that added a Command server: it runs
 	// with that, not the background service's bare PATH (standard §7).
 	Path string `json:"path,omitempty"`
+	// WhileHeld (engine 0.24.0): the server's tools are offered only while
+	// an app holds them open through the control API (POST
+	// /v1/tools/{server}/offer), as the Batiyao desktop app does with the
+	// templates a person shares. Only a server on http://127.0.0.1.
+	WhileHeld bool `json:"while_held,omitempty"`
+	// Paused (engine 0.24.0): the person took the server's tools out of
+	// what this machine offers, keeping its setup (batiyao-engine pause).
+	Paused bool `json:"paused,omitempty"`
 }
 
 // searchPath is the PATH a Command server runs with: the one it was added
@@ -200,6 +208,10 @@ func dialMCP(ctx context.Context, srv MCPServer) (*mcpClient, error) {
 			tr = t.Clone()
 		}
 		c.http = &http.Client{Timeout: 16 * time.Minute, Transport: tr}
+		if srv.WhileHeld {
+			// Its saved token goes only to the address the app named.
+			c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		}
 	} else if len(srv.Command) > 0 {
 		if err := c.startStdio(); err != nil {
 			return nil, err

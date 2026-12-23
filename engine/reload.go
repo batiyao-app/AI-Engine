@@ -16,11 +16,18 @@ import (
 
 // Reload says why Run stopped: the caller reopens the engine, or, when
 // Program is set, starts the new program in its place.
-type Reload struct{ Program bool }
+type Reload struct {
+	Program bool
+	// Offers: an app opened or closed the tools it holds (engine 0.24.0).
+	Offers bool
+}
 
 func (r *Reload) Error() string {
 	if r.Program {
 		return "the engine program was updated"
+	}
+	if r.Offers {
+		return "the tools an app offers on this machine changed"
 	}
 	return "the engine's identity or tools changed"
 }
@@ -52,10 +59,21 @@ func (e *Engine) watch(ctx context.Context, stop context.CancelFunc, why chan<- 
 	c0, n0, x0 := stampOf(cfg), stampOf(cert), stampOf(exe)
 	t := time.NewTicker(WatchEvery)
 	defer t.Stop()
+	held, _ := offerChange()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-held:
+			held, _ = offerChange()
+			if e.holdsOffers() {
+				// Finish what is running, then say hello again with the
+				// tools as they are now.
+				why <- &Reload{Offers: true}
+				stop()
+				return
+			}
+			continue
 		case <-t.C:
 		}
 		var r *Reload
