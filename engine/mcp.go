@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -249,6 +250,12 @@ func (c *mcpClient) startStdio() error {
 		return fmt.Errorf("start %s: %w", c.srv, err)
 	}
 	c.cmd, c.stdin, c.dead, c.exited = cmd, in, make(chan struct{}), make(chan struct{})
+	liveServers.Lock()
+	if liveServers.exited == nil {
+		liveServers.exited = map[*mcpClient]chan struct{}{}
+	}
+	liveServers.exited[c] = c.exited
+	liveServers.Unlock()
 	go func() {
 		sc := bufio.NewScanner(out)
 		sc.Buffer(make([]byte, 1<<20), 700<<20)
@@ -267,6 +274,9 @@ func (c *mcpClient) startStdio() error {
 		}
 		close(c.dead)
 		_ = cmd.Wait()
+		liveServers.Lock()
+		delete(liveServers.exited, c)
+		liveServers.Unlock()
 		close(c.exited)
 	}()
 	return nil
@@ -284,9 +294,44 @@ func (c *mcpClient) stop() {
 	case <-c.exited:
 	case <-time.After(stopGrace + 2*time.Second):
 		// Its output is still held open, by a program it started: reap it
-		// here.
+		// here, but not for ever (a process stuck in a driver doesn't end
+		// even when killed, and the engine must still reopen).
 		_ = c.cmd.Process.Kill()
-		_, _ = c.cmd.Process.Wait()
+		reaped := make(chan struct{})
+		go func() { _, _ = c.cmd.Process.Wait(); close(reaped) }()
+		select {
+		case <-reaped:
+		case <-time.After(2 * time.Second):
+			log.Printf("%s didn't end when stopped; going on without it", c.srv)
+		}
+	}
+}
+
+// liveServers are the stdio server processes this program started that
+// haven't been reaped yet, so a program about to replace itself can wait
+// for them (WaitServers).
+var liveServers struct {
+	sync.Mutex
+	exited map[*mcpClient]chan struct{}
+}
+
+// WaitServers waits up to limit for every stdio server this program
+// started to end and be reaped: call it before replacing the program in
+// place, which would leave them unreaped.
+func WaitServers(limit time.Duration) {
+	liveServers.Lock()
+	var chans []chan struct{}
+	for _, ch := range liveServers.exited {
+		chans = append(chans, ch)
+	}
+	liveServers.Unlock()
+	deadline := time.After(limit)
+	for _, ch := range chans {
+		select {
+		case <-ch:
+		case <-deadline:
+			return
+		}
 	}
 }
 

@@ -346,6 +346,9 @@ func run(ctx context.Context, e *engine.Engine, auto bool) {
 			return
 		}
 		if r.Program {
+			// Servers started for a single call may still be ending: the
+			// program that replaces this one couldn't reap them.
+			engine.WaitServers(6 * time.Second)
 			rerr := restartProgram()
 			if errors.Is(rerr, errHandedOver) {
 				return // the new program takes over once this one ends

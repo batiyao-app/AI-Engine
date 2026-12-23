@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -21,6 +22,9 @@ func TestHelperStdioMCP(t *testing.T) {
 	mode := os.Getenv("BATIYAO_HELPER_MCP")
 	if mode == "" {
 		t.Skip("only run as a server by TestCloseClientsReapsServers")
+	}
+	if dir := os.Getenv("BATIYAO_HELPER_PIDS"); dir != "" {
+		_ = os.WriteFile(fmt.Sprintf("%s/%d", dir, os.Getpid()), nil, 0o600)
 	}
 	if mode == "grandchild" {
 		sleep := exec.Command("sleep", "10")
@@ -37,6 +41,9 @@ func TestHelperStdioMCP(t *testing.T) {
 			continue
 		}
 		var result any = map[string]any{}
+		if m.Method == "initialize" && mode == "slow" {
+			time.Sleep(600 * time.Millisecond)
+		}
 		if m.Method == "initialize" {
 			result = map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "helper"}}
 		}
@@ -71,5 +78,85 @@ func TestCloseClientsReapsServers(t *testing.T) {
 				t.Fatal("closeClients left a session")
 			}
 		})
+	}
+}
+
+// helperPIDs lists the helper servers started since dir was made.
+func helperPIDs(t *testing.T, dir string) []int {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pids []int
+	for _, e := range entries {
+		var pid int
+		if _, err := fmt.Sscan(e.Name(), &pid); err == nil {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
+}
+
+func helperEngine(t *testing.T, mode string) (*Engine, string) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("BATIYAO_HELPER_MCP", mode)
+	t.Setenv("BATIYAO_HELPER_PIDS", dir)
+	cfg, _ := json.Marshal(map[string]any{"servers": []map[string]any{{"name": "h", "command": []string{os.Args[0], "-test.run=^TestHelperStdioMCP$"}}}})
+	return openWith(t, string(cfg)), dir
+}
+
+// Four first uses at once start one server, which closeClients ends; and a
+// server still starting when closeClients runs stops itself (the server's
+// reading of 5756fd0: a template's files asked for at once after a connect
+// each started one).
+func TestOneServerPerNameAndNoneAfterClose(t *testing.T) {
+	e, dir := helperEngine(t, "slow")
+	var wg sync.WaitGroup
+	got := make([]*mcpClient, 4)
+	for i := range got {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			c, err := e.client(context.Background(), "h")
+			if err != nil {
+				t.Error(err)
+			}
+			got[i] = c
+		}(i)
+	}
+	wg.Wait()
+	for _, c := range got[1:] {
+		if c != got[0] {
+			t.Fatal("first uses at once got different sessions")
+		}
+	}
+	if pids := helperPIDs(t, dir); len(pids) != 1 {
+		t.Fatalf("%d servers started for one name", len(pids))
+	}
+	e.closeClients()
+	for _, pid := range helperPIDs(t, dir) {
+		if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+			t.Fatalf("server %d still there: %v", pid, err)
+		}
+	}
+
+	// A start under way when the engine closes.
+	e2, dir2 := helperEngine(t, "slow")
+	done := make(chan error, 1)
+	go func() { _, err := e2.client(context.Background(), "h"); done <- err }()
+	time.Sleep(150 * time.Millisecond)
+	e2.closeClients()
+	if err := <-done; err != errEngineClosed {
+		t.Fatalf("a start during close: %v, want errEngineClosed", err)
+	}
+	for _, pid := range helperPIDs(t, dir2) {
+		if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+			t.Fatalf("server %d started during close is still there: %v", pid, err)
+		}
+	}
+	if _, err := e2.client(context.Background(), "h"); err != errEngineClosed {
+		t.Fatalf("after close: %v", err)
 	}
 }

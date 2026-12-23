@@ -82,8 +82,10 @@ type Engine struct {
 	signer   protocol.Signer
 	tools    []protocol.Tool
 	byID     map[string]EnrolledTool
-	clients  map[string]*mcpClient // local-only stdio servers, by name, started on first use
-	dropConn func()                // ends the current connection to Batiyao
+	clients  map[string]*mcpClient   // local-only stdio servers, by name, started on first use
+	starting map[string]*clientStart // a server being started, so it is started once
+	closed   bool                    // closeClients ran: no server starts any more
+	dropConn func()                  // ends the current connection to Batiyao
 	// drainConn drains and ends the current connection for a hold (Hold;
 	// the holds themselves are the process's, machineHolds).
 	holdMu    sync.Mutex
@@ -157,7 +159,7 @@ func Open(home string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{home: home, cfg: cfg, spec: sp, byID: map[string]EnrolledTool{}, clients: map[string]*mcpClient{}, inflight: map[string]context.CancelFunc{}}
+	e := &Engine{home: home, cfg: cfg, spec: sp, byID: map[string]EnrolledTool{}, clients: map[string]*mcpClient{}, starting: map[string]*clientStart{}, inflight: map[string]context.CancelFunc{}}
 	if e.signer, err = loadSigner(home); err != nil {
 		return nil, err
 	}
@@ -361,6 +363,9 @@ func (e *Engine) Run(parent context.Context) error {
 	// The servers this engine started end with it: the next engine (after
 	// a reopen) starts its own, and a program that replaces itself
 	// (restartProgram) can't reap what the old one started.
+	e.mu.Lock()
+	e.closed = false
+	e.mu.Unlock()
 	defer e.closeClients()
 	ctx, stop := context.WithCancel(parent)
 	defer stop()
@@ -652,41 +657,95 @@ func (e *Engine) forgetUnacked() {
 }
 
 // closeClients ends every server session this engine opened and waits for
-// their programs to end.
+// their programs to end. A server still being started stops itself.
 func (e *Engine) closeClients() {
 	e.mu.Lock()
+	e.closed = true
 	cs := e.clients
 	e.clients = map[string]*mcpClient{}
+	var starts []*clientStart
+	for _, s := range e.starting {
+		starts = append(starts, s)
+	}
 	e.mu.Unlock()
 	var wg sync.WaitGroup
 	for _, c := range cs {
 		wg.Add(1)
 		go func(c *mcpClient) { defer wg.Done(); c.stop() }(c)
 	}
+	for _, s := range starts {
+		wg.Add(1)
+		go func(s *clientStart) {
+			defer wg.Done()
+			select {
+			case <-s.done:
+			case <-time.After(30 * time.Second):
+				log.Printf("a server was still starting 30 s after the engine closed")
+			}
+		}(s)
+	}
 	wg.Wait()
 }
+
+// clientStart is a server being started: those who ask meanwhile wait for
+// it instead of starting another.
+type clientStart struct {
+	done chan struct{}
+	c    *mcpClient
+	err  error
+}
+
+// errEngineClosed: the engine is closing, so no server starts.
+var errEngineClosed = errors.New("this engine is closing")
 
 // client is the connected MCP session for a server, dialled on first use
 // and again after it fails.
 func (e *Engine) client(ctx context.Context, server string) (*mcpClient, error) {
 	e.mu.Lock()
-	c := e.clients[server]
-	e.mu.Unlock()
-	if c != nil {
+	if e.closed {
+		e.mu.Unlock()
+		return nil, errEngineClosed
+	}
+	if c := e.clients[server]; c != nil {
+		e.mu.Unlock()
 		return c, nil
 	}
-	srv, ok := e.server(server)
-	if !ok {
-		return nil, fmt.Errorf("no MCP server %q", server)
+	if s := e.starting[server]; s != nil {
+		e.mu.Unlock()
+		select {
+		case <-s.done:
+			return s.c, s.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	c, err := dialMCP(ctx, srv)
-	if err != nil {
-		return nil, err
-	}
-	e.mu.Lock()
-	e.clients[server] = c
+	s := &clientStart{done: make(chan struct{})}
+	e.starting[server] = s
 	e.mu.Unlock()
-	return c, nil
+
+	var c *mcpClient
+	srv, ok := e.server(server)
+	err := fmt.Errorf("no MCP server %q", server)
+	if ok {
+		c, err = dialMCP(ctx, srv)
+	}
+	var extra *mcpClient
+	e.mu.Lock()
+	delete(e.starting, server)
+	switch {
+	case err != nil:
+	case e.closed:
+		extra, c, err = c, nil, errEngineClosed
+	default:
+		e.clients[server] = c
+	}
+	s.c, s.err = c, err
+	close(s.done)
+	e.mu.Unlock()
+	if extra != nil {
+		extra.stop()
+	}
+	return c, err
 }
 
 func (e *Engine) server(name string) (MCPServer, bool) {
