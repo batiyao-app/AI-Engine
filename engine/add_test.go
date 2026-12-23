@@ -121,3 +121,37 @@ func TestAddChecksAndEnrols(t *testing.T) {
 		}
 	}
 }
+
+// A program's server is named after it, not its flags, and adding it again
+// with other flags under a new name is refused rather than offering its
+// tools twice.
+func TestAddSameProgramTwice(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"/home/a/batiyao-templates -layout": "batiyao-templates",
+		"python3 -u server.py":              "server-py",
+		"npx -y @acme/mcp":                  "mcp",
+		"/opt/bin/render":                   "render",
+	} {
+		if got := serverName(MCPServer{Command: strings.Fields(cmd)}); got != want {
+			t.Errorf("%s: named %q, want %q", cmd, got, want)
+		}
+	}
+	e, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.cfg.Servers = []MCPServer{{Name: "templates", Command: []string{"/home/a/batiyao-templates"}}, {Name: "web", URL: "https://x.example/mcp/"}}
+	for _, srv := range []MCPServer{
+		{Command: []string{"/home/a/batiyao-templates", "-layout"}},
+		{URL: "https://x.example/mcp"},
+	} {
+		if _, err := e.Add(context.Background(), srv, false, func(string) {}); err == nil || !strings.Contains(err.Error(), "already added as") {
+			t.Errorf("%v added twice: %v", srv, err)
+		}
+	}
+	// Another script under the same interpreter is another server.
+	e.cfg.Servers = []MCPServer{{Name: "a-py", Command: []string{"python3", "a.py"}}}
+	if old := e.sameServer(MCPServer{Command: []string{"python3", "b.py"}}); old != "" {
+		t.Errorf("b.py taken for %s", old)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,13 @@ type ToolReport struct {
 // Batiyao checks results), and enrols the ones that pass. It replaces what
 // was enrolled from that server before.
 func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(string)) ([]ToolReport, error) {
+	if srv.Name == "" {
+		// Adding a program again with other flags would name it anew and
+		// offer its tools twice: it replaces the old one only by name.
+		if old := e.sameServer(srv); old != "" && old != serverName(srv) {
+			return nil, fmt.Errorf("%s is already added as %q; to replace it, add it again with --name %s (or remove %s first)", srv, old, old, old)
+		}
+	}
 	srv, reports, enrolled, err := e.inspect(ctx, srv, live, say)
 	if err != nil {
 		return nil, err
@@ -328,12 +336,37 @@ func serverName(s MCPServer) string {
 	n := ""
 	if u, err := url.Parse(s.URL); err == nil && s.URL != "" {
 		n = u.Hostname() + "-" + u.Port()
-	} else if len(s.Command) > 0 {
-		n = filepath.Base(s.Command[len(s.Command)-1])
+	} else if p := program(s.Command); len(p) > 0 {
+		n = filepath.Base(p[len(p)-1]) // the script, for `python3 server.py`
 	}
 	n = strings.Trim(regexp.MustCompile(`[^A-Za-z0-9]+`).ReplaceAllString(strings.ToLower(n), "-"), "-")
 	if n == "" {
 		n = "mcp"
 	}
 	return n
+}
+
+// program is a command without its flags (arguments starting with -).
+func program(cmd []string) []string {
+	var p []string
+	for i, a := range cmd {
+		if i == 0 || !strings.HasPrefix(a, "-") {
+			p = append(p, a)
+		}
+	}
+	return p
+}
+
+// sameServer is the name of a server already added that is srv: the same
+// URL, or the same command apart from its flags; or "".
+func (e *Engine) sameServer(srv MCPServer) string {
+	for _, s := range e.cfg.Servers {
+		switch {
+		case srv.URL != "" && strings.TrimRight(s.URL, "/") == strings.TrimRight(srv.URL, "/"):
+			return s.Name
+		case len(srv.Command) > 0 && slices.Equal(program(s.Command), program(srv.Command)):
+			return s.Name
+		}
+	}
+	return ""
 }
