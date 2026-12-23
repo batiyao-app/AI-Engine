@@ -226,3 +226,32 @@ func TestTextLeavesBackground(t *testing.T) {
 		}
 	}
 }
+
+// libass reports the font it chose; a name it couldn't find falls back to a
+// system font, which must fail the render rather than draw in it.
+func TestCheckFontSelect(t *testing.T) {
+	f := &fontInfo{id: "great-vibes", fullName: "Great Vibes Regular", psName: "GreatVibes-Regular"}
+	good := "[Parsed_ass_0 @ 0x1] fontselect: (Great Vibes Regular, 400, 0) -> GreatVibes-Regular, 0, GreatVibes-Regular\n"
+	if err := checkFontSelect(good, []*fontInfo{f}, "/w/fonts"); err != nil {
+		t.Errorf("the sent font refused: %v", err)
+	}
+	inDir := "fontselect: (Great Vibes Regular, 400, 0) -> /w/fonts/great-vibes.ttf, 0, GreatVibes-Regular\n"
+	if err := checkFontSelect(inDir, []*fontInfo{f}, "/w/fonts"); err != nil {
+		t.Errorf("the sent font, by its path, refused: %v", err)
+	}
+	for name, log := range map[string]string{
+		"fallback":   "fontselect: (Great Vibes Regular, 400, 0) -> /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, 0, DejaVuSans\n",
+		"not found":  "fontselect: (Great Vibes Regular, 400, 0) -> /System/Library/Fonts/Helvetica.ttc, -1, Helvetica\n",
+		"no report":  "",
+		"other font": "fontselect: (GreatVibes-Regular, 400, 0) -> GreatVibes-Regular, 0, GreatVibes-Regular\n",
+	} {
+		if err := checkFontSelect(log, []*fontInfo{f}, "/w/fonts"); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	for s, want := range map[string]bool{"Noto Sans Devanagari Bold": true, "Great Vibes Regular": true, "A,B": false, "@Vertical": false, " Lead": false, "": false, "Line\nBreak": false} {
+		if fullNameOK(s) != want {
+			t.Errorf("fullNameOK(%q) = %v", s, !want)
+		}
+	}
+}

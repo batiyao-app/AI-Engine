@@ -4,14 +4,17 @@ import (
 	"encoding/binary"
 	"errors"
 	"regexp"
+	"strings"
+	"unicode"
 	"unicode/utf16"
 )
 
-// fontInfo is what drawing needs from a font file: the PostScript name
-// libass finds it by, and its vertical metrics, read from the file's own
-// tables (head, hhea, OS/2, name).
+// fontInfo is what drawing needs from a font file: the full name libass
+// finds it by, the PostScript name libass reports it as, and its vertical
+// metrics, read from the file's own tables (head, hhea, OS/2, name).
 type fontInfo struct {
 	id, path, mime string
+	fullName       string // name ID 4: libass matches a TrueType font by it, never by its PostScript name
 	psName         string
 	upem           int
 	asc, desc, gap int // hhea: ascender, descender (negative), line gap
@@ -61,18 +64,37 @@ func readFont(data []byte) (*fontInfo, error) {
 	if !psNameOK.MatchString(f.psName) {
 		return nil, errors.New("it has no usable PostScript name")
 	}
+	f.fullName = nameRecord(name, 4)
+	if !fullNameOK(f.fullName) {
+		return nil, errors.New("it has no full name an ASS style can carry")
+	}
 	return f, nil
 }
 
+// fullNameOK: a name an ASS style line can carry as its font: no comma (the
+// field separator), no line break or control character, no leading "@"
+// (vertical text), no space at either end, and not too long.
+func fullNameOK(s string) bool {
+	if s == "" || len(s) > 63 || s[0] == '@' || strings.TrimSpace(s) != s {
+		return false
+	}
+	for _, r := range s {
+		if r == ',' || r == '{' || r == '}' || r == '\\' || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
 // nameRecord is one name (by nameID) from the name table, preferring the
-// Windows Unicode record.
+// Windows Unicode record in US English, then any Windows Unicode record.
 func nameRecord(t []byte, id uint16) string {
 	if len(t) < 6 {
 		return ""
 	}
 	count := int(binary.BigEndian.Uint16(t[2:]))
 	strs := int(binary.BigEndian.Uint16(t[4:]))
-	var mac string
+	var mac, win string
 	for i := 0; i < count; i++ {
 		r := 6 + 12*i
 		if r+12 > len(t) {
@@ -95,10 +117,18 @@ func nameRecord(t []byte, id uint16) string {
 			for j := range u {
 				u[j] = binary.BigEndian.Uint16(b[2*j:])
 			}
-			return string(utf16.Decode(u))
+			if binary.BigEndian.Uint16(t[r+4:]) == 0x409 {
+				return string(utf16.Decode(u))
+			}
+			if win == "" {
+				win = string(utf16.Decode(u))
+			}
 		case platform == 1 && enc == 0:
 			mac = string(b)
 		}
+	}
+	if win != "" {
+		return win
 	}
 	return mac
 }

@@ -34,7 +34,9 @@ batiyao-engine add -- /abs/path/rendermcp
 video and as a picture, with Batiyao's shared fonts. The engine fetches them
 once from Batiyao's public font list, keeps them in its home and checks them by
 SHA-256. To test offline, set `BATIYAO_FONTS_DIR` to a folder of `<id>.ttf`
-files.
+files, named by the font's id (`noto-sans-devanagari-bold.ttf`). The engine's
+own copies are named by SHA-256, so make a folder of links named by id to reuse
+them.
 
 Flags: `-ffmpeg PATH`, `-workdir DIR` (each call's temporary folder; letters,
 digits and `/ . _ + -` only), `-timeout`, `-parallel` (calls drawn at once,
@@ -56,6 +58,7 @@ off as the layout says.
   - Each `{key}` is filled in, and when a key is missing the layer is drawn as its `when_missing` says. With no `when_missing`, the gap is tidied away.
   - The words are fitted from `max_px` down to `min_px`, on one line and then on more, up to `max_lines`. Failing that, they go at `min_px` with the last line cut short with "…".
   - libass shapes them with the font itself (HarfBuzz), so Devanagari conjuncts and Myanmar stacking come out right.
+  - Each font is named to libass by its full name (name ID 4): libass finds a TrueType font by its family or full name, and by its PostScript name only if it is CFF. libass's own report of the font it chose is checked for every font: a font it didn't find would otherwise fall back to a system font (Helvetica, DejaVu Sans) without an error, so the call fails instead.
   - Widths come from libass too: each word is drawn alone once and its ink measured.
   - A `shadow` is the same words in its colour, moved and blurred, beneath.
   - People's words reach ffmpeg only inside ASS files, never on a command line, and braces and backslashes in them are escaped.

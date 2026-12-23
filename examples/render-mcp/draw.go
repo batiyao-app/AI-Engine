@@ -118,8 +118,46 @@ func assTime(k, fps int) (string, string) {
 }
 
 // assStyle is a style drawing white (a mask) in font f at an em of size px.
+// It names the font by its full name: libass finds a TrueType font by its
+// family or full name, and by its PostScript name only if it is CFF.
 func assStyle(name string, f *fontInfo, size float64) string {
-	return fmt.Sprintf("Style: %s,%s,%s,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n", name, f.psName, num(f.assSize(size)))
+	return fmt.Sprintf("Style: %s,%s,%s,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n", name, f.fullName, num(f.assSize(size)))
+}
+
+// fontSelectRe is libass's report of the font it chose for a style's font
+// (at -loglevel verbose): "fontselect: (name, weight, italic) -> path,
+// index, PostScript name". For a font from fontsdir the path is its name.
+var fontSelectRe = regexp.MustCompile(`(?m)fontselect: \((.*), (\d+), (\d+)\) -> (.*), (-?\d+), ([^,\r\n]*)$`)
+
+// checkFontSelect says whether libass drew each font with the file that was
+// sent, as its log shows: a name it couldn't find falls back to a system
+// font (Helvetica, DejaVu Sans) without an error, and every size and line
+// is then measured in the wrong font.
+func checkFontSelect(log string, fonts []*fontInfo, fontsDir string) error {
+	got := map[string][]string{}
+	for _, m := range fontSelectRe.FindAllStringSubmatch(log, -1) {
+		got[m[1]] = append(got[m[1]], m[4]+"|"+m[5]+"|"+m[6])
+	}
+	for _, f := range fonts {
+		ok, seen := false, ""
+		for _, g := range got[f.fullName] {
+			p := strings.SplitN(g, "|", 3)
+			if seen == "" {
+				seen = p[0] + " (" + p[2] + ")"
+			}
+			if p[2] == f.psName && p[1] != "-1" && (!filepath.IsAbs(p[0]) || strings.HasPrefix(p[0], fontsDir)) {
+				ok = true
+			}
+		}
+		switch {
+		case ok:
+		case seen == "":
+			return fmt.Errorf("libass didn't say which font it drew %s (%q) with", f.id, f.fullName)
+		default:
+			return fmt.Errorf("libass drew %s (%q) with %s, not the font that was sent", f.id, f.fullName, seen)
+		}
+	}
+	return nil
 }
 
 func (j *job) assFilter(path string) string {
@@ -162,7 +200,7 @@ func (j *job) measure(ctx context.Context, texts map[string][]string) (map[strin
 	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
 		return nil, err
 	}
-	res, err := run(ctx, j.cfg.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "info",
+	res, err := run(ctx, j.cfg.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "verbose",
 		"-f", "lavfi", "-i", fmt.Sprintf("color=c=black:s=%dx%d:r=25:d=%s", cw, ch, num(float64(len(items))/25+0.04)),
 		"-vf", j.assFilter(path)+",bbox=min_val=16", "-frames:v", strconv.Itoa(len(items)), "-f", "null", "-")
 	if e := ctxErr(ctx); e != nil {
@@ -170,6 +208,13 @@ func (j *job) measure(ctx context.Context, texts map[string][]string) (map[strin
 	}
 	if err != nil {
 		return nil, fmt.Errorf("measuring words: %v: %s", err, tail(res.stderr))
+	}
+	var used []*fontInfo
+	for _, id := range fonts {
+		used = append(used, j.fonts[id])
+	}
+	if err := checkFontSelect(string(res.stderr), used, j.fontsDir); err != nil {
+		return nil, err
 	}
 	widths := map[int]float64{}
 	for _, m := range bboxRe.FindAllStringSubmatch(string(res.stderr), -1) {
