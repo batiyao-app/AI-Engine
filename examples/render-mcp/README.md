@@ -57,7 +57,7 @@ off as the layout says.
 - **Words:**
   - Each `{key}` is filled in, and when a key is missing the layer is drawn as its `when_missing` says. With no `when_missing`, the gap is tidied away.
   - The words are fitted from `max_px` down to `min_px`, on one line and then on more, up to `max_lines`. Failing that, they go at `min_px` with the last line cut short with "…".
-  - libass shapes them with the font itself (HarfBuzz), so Devanagari conjuncts and Myanmar stacking come out right.
+  - libass shapes them with the font itself (HarfBuzz), with the font's kerning on as on the phones, so Devanagari conjuncts and Myanmar stacking come out right.
   - Each font is named to libass by its full name (name ID 4): libass finds a TrueType font by its family or full name, and by its PostScript name only if it is CFF. libass's own report of the font it chose is checked for every font: a font it didn't find would otherwise fall back to a system font (Helvetica, DejaVu Sans) without an error, so the call fails instead.
   - Widths come from libass too: each word is drawn alone once and its ink measured.
   - A `shadow` is the same words in its colour, moved and blurred, beneath.

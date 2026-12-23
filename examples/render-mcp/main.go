@@ -38,7 +38,7 @@ import (
 
 const (
 	serverName      = "batiyao-render"
-	serverVersion   = "1.0.2"
+	serverVersion   = "1.0.3"
 	protocolVersion = "2025-06-18"
 	toolName        = "template_render"
 	modelName       = "ffmpeg-libass"

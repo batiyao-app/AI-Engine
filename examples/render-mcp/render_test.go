@@ -255,3 +255,51 @@ func TestCheckFontSelect(t *testing.T) {
 		}
 	}
 }
+
+// Words are measured and drawn with the font's kerning, as HarfBuzz does
+// on the phones: libass leaves it off unless the script says so.
+func TestKerning(t *testing.T) {
+	if !strings.Contains(assHead, "\nKerning: yes\n") {
+		t.Fatal("assHead must turn kerning on")
+	}
+	dir := os.Getenv("BATIYAO_FONTS_DIR")
+	if dir == "" {
+		t.Skip("no BATIYAO_FONTS_DIR")
+	}
+	cfg := &config{ffmpeg: "ffmpeg", timeout: 5 * time.Minute, quiet: true}
+	if err := startupChecks(cfg); err != nil {
+		t.Skip(err)
+	}
+	const id = "noto-sans-devanagari-bold" // has Latin letters, with kerning pairs
+	data, err := os.ReadFile(filepath.Join(dir, id+".ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := readFont(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := &job{cfg: cfg, dir: t.TempDir(), fonts: map[string]*fontInfo{id: f}}
+	j.fontsDir = filepath.Join(j.dir, "fonts")
+	_ = os.MkdirAll(j.fontsDir, 0o700)
+	f.id, f.mime, f.path = id, "font/ttf", filepath.Join(j.fontsDir, id+".ttf")
+	if err := os.WriteFile(f.path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const word = "AVAVAVAVAVAVTo"
+	width := func() float64 {
+		m, err := j.measure(context.Background(), map[string][]string{id: {word}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m[id].width[word]
+	}
+	kerned := width()
+	old := assHead
+	assHead = strings.Replace(assHead, "Kerning: yes\n", "", 1)
+	plain := width()
+	assHead = old
+	if !(kerned < plain-2) {
+		t.Fatalf("%q is %.1f px kerned and %.1f px without: kerning should pull AV and To together", word, kerned, plain)
+	}
+}

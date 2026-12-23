@@ -106,7 +106,10 @@ var assEscaper = strings.NewReplacer(
 
 func assText(s string) string { return assEscaper.Replace(s) }
 
-const assHead = "[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 2\nScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+// assHead begins every script, the measuring one too. libass leaves a
+// font's kerning off unless the script turns it on; HarfBuzz on the phones
+// kerns, so it is on here (a var only so a test can compare).
+var assHead = "[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 2\nScaledBorderAndShadow: yes\nKerning: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
 
 // assTime is a frame's span as ASS times (centiseconds): the event shows on
 // frame k of a stream at fps, and on no other.
