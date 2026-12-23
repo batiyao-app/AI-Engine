@@ -91,6 +91,12 @@ func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, 
 func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, hosts []string, say func(string), each func(CaseReport, bool)) []CaseReport {
 	head := CaseReport{Tool: t.Name, Kind: t.Kind, Model: t.Model}
 	cs, err := e.spec.Cases(t.Kind, first(t.Languages), t.InputSchema)
+	if t.Kind == spec.RenderKind {
+		var fonts map[string]spec.FontFile
+		if fonts, err = e.renderFonts(ctx); err == nil {
+			cs, err = e.spec.RenderCases(fonts)
+		}
+	}
 	if t.Kind == spec.TemplateKind {
 		if cs, err = e.spec.TemplateCases(t.Template); err == nil && listsModel(t.InputSchema) {
 			for i := range cs {
@@ -165,6 +171,8 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			r.Problem = p
 		} else if t.Kind == spec.TemplateKind {
 			r.Problem, r.Warning = checkTemplateResult(ctx, t.Template, result, files)
+		} else if t.Kind == spec.RenderKind {
+			r.Problem, r.Warning = checkRenderResult(ctx, e.spec, cs.Name, cs.Arguments, result, files)
 		} else if err := e.spec.CheckOutput(t.Kind, result, files, cs.Arguments); err != nil {
 			r.Problem = err.Error()
 		} else if r.Problem, r.Warning = videoProblem(ctx, cs.Arguments, files); r.Problem == "" && r.Warning == "" {

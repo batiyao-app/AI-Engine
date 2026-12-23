@@ -19,6 +19,7 @@ These pages are generated from the Tool Spec (`go run ./cmd/capdocs`); don't edi
 | [`music.repaint`](music.repaint.md) | Remake one stretch of the person's track (3 to 90 seconds); the rest stays identical. | 1 file (audio/mpeg) |
 | [`music.restyle`](music.restyle.md) | Give the person's own track, or one from Batiyao's music library, a new style or new vocals. | 1 file (audio/mpeg) |
 | [`template`](template.md) | Make a template's result on the supplier's machine: the person's slot values in, one finished picture or video out, at the tool's one price. | 1 file (video/mp4, image/jpeg, image/png, image/webp) |
+| [`template.render`](template.render.md) | Render a batiyao-layout/1 template exactly as Batiyao's apps draw it (README, Drawing a layout): the layout, the files and fonts it names, the person's values and any step results in; one finished video, or its picture version, out. | 1 file (video/mp4, image/jpeg, image/png) |
 | [`text.generate`](text.generate.md) | Write text from a prompt: answers, writing, captions. | text |
 | [`text.transform`](text.transform.md) | Change the person's text, document or picture by an instruction: translate, summarise, rewrite, describe a picture. | text |
 | [`video.animate`](video.animate.md) | Animate the person's picture into a short video that opens on the picture itself (or closes on it, with frame last), or, with end_image, opens on the picture and closes on the second one. | 1 file (video/mp4) |

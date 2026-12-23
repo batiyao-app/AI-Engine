@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/template.render.json",
+  "title": "template.render",
+  "description": "Render a batiyao-layout/1 template exactly as Batiyao's apps draw it (README, Drawing a layout): the layout, the files and fonts it names, the person's values and any step results in; one finished video, or its picture version, out. Batiyao sends it when a person asks Batiyao to make a template for them (\"Make it for me\") rather than their phone, for its own templates and suppliers' alike. Batiyao charges a fixed render fee for it, whatever the tool's own price.",
+  "x-batiyao": {
+    "family": "template",
+    "reference": true,
+    "price_unit": "request",
+    "since": "1.13",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "video/mp4",
+        "image/jpeg",
+        "image/png"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "template.render"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "layout",
+        "files",
+        "fonts",
+        "slots",
+        "output"
+      ],
+      "properties": {
+        "layout": {
+          "type": "object",
+          "description": "The layout (batiyao-layout/1, layout.json), as JSON. Batiyao sends only layouts that pass its checks for their card."
+        },
+        "files": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+          },
+          "additionalProperties": {
+            "$ref": "../common.json#/$defs/FileRef"
+          },
+          "description": "Every file the layout names (background, music, pictures, replacements), by its name in the layout."
+        },
+        "fonts": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+          },
+          "additionalProperties": {
+            "allOf": [
+              {
+                "$ref": "../common.json#/$defs/FileRef"
+              },
+              {
+                "properties": {
+                  "mime_type": {
+                    "type": "string",
+                    "enum": [
+                      "font/ttf",
+                      "font/otf"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "description": "Every font the layout names, by its id: Batiyao's shared fonts."
+        },
+        "slots": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              {
+                "$ref": "../common.json#/$defs/ImageRef"
+              },
+              {
+                "$ref": "../common.json#/$defs/VideoRef"
+              }
+            ]
+          },
+          "description": "The person's values the layout draws, by slot key: a photo or picture as a picture file, a video as a video file, words as text. A slot left out is missing (the person left it empty or hid it): draw the layer as its when_missing says."
+        },
+        "steps": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              {
+                "$ref": "../common.json#/$defs/ImageRef"
+              },
+              {
+                "$ref": "../common.json#/$defs/VideoRef"
+              }
+            ]
+          },
+          "description": "What the template's steps made, by step id, for a layout whose layers draw a step: a picture, a video or text. Batiyao runs the steps first. Absent when the layout draws no step."
+        },
+        "output": {
+          "type": "string",
+          "enum": [
+            "video",
+            "picture"
+          ],
+          "description": "video: the whole canvas as an MP4 (its size, fps and duration_ms, with the music). picture: the frame at still_at_ms (a video canvas) or the picture canvas, as a JPEG or PNG at the canvas size."
+        }
+      }
+    }
+  }
+}

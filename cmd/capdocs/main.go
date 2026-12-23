@@ -40,6 +40,7 @@ var notes = map[string]string{
 	"music.repaint":    "Remake only the stretch from `start_s` to `end_s` (3 to 90 seconds) of the person's `track`; everything else stays identical. Return the whole song as one MP3.",
 	"music.layer":      "Add one new `part` to the person's `track`, sounding as `prompt` says; `lyrics` only for a vocal part. Return the mixed song as one MP3.",
 	"music.accompany":  "Build a band of `instruments` around the person's single part (an a-cappella vocal, a guitar) in the style `prompt` says. Return the song as one MP3.",
+	"template.render":  "Draw `layout` exactly as Batiyao's apps do ([Drawing a layout](https://github.com/batiyao-app/AI-Engine/blob/main/spec/README.md#drawing-a-layout)), with the `files` and `fonts` it names, the person's `slots` and any `steps` results. `output` `video`: one MP4 of the canvas's size, `fps` and `duration_ms`, with the music (see the video requirements in MCP-INTERFACE.md, section 4). `output` `picture`: one JPEG or PNG of the canvas's size, the picture version. A slot left out is missing: draw its layer as `when_missing` says. Shape words with the font (HarfBuzz, as libass does), so Devanagari and Myanmar come out right. Batiyao charges the person a fixed render fee for this kind, whatever your tool's price, and pays it to the machine that renders. Answer `INVALID_INPUT` for a file or font you can't read. A reference renderer is in examples/render-mcp.",
 }
 
 func main() {

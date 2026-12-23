@@ -27,6 +27,9 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 	if kind == TemplateKind {
 		return nil, errors.New("a template tool's calls come from its card: TemplateCases")
 	}
+	if kind == RenderKind {
+		return nil, errors.New("a template.render tool's calls come from the sample layouts: RenderCases")
+	}
 	sample, err := sampleInputs(kind)
 	if err != nil {
 		return nil, err

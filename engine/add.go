@@ -214,6 +214,16 @@ func first(l []string) string {
 // tool gets its card's first case: no optional slot.
 func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name, kind, model, lang string, schema, card json.RawMessage) (float64, string) {
 	args, err := e.spec.SampleArgumentsForTool(kind, lang, schema)
+	caseName := ""
+	if kind == spec.RenderKind {
+		var fonts map[string]spec.FontFile
+		var cases []spec.Case
+		if fonts, err = e.renderFonts(ctx); err == nil {
+			if cases, err = e.spec.RenderCases(fonts); err == nil {
+				args, caseName = cases[0].Arguments, cases[0].Name
+			}
+		}
+	}
 	if kind == spec.TemplateKind {
 		var cases []spec.Case
 		if cases, err = e.spec.TemplateCases(card); err == nil {
@@ -257,6 +267,10 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name,
 	}
 	if kind == spec.TemplateKind {
 		problem, _ := checkTemplateResult(ctx, card, result, files)
+		return secs, problem
+	}
+	if kind == spec.RenderKind {
+		problem, _ := checkRenderResult(ctx, e.spec, caseName, args, result, files)
 		return secs, problem
 	}
 	if err := e.spec.CheckOutput(kind, result, files, args); err != nil {

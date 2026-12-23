@@ -1,0 +1,177 @@
+{
+  "kind": "template.render",
+  "spec": "1.13",
+  "inputs": {
+    "layout": {
+      "format": "batiyao-layout/1",
+      "canvas": {
+        "width": 720,
+        "height": 1280,
+        "fps": 30,
+        "duration_ms": 8000,
+        "still_at_ms": 5000
+      },
+      "background": {
+        "file": "lamps.mp4",
+        "type": "video",
+        "fit": "cover"
+      },
+      "music": {
+        "file": "diya-dhun.m4a",
+        "gain": 0.8,
+        "fade_in_ms": 500,
+        "fade_out_ms": 1000,
+        "start_ms": 12000,
+        "end_ms": 20000
+      },
+      "layers": [
+        {
+          "type": "photo",
+          "source": {
+            "slot": "photo"
+          },
+          "box": {
+            "x": 0.2,
+            "y": 0.18,
+            "w": 0.6,
+            "h": 0.42
+          },
+          "start_ms": 500,
+          "in": "pop",
+          "cutout": "preferred",
+          "fallback_frame": "circle",
+          "border": {
+            "width_px": 6,
+            "color": "#FFD54F"
+          },
+          "when_missing": "hide"
+        },
+        {
+          "type": "text",
+          "text": "{greeting}",
+          "font": "noto-sans-devanagari-bold",
+          "box": {
+            "x": 0.08,
+            "y": 0.64,
+            "w": 0.84,
+            "h": 0.1
+          },
+          "start_ms": 1500,
+          "in": "fade",
+          "min_px": 32,
+          "max_px": 64,
+          "max_lines": 2,
+          "align": "center",
+          "fit": "shrink",
+          "color": "#FFF8E1",
+          "pad_top": 12,
+          "pad_bottom": 8,
+          "scripts": [
+            "Deva",
+            "Latn"
+          ],
+          "shadow": {
+            "color": "#00000099",
+            "blur_px": 8,
+            "dx": 0,
+            "dy": 2
+          },
+          "when_missing": "replace",
+          "replacement": {
+            "text": "शुभ दीपावली"
+          }
+        },
+        {
+          "type": "text",
+          "text": "{name}",
+          "font": "noto-sans-devanagari-regular",
+          "box": {
+            "x": 0.1,
+            "y": 0.75,
+            "w": 0.8,
+            "h": 0.08
+          },
+          "start_ms": 2500,
+          "in": "typewriter",
+          "min_px": 28,
+          "max_px": 52,
+          "max_lines": 1,
+          "align": "center",
+          "fit": "shrink",
+          "color": "#FFF8E1",
+          "pad_top": 12,
+          "pad_bottom": 8,
+          "scripts": [
+            "Deva",
+            "Latn"
+          ],
+          "shadow": {
+            "color": "#00000099",
+            "blur_px": 8,
+            "dx": 0,
+            "dy": 2
+          },
+          "when_missing": "hide"
+        },
+        {
+          "type": "picture",
+          "source": {
+            "file": "sparkles.png"
+          },
+          "box": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          },
+          "start_ms": 6000,
+          "in": "fade",
+          "out": "fade"
+        }
+      ],
+      "text_plain": {
+        "hi": "{greeting}, {name}",
+        "en": "{greeting}, {name}"
+      }
+    },
+    "files": {
+      "lamps.mp4": {
+        "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
+        "mime_type": "video/mp4",
+        "name": "lamps.mp4"
+      },
+      "diya-dhun.m4a": {
+        "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000002?exp=1&sig=x",
+        "mime_type": "audio/mp4",
+        "name": "diya-dhun.m4a"
+      },
+      "sparkles.png": {
+        "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000003?exp=1&sig=x",
+        "mime_type": "image/png",
+        "name": "sparkles.png"
+      }
+    },
+    "fonts": {
+      "noto-sans-devanagari-bold": {
+        "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000004?exp=1&sig=x",
+        "mime_type": "image/png",
+        "name": "NotoSansDevanagari-Bold.ttf"
+      },
+      "noto-sans-devanagari-regular": {
+        "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000005?exp=1&sig=x",
+        "mime_type": "font/ttf",
+        "name": "NotoSansDevanagari-Regular.ttf"
+      }
+    },
+    "slots": {
+      "name": "Asha",
+      "greeting": "शुभ दीपावली",
+      "photo": {
+        "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000006?exp=1&sig=x",
+        "mime_type": "image/jpeg",
+        "name": "me.jpg"
+      }
+    },
+    "output": "video"
+  }
+}

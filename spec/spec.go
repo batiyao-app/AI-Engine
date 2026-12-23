@@ -31,8 +31,9 @@ import (
 // through the engine (CardFiles, the file frame); 1.11 does the same for
 // its example and the example's poster; 1.12 lets a supplier's card carry
 // a layout and its package, so the phone makes the template itself
-// (CheckTemplatePackage).
-const Version = "1.12"
+// (CheckTemplatePackage); 1.13 adds template.render, which renders any
+// layout for "Make it for me" (RenderCases).
+const Version = "1.13"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.

@@ -1,5 +1,5 @@
 {
-  "spec": "1.12",
+  "spec": "1.13",
   "kinds": [
     {
       "kind": "text.generate",
@@ -140,6 +140,13 @@
       "reference": true,
       "price_unit": "request",
       "schema": "kinds/template.json"
+    },
+    {
+      "kind": "template.render",
+      "family": "template",
+      "reference": true,
+      "price_unit": "request",
+      "schema": "kinds/template.render.json"
     }
   ]
 }

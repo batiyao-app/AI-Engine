@@ -332,6 +332,21 @@ a template tool means that the person sees "This template can't do that
 right now", nothing is charged, and no other tool is tried. See
 [capabilities/template.md](capabilities/template.md).
 
+**Rendering templates** (Tool Spec 1.13). A tool of kind `template.render`
+draws any batiyao-layout/1 template for a person who asks Batiyao to make it
+for them ("Make it for me") rather than their phone: Batiyao's own templates
+and suppliers' alike. It receives the layout, every file and shared font it
+names (inline), the person's values and any steps' results, and returns the
+video or its picture version, drawn exactly as the apps draw it
+([spec/README.md, Drawing a layout](../spec/README.md#drawing-a-layout)).
+Batiyao charges a fixed render fee for it, paid to the machine that renders,
+whatever the tool's own price. `selftest` draws every sample layout both ways
+with Batiyao's shared fonts (fetched once from its public font list and kept
+in the engine's home) and checks the size, length, frame rate and the frame
+at `still_at_ms`. [examples/render-mcp](../examples/render-mcp) is a renderer
+built on ffmpeg and libass; see
+[capabilities/template.render.md](capabilities/template.render.md).
+
 ## 3. Calls
 
 `tools/call` arguments are the capability's inputs. **Files the person gave

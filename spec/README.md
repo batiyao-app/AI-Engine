@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.12, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.13, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -42,6 +42,7 @@ A tool's price is per request, whatever its length or count (since 1.6, as Batiy
 | [`music.layer`](#musiclayer) | music | yes |
 | [`music.accompany`](#musicaccompany) | music | yes |
 | [`template`](#template) | template | yes |
+| [`template.render`](#templaterender) | template | yes |
 
 ### text.generate
 
@@ -322,6 +323,21 @@ Since 1.7. Make a template's result on the supplier's machine: the person's slot
 
 Returns: 1 file, of a type and size the card's `output` gives.
 
+### template.render
+
+Since 1.13. Render any batiyao-layout/1 template exactly as Batiyao's apps draw it, for a person who asks Batiyao to make it for them ("Make it for me") rather than their phone. It serves Batiyao's own templates and suppliers' alike. Batiyao charges the person the template's price, paid to its owner, plus a fixed render fee paid to the machine that renders it (a picture 0.002 BB, a video 0.005 BB): **a `template.render` tool's own price is ignored**. Draw exactly what the apps draw, as [Drawing a layout](#drawing-a-layout) says: the background and music, each layer at its time with its entrance and exit, the photo cut out or framed, the words fitted and shaped, and each missing value as its layer's `when_missing` says. Batiyao sends only layouts that pass its checks, with every file and font they name. A tool answers `INVALID_INPUT` for a file or font it can't read.
+
+| Input | Required | Accepts |
+| --- | --- | --- |
+| `layout` | yes | the layout (layout.json) as JSON |
+| `files` | yes | every file the layout names, by its name: picture, video or audio file |
+| `fonts` | yes | every font the layout names, by its id: font file (TTF or OTF) |
+| `slots` | yes | the person's values the layout draws, by slot key: picture or video file, or text up to 300 characters; a slot left out is missing |
+| `steps` | no | what the template's steps made, by step id: picture or video file, or text; only for a layout that draws a step |
+| `output` | yes | video, picture |
+
+Returns: 1 file: video/mp4 for `video` (the canvas size, `fps` and `duration_ms`, with the music; the same encoding rules as every video), image/jpeg or image/png for `picture` (the frame at `still_at_ms`, at the canvas size).
+
 ## Templates
 
 Since 1.7. One card ([`template.json`](v1/template.json)) describes a template Batiyao hosts and a supplier's `template` tool alike:
@@ -347,6 +363,33 @@ A template Batiyao hosts is drawn on the phone from a layout ([`layout.json`](v1
 Fonts are Batiyao's shared fonts ([`font.json`](v1/font.json)), named by id and licensed OFL-1.1 or Apache-2.0. A package (every file the layout names) is at most 10 MB.
 
 The `spec` package checks them: `CheckTemplate` (with a supplier's overlay against its slots, and its plates as files), `CheckLayout`, `CheckTemplateInputs`, `CheckTemplateTool` (the tool's constraints equal the card's: lengths, list sizes, enums, required slots) and `CheckTemplateOutput` (exactly one file of an output type, and no text). `TemplateMusic` gives the card's music source, `CardFiles` the files a supplier's card names (roles `cover`, `preview`, `example`, `example_poster`, `layout`, `package`), `CheckTemplatePackage` checks a supplier's layout against its card and package, `FileURI` the resource each is served at, and `CheckNamedFile` checks a file's bytes against the card. It also gives `TemplateAudience`, `TemplateInputSchema`, `LayoutFiles`, `TemplateCases` and `PreviewOverlay`, which lists the layers that draw the person's photo or words at the cover's frame, for listings. Samples are in [`v1/samples/templates/`](v1/samples/templates/).
+
+### Drawing a layout
+
+Since 1.13. This is what the apps draw, and what a [`template.render`](#templaterender) tool must draw, so a template made for the person looks the same as one made on their phone. Pixels are canvas pixels, and a box in pixels is its fractions times the canvas's width and height.
+
+- **Background:** it fills the canvas, scaled to cover and cropped about its centre. A video plays once from its start, without its own sound, and holds its last frame if it is shorter than the canvas. With no background the canvas is plain white.
+- **Music:** the file from `start_ms` to `end_ms` (or for the canvas's length, whichever is shorter), at `gain`, fading in over `fade_in_ms` and out over `fade_out_ms`. Nothing else is heard. With no music the video is silent.
+- **Timing:** each layer is on from `start_ms` until `start_ms` + `length_ms` (or the end), drawn in order, later layers over earlier ones.
+- **Photo layer:** with `cutout` `preferred` and a cut-out of the person, the cut-out stands on the bottom of the box, centred, as large as fits whole. Otherwise the photo fills a frame, scaled to cover and cropped with its focus 40% down from its top: `fallback_frame` when `cutout` is `preferred` (no cut-out could be made), else `frame`. `circle` is the largest circle centred in the box, `rounded` the box with corners of radius 12% of its shorter side, and `none` the box itself. A `border` is a line of `width_px` drawn inside the frame's edge. A renderer that can't cut people out uses `fallback_frame`.
+- **Picture and video layers:** the whole picture or video, centred in the box, as large as fits. A video layer plays without sound from when the layer comes on.
+- **A missing value:** a slot the person left out, or a step that made nothing. `hide` draws nothing. `replace` draws the `replacement`: a photo layer's file in its `fallback_frame`, a picture or video layer's file, or a text layer's words, with their own `{key}`s filled in.
+- **Words:** each `{key}` is the slot's words or the step's text. When a key is missing and the layer says nothing of `when_missing`, the words are drawn without the gap. Runs of spaces become one, the space before `,` `.` `!` `?` and `।` goes, and spaces, commas and dashes at either end are trimmed. Words that end up empty are not drawn.
+- **Fitting words:** the lines are as wide as the box, and the room is the box's height less `pad_top` and `pad_bottom`. The size is the font's em in pixels, and words wrap at spaces.
+  - With `fit` `shrink`, the words take the largest size from `max_px` down to `min_px` at which they fit on one line. Failing that, the largest at which they fit on two lines, and so on up to `max_lines`.
+  - With `fit` `wrap`, they take the largest size at which they fit within `max_lines`.
+  - If they don't fit even at `min_px`, they are drawn at `min_px` on `max_lines` lines, and the last line is cut short with "…".
+  - The block of lines is centred down the room, from `pad_top`, and each line is aligned to the box's `start`, `center` or `end`.
+  - The font shapes the words (HarfBuzz, as the apps do), so Devanagari and Myanmar join and place their marks correctly.
+  - `shadow` draws the same words beneath, in its colour, moved by `dx` and `dy` and blurred by `blur_px`.
+- **Entrances and exits:** let t be the milliseconds since the layer came on and L how long it is on. An entrance takes 400 ms (`pop` 450 ms) and an exit 300 ms, each at most L/3. For an entrance p runs from 0 to 1 over its time, and for the exit q runs from 0 to 1 over its time.
+  - `fade` in: opacity 1−(1−p)².
+  - `pop`: opacity min(1, 2.5p), scaled about the box's centre by 0.6 + 0.4·b(p), with b(p) = 1 + 2.70158(p−1)³ + 1.70158(p−1)².
+  - `slide_up`: opacity as for `fade`, moved down by 6% of the canvas's height times (1−p)³.
+  - `fade` out: opacity 1−q².
+  - `typewriter` (text only): the words are laid out whole, and their letters (grapheme clusters) appear in order where they will stay. They take T = 55 ms a letter, at least 400 ms and at most the smaller of 1,800 ms and 0.6·L. At t, floor(n·t/T) of the n letters show, rounded down to a step of ceil(n/60) letters.
+- **The picture version:** a video canvas's background at `still_at_ms`, with every layer drawn as it stands once fully on (words fully typed), whatever its timing. A picture canvas is drawn once the same way. It is the canvas's size, a JPEG or a PNG.
+- **Made with AI:** a template without steps is not AI, and its result carries no label and no AI marker.
 
 ## Voices
 
