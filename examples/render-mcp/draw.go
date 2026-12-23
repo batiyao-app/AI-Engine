@@ -266,8 +266,11 @@ func (j *job) textPiece(ctx context.Context, idx int, l layer, words string, m *
 		return err
 	}
 	tr, tg, tb, ta := rgba(l.Color)
-	src := fmt.Sprintf("color=c=black:s=%dx%d:r=%d:d=%s", p.w, p.h, fps, num(float64(frames)/float64(fps)+0.04))
-	g := fmt.Sprintf("%s,%s,format=gray[tm];color=c=0x%02X%02X%02X:s=%dx%d:r=%d:d=%s,format=rgba[tc];[tc][tm]alphamerge,colorchannelmixer=aa=%s[t]",
+	// The mask is the words drawn white on black in RGB, and its green
+	// plane taken as is: turned into gray instead, black can come out as
+	// 16 (ffmpeg 4.4), a faint box of the words' colour over the whole piece.
+	src := fmt.Sprintf("color=c=black:s=%dx%d:r=%d:d=%s,format=rgb24", p.w, p.h, fps, num(float64(frames)/float64(fps)+0.04))
+	g := fmt.Sprintf("%s,%s,format=gbrp,extractplanes=g[tm];color=c=0x%02X%02X%02X:s=%dx%d:r=%d:d=%s,format=rgba[tc];[tc][tm]alphamerge,colorchannelmixer=aa=%s[t]",
 		src, j.assFilter(textASS), tr, tg, tb, p.w, p.h, fps, num(float64(frames)/float64(fps)+0.04), num(ta))
 	last := "[t]"
 	if l.Shadow != nil {
@@ -276,7 +279,7 @@ func (j *job) textPiece(ctx context.Context, idx int, l layer, words string, m *
 			return err
 		}
 		sr, sg, sb, sa := rgba(l.Shadow.Color)
-		g += fmt.Sprintf(";%s,%s,format=gray[sm];color=c=0x%02X%02X%02X:s=%dx%d:r=%d:d=%s,format=rgba[sc];[sc][sm]alphamerge,colorchannelmixer=aa=%s[s];[s][t]overlay=format=auto,format=rgba[st]",
+		g += fmt.Sprintf(";%s,%s,format=gbrp,extractplanes=g[sm];color=c=0x%02X%02X%02X:s=%dx%d:r=%d:d=%s,format=rgba[sc];[sc][sm]alphamerge,colorchannelmixer=aa=%s[s];[s][t]overlay=format=auto,format=rgba[st]",
 			src, j.assFilter(shadowASS), sr, sg, sb, p.w, p.h, fps, num(float64(frames)/float64(fps)+0.04), num(sa))
 		last = "[st]"
 	}

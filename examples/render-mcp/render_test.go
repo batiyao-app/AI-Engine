@@ -1,8 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"math"
 	"os"
 	"os/exec"
@@ -152,6 +158,71 @@ func TestRenderSamples(t *testing.T) {
 		if keep != "" {
 			ext := map[string]string{"video/mp4": ".mp4", "image/jpeg": ".jpg"}[mt]
 			_ = os.WriteFile(filepath.Join(keep, strings.NewReplacer(", ", "--", " ", "-").Replace(c.Name)+ext), data, 0o644)
+		}
+	}
+}
+
+// Words in a colour leave the background beside them as it was: no faint
+// box of their colour over the layer's box (seen with ffmpeg 4.4, when the
+// mask went through gray and black came out as 16). Needs
+// BATIYAO_FONTS_DIR, as TestRenderSamples does.
+func TestTextLeavesBackground(t *testing.T) {
+	dir := os.Getenv("BATIYAO_FONTS_DIR")
+	if dir == "" {
+		t.Skip("no BATIYAO_FONTS_DIR")
+	}
+	cfg := &config{ffmpeg: "ffmpeg", timeout: 5 * time.Minute, quiet: true}
+	if err := startupChecks(cfg); err != nil {
+		t.Skip(err)
+	}
+	const font = "noto-sans-devanagari-bold"
+	fontData, err := os.ReadFile(filepath.Join(dir, font+".ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grey := image.NewRGBA(image.Rect(0, 0, 720, 1280))
+	for i := range grey.Pix {
+		grey.Pix[i] = 128
+		if i%4 == 3 {
+			grey.Pix[i] = 255
+		}
+	}
+	var bg bytes.Buffer
+	_ = png.Encode(&bg, grey)
+	text := func(y float64, c string) map[string]any {
+		return map[string]any{"type": "text", "text": "Hi", "font": font, "box": map[string]any{"x": 0.08, "y": y, "w": 0.84, "h": 0.1}, "min_px": 32, "max_px": 64, "color": c}
+	}
+	args, _ := json.Marshal(map[string]any{
+		"layout": map[string]any{
+			"format":     "batiyao-layout/1",
+			"canvas":     map[string]any{"width": 720, "height": 1280},
+			"background": map[string]any{"file": "grey.png", "type": "picture", "fit": "cover"},
+			"layers":     []any{text(0.3, "#FF0000"), text(0.6, "#00FF00")},
+		},
+		"files":  map[string]any{"grey.png": map[string]any{"data": base64.StdEncoding.EncodeToString(bg.Bytes()), "mime_type": "image/png", "name": "grey.png"}},
+		"fonts":  map[string]any{font: map[string]any{"data": base64.StdEncoding.EncodeToString(fontData), "mime_type": spec.FontType(fontData), "name": font + ".ttf"}},
+		"slots":  map[string]any{},
+		"output": "picture",
+	})
+	data, mt, err := render(context.Background(), cfg, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mt != "image/jpeg" {
+		t.Fatalf("got %s", mt)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Inside each layer's box, well left of the centred "Hi".
+	for _, y := range []int{int(0.35 * 1280), int(0.65 * 1280)} {
+		c := color.RGBAModel.Convert(img.At(80, y)).(color.RGBA)
+		for _, v := range []uint8{c.R, c.G, c.B} {
+			if v < 124 || v > 132 {
+				t.Errorf("at (80, %d) the background is %v, want grey 128: a box of the words' colour", y, c)
+				break
+			}
 		}
 	}
 }
