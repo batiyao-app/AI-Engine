@@ -77,6 +77,7 @@ Tag it with `"_meta": {"batiyao/kind": "image.edit", "batiyao/model": "<your mod
     },
     "operation": {
       "default": "change",
+      "description": "change: any edit asked for, a new background included. remove_background: only cut the subject out, nothing behind it. restyle: new look. extend: add around it. upscale: larger.",
       "enum": [
         "change",
         "restyle",

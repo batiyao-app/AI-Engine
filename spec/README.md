@@ -95,7 +95,7 @@ Change the person's picture by a prompt: restyle, change, extend, upscale or rem
 | --- | --- | --- |
 | `images` | yes | list of picture file, 1–4 |
 | `prompt` | yes | text, up to 2,000 characters |
-| `operation` | no | change, restyle, extend, upscale, remove_background (default "change") |
+| `operation` | no | change, restyle, extend, upscale, remove_background (default "change"). Its description tells an AI filling it what each means: `change` is any edit asked for, a new background included; `remove_background` only cuts the subject out, with nothing behind it |
 | `mask` | no | picture file |
 | `strength` | no | number 0–1 (default 0.6) |
 | `seed` | no | whole number |

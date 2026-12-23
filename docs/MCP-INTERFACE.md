@@ -600,7 +600,8 @@ section 4 expects, and it exits non-zero with the reason when one fails.
 It also compares a video's opening and closing frames with the pictures
 (with `ffmpeg` and `ffprobe`, if installed). A video.animate model that
 only uses the pictures as references gets a warning that it belongs in
-video.generate. From engine 0.24.0 a picture fails when over 0.1% of it is
+video.generate. From engine 0.24.0 each picture of a result ("picture 3 of
+4: ..." when there are more) fails when over 0.1% of it is
 see-through (below alpha 250; "63% of the picture is see-through (its
 edges): fill the whole picture"), and an image.generate picture fails when
 it doesn't follow `aspect_ratio`; an image.edit `change` or `restyle` of

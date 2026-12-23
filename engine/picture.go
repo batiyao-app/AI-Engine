@@ -32,11 +32,34 @@ const (
 	seeThroughShare = 0.001 // of the picture's pixels
 )
 
-// pictureProblem checks a picture result as selftest does.
+// pictureProblem checks a picture result as selftest does: each picture
+// (image.generate makes up to four), naming which one when there are more.
 func pictureProblem(kind string, args json.RawMessage, files []spec.ResultFile) (problem, warning string) {
-	if (kind != "image.generate" && kind != "image.edit") || len(files) != 1 || !strings.HasPrefix(files[0].MimeType, "image/") {
+	if kind != "image.generate" && kind != "image.edit" {
 		return "", ""
 	}
+	var warnings []string
+	for i, f := range files {
+		if !strings.HasPrefix(f.MimeType, "image/") {
+			continue
+		}
+		which := ""
+		if len(files) > 1 {
+			which = fmt.Sprintf("picture %d of %d: ", i+1, len(files))
+		}
+		p, w := onePicture(kind, args, f)
+		if p != "" {
+			return which + p, ""
+		}
+		if w != "" {
+			warnings = append(warnings, which+w)
+		}
+	}
+	return "", strings.Join(warnings, "; ")
+}
+
+// onePicture checks one picture of a result.
+func onePicture(kind string, args json.RawMessage, f spec.ResultFile) (problem, warning string) {
 	var in struct {
 		Aspect    string `json:"aspect_ratio"`
 		Operation string `json:"operation"`
@@ -45,7 +68,6 @@ func pictureProblem(kind string, args json.RawMessage, files []spec.ResultFile) 
 		} `json:"images"`
 	}
 	_ = json.Unmarshal(args, &in)
-	f := files[0]
 	if f.MimeType == "image/webp" {
 		return "", "the picture is WebP, which this engine can't read, so its see-through parts and shape weren't checked"
 	}
