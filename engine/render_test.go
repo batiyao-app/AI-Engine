@@ -179,3 +179,33 @@ func TestSharedFontCache(t *testing.T) {
 		t.Errorf("an http font url: %v", err)
 	}
 }
+
+// A font on Batiyao's list that the spec doesn't describe is skipped, and
+// the self-test says why rather than that the font is missing.
+func TestFontListSkipped(t *testing.T) {
+	entry := func(id string, extra string) string {
+		return `{"id":"` + id + `","family":"F","scripts":["Deva"],"sha256":"` + strings.Repeat("a", 64) +
+			`","bytes":10,"license":"OFL-1.1","url":"https://f.invalid/` + id + `"` + extra + `}`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != FontsPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"fonts":[` + entry("noto-sans-devanagari-bold", `,"mime_type":"font/ttf"`) + `,` + entry("noto-sans-devanagari-regular", "") + `]}`))
+	}))
+	defer srv.Close()
+	e, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.cfg.Server = srv.URL
+	fonts, skipped, err := e.fontList(context.Background())
+	if err != nil || len(fonts) != 1 || fonts["noto-sans-devanagari-regular"].URL == "" || !strings.Contains(skipped["noto-sans-devanagari-bold"], "mime_type") {
+		t.Fatalf("%v %+v %v", err, fonts, skipped)
+	}
+	t.Setenv("BATIYAO_FONTS_DIR", "")
+	if _, err := e.renderFonts(context.Background()); err == nil || !strings.Contains(err.Error(), "not as Tool Spec") || !strings.Contains(err.Error(), "mime_type") {
+		t.Errorf("the skipped font wasn't explained: %v", err)
+	}
+}

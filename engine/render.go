@@ -57,12 +57,15 @@ func (e *Engine) renderFonts(ctx context.Context) (map[string]spec.FontFile, err
 		}
 		return out, nil
 	}
-	list, err := e.fontList(ctx)
+	list, skipped, err := e.fontList(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read Batiyao's shared fonts (%v); the render self-test draws its samples with them", err)
 	}
 	for _, id := range ids {
 		f, ok := list[id]
+		if why, bad := skipped[id]; !ok && bad {
+			return nil, fmt.Errorf("Batiyao's list has the shared font %s, but not as Tool Spec %s describes a font: %s", id, spec.Version, why)
+		}
 		if !ok {
 			return nil, fmt.Errorf("Batiyao's shared fonts have no %s", id)
 		}
@@ -83,22 +86,22 @@ type sharedFontEntry struct {
 }
 
 // fontList reads Batiyao's font list: {"fonts": [...]} or a bare list.
-func (e *Engine) fontList(ctx context.Context) (map[string]sharedFontEntry, error) {
+func (e *Engine) fontList(ctx context.Context) (fonts map[string]sharedFontEntry, skipped map[string]string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(e.cfg.Server, "/")+FontsPath, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	resp, err := e.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s answered %s", FontsPath, resp.Status)
+		return nil, nil, fmt.Errorf("%s answered %s", FontsPath, resp.Status)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var raws []json.RawMessage
 	var wrapped struct {
@@ -107,20 +110,22 @@ func (e *Engine) fontList(ctx context.Context) (map[string]sharedFontEntry, erro
 	if json.Unmarshal(body, &wrapped) == nil && wrapped.Fonts != nil {
 		raws = wrapped.Fonts
 	} else if err := json.Unmarshal(body, &raws); err != nil {
-		return nil, fmt.Errorf("the font list isn't JSON: %v", err)
+		return nil, nil, fmt.Errorf("the font list isn't JSON: %v", err)
 	}
-	out := map[string]sharedFontEntry{}
+	fonts, skipped = map[string]sharedFontEntry{}, map[string]string{}
 	for _, r := range raws {
-		if err := e.spec.CheckFont(r); err != nil {
-			continue // a font this engine's spec doesn't know the shape of
-		}
 		var f sharedFontEntry
 		_ = json.Unmarshal(r, &f)
-		if f.URL != "" {
-			out[f.ID] = f
+		switch err := e.spec.CheckFont(r); {
+		case err != nil: // a font this engine's spec doesn't know the shape of
+			skipped[f.ID] = err.Error()
+		case f.URL == "":
+			skipped[f.ID] = "it has no url"
+		default:
+			fonts[f.ID] = f
 		}
 	}
-	return out, nil
+	return fonts, skipped, nil
 }
 
 // sharedFont is a shared font's bytes: kept in the engine's home once
