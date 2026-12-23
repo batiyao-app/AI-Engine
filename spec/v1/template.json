@@ -104,7 +104,7 @@
           "maximum": 30
         }
       },
-      "description": "When it is shown, relative to the occasion's date in the viewer's region."
+      "description": "When it is shown, by the occasion's dates in the viewer's region: before_days counts back from the occasion's first day, after_days forward from its last day (`until`, or the date when there is none); for a standing category (no dates) the window doesn't apply and the template is always current."
     },
     "regions": {
       "type": "array",
