@@ -404,12 +404,15 @@ func motion(l layer, start, end int) (alpha, scale, enable string) {
 		aOut = fmt.Sprintf("(1-pow(%s,2))", q)
 	}
 	alpha = fmt.Sprintf("if(lt(T,%s),%s,if(gt(T,%s),%s,1))", num(s+float64(in)/1000), aIn, num(e-float64(out)/1000), aOut)
+	// Only the frames that move are worked out pixel by pixel: geq is
+	// slow, and between the entrance and the exit (and before the layer
+	// comes on, when it isn't shown) the picture passes through as it is.
 	var parts []string
 	if in > 0 {
-		parts = append(parts, fmt.Sprintf("lt(t,%s)", num(s+float64(in)/1000)))
+		parts = append(parts, fmt.Sprintf("between(t,%s,%s)", num(s), num(s+float64(in)/1000)))
 	}
 	if out > 0 {
-		parts = append(parts, fmt.Sprintf("gte(t,%s)", num(e-float64(out)/1000)))
+		parts = append(parts, fmt.Sprintf("between(t,%s,%s)", num(e-float64(out)/1000), num(e)))
 	}
 	return alpha, scale, strings.Join(parts, "+")
 }

@@ -65,7 +65,7 @@ func TestMotion(t *testing.T) {
 		t.Error("letters shown")
 	}
 	alpha, scale, enable := motion(layer{In: "pop", Out: "fade"}, 1000, 4000)
-	if alpha == "" || scale == "" || !strings.Contains(enable, "lt(t,1.450)") || !strings.Contains(enable, "gte(t,3.700)") {
+	if alpha == "" || scale == "" || enable != "between(t,1.000,1.450)+between(t,3.700,4.000)" {
 		t.Errorf("pop and fade: %s | %s | %s", alpha, scale, enable)
 	}
 	if a, _, _ := motion(layer{In: "none", Out: "none"}, 0, 4000); a != "" {
