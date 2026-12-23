@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"sort"
 	"sync"
 	"time"
 
@@ -103,32 +104,53 @@ func CheckHeldURL(raw string) error {
 	return nil
 }
 
+// OfferSkip is a tool an offer leaves out, and why.
+type OfferSkip struct {
+	Tool    string `json:"tool"`
+	Problem string `json:"problem"`
+}
+
+// OfferResult is what an opened offer puts in the hello: the tools
+// offered, those left out and why, and whether the server is paused by
+// hand (held, but offering nothing).
+type OfferResult struct {
+	Tools   []string    `json:"tools"`
+	Skipped []OfferSkip `json:"skipped"`
+	Paused  bool        `json:"paused"`
+}
+
 // Offer puts a while_held server's tools in what this machine offers until
 // release is called. Its tools are read again first, at url when given
 // (this run's address): a card that changed goes to Batiyao as changed,
-// and a tool that was never added isn't offered. tools names the tools
-// offered; a paused server is held but offers nothing.
-func (e *Engine) Offer(ctx context.Context, server, url string) (tools []string, paused bool, release func(), err error) {
+// and a tool that was never added, or whose card no longer passes against
+// the inputs it was added with, is left out, in Skipped.
+//
+// For a changed design the app adds the server again first (the new
+// inputs and card, checked), then opens a new offer, then closes the old
+// one: the held cards are those of the newest offer.
+func (e *Engine) Offer(ctx context.Context, server, url string) (OfferResult, func(), error) {
+	res := OfferResult{Tools: []string{}, Skipped: []OfferSkip{}}
 	srv, ok := e.server(server)
 	if !ok {
-		return nil, false, nil, ErrNoServer
+		return res, nil, ErrNoServer
 	}
 	if !srv.WhileHeld {
-		return nil, false, nil, ErrNotWhileHeld
+		return res, nil, ErrNotWhileHeld
 	}
 	if url != "" {
 		if err := CheckHeldURL(url); err != nil {
-			return nil, false, nil, err
+			return res, nil, err
 		}
 		srv.URL = url
 	}
-	cards, err := e.readCards(ctx, srv)
+	cards, skipped, err := e.readCards(ctx, srv)
 	if err != nil {
-		return nil, false, nil, err
+		return res, nil, err
 	}
+	res.Skipped, res.Paused = skipped, srv.Paused
 	for _, t := range e.cfg.Tools {
 		if _, ok := cards[t.Name]; ok && t.Server == server {
-			tools = append(tools, t.Name)
+			res.Tools = append(res.Tools, t.Name)
 		}
 	}
 	offers.Lock()
@@ -153,7 +175,7 @@ func (e *Engine) Offer(ctx context.Context, server, url string) (tools []string,
 	}
 	offers.Unlock()
 	var once sync.Once
-	return tools, srv.Paused, func() {
+	return res, func() {
 		once.Do(func() {
 			offers.Lock()
 			defer offers.Unlock()
@@ -174,19 +196,19 @@ func (e *Engine) Offer(ctx context.Context, server, url string) (tools []string,
 }
 
 // readCards lists a server's tools and keeps, for each one this machine
-// added, its card as it is now (nil for a tool that isn't a template). A
-// template whose card no longer passes the standard's check is left out.
-func (e *Engine) readCards(ctx context.Context, srv MCPServer) (map[string]json.RawMessage, error) {
+// added, its card as it is now (nil for a tool that isn't a template).
+// Everything else is in skipped, with why.
+func (e *Engine) readCards(ctx context.Context, srv MCPServer) (cards map[string]json.RawMessage, skipped []OfferSkip, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	c, err := dialMCP(ctx, srv)
 	if err != nil {
-		return nil, fmt.Errorf("could not connect to %s: %w", srv.Name, err)
+		return nil, nil, fmt.Errorf("could not connect to %s: %w", srv.Name, err)
 	}
 	defer c.Close()
 	list, err := c.listTools(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("tools/list: %w", err)
+		return nil, nil, fmt.Errorf("tools/list: %w", err)
 	}
 	added := map[string]EnrolledTool{}
 	for _, t := range e.cfg.Tools {
@@ -194,23 +216,48 @@ func (e *Engine) readCards(ctx context.Context, srv MCPServer) (map[string]json.
 			added[t.Name] = t
 		}
 	}
-	cards := map[string]json.RawMessage{}
+	cards, skipped = map[string]json.RawMessage{}, []OfferSkip{}
+	listed := map[string]bool{}
 	for _, t := range list {
+		listed[t.Name] = true
 		et, ok := added[t.Name]
-		if !ok || t.metaString("batiyao/kind") != et.Kind || t.metaString("batiyao/model") != et.Model {
-			continue // never added, or no longer the tool that was
-		}
-		if et.Kind != spec.TemplateKind {
+		switch {
+		case !ok:
+			if t.metaString("batiyao/kind") != "" {
+				skipped = append(skipped, OfferSkip{t.Name, "not added on this machine yet: add the server again to offer it"})
+			}
+			continue
+		case t.metaString("batiyao/kind") != et.Kind || t.metaString("batiyao/model") != et.Model:
+			skipped = append(skipped, OfferSkip{t.Name, "its kind or model changed since it was added: add the server again"})
+			continue
+		case et.Kind != spec.TemplateKind:
 			cards[t.Name] = nil
 			continue
 		}
 		card := t.Meta["batiyao/template"]
-		if len(card) == 0 || e.spec.CheckTemplateTool(card, et.Model, et.InputSchema) != nil {
+		if len(card) == 0 {
+			skipped = append(skipped, OfferSkip{t.Name, "a template tool carries its card in _meta batiyao/template"})
+			continue
+		}
+		if err := e.spec.CheckTemplateTool(card, et.Model, et.InputSchema); err != nil {
+			skipped = append(skipped, OfferSkip{t.Name, "batiyao/template: " + err.Error() + " (after a change to its inputs, add the server again)"})
 			continue
 		}
 		cards[t.Name] = card
 	}
-	return cards, nil
+	for name := range added {
+		if !listed[name] {
+			skipped = append(skipped, OfferSkip{name, "the server no longer lists it"})
+		}
+	}
+	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Tool < skipped[j].Tool })
+	return cards, skipped, nil
+}
+
+// Paused says whether a server was paused by hand.
+func (e *Engine) Paused(server string) bool {
+	srv, ok := e.server(server)
+	return ok && srv.Paused
 }
 
 func sameCards(a, b map[string]json.RawMessage) bool {

@@ -50,7 +50,9 @@ func stampOf(p string) stamp {
 }
 
 // watch cancels stop and reports the reason when something changes.
-func (e *Engine) watch(ctx context.Context, stop context.CancelFunc, why chan<- *Reload) {
+// held is offerChange() as Run started, so no change before the watch
+// begins is missed.
+func (e *Engine) watch(ctx context.Context, stop context.CancelFunc, why chan<- *Reload, held <-chan struct{}) {
 	exe, _ := os.Executable()
 	if p, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = p
@@ -59,7 +61,6 @@ func (e *Engine) watch(ctx context.Context, stop context.CancelFunc, why chan<- 
 	c0, n0, x0 := stampOf(cfg), stampOf(cert), stampOf(exe)
 	t := time.NewTicker(WatchEvery)
 	defer t.Stop()
-	held, _ := offerChange()
 	for {
 		select {
 		case <-ctx.Done():

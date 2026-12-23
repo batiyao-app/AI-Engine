@@ -114,7 +114,7 @@ with (default: the engine's). `try: false` skips the sample calls.
 `http://127.0.0.1:<port>/<path>`: its tools are offered only while the app
 holds them open (`POST /v1/tools/{server}/offer`). An engine before 0.24.0
 ignores it and would offer them always, so check `GET /v1/status` first.
-Adding a server again offers it as added (not paused). The
+Adding a server again keeps it paused if the person paused it. The
 `done` event:
 
 ```json
@@ -126,7 +126,9 @@ Adding a server again offers it as added (not paused). The
 ### `POST /v1/tools/check` (stream)
 
 Tries every enrolled tool with a sample request, like `batiyao-engine check`.
-`done` as above.
+`done` as above. From 0.24.0 a `while_held` server no app holds open isn't
+called (its saved address may belong to another program by then): its
+tools report "the app that runs it isn't open".
 
 ### `DELETE /v1/tools/{server}`
 
@@ -141,8 +143,9 @@ mapping: `{"removed": "comfyui", "mapping_deleted": true}`.
 `{"paused": true}` takes a server's tools out of what this machine offers,
 keeping its setup, like `batiyao-engine pause`; `{"paused": false}` puts
 them back, with no new check. The answer is `{"server": "my-mcp", "paused":
-true}`. The running engine finishes what it is running, then says hello
-again. A paused server stays paused whatever an app holds open.
+true}`; `404` for an unknown server. The running engine finishes what it is
+running, then says hello again. A paused server stays paused whatever an
+app holds open, and when the server is added again.
 
 ### `POST /v1/tools/{server}/offer` (stream, from 0.24.0)
 
@@ -167,11 +170,23 @@ offered. Then the running engine finishes what it is running and says hello
 again. Once Batiyao has welcomed it, the stream sends `offered`:
 
 ```json
-{"tools": ["tpl_my_birthday"], "paused": false}
+{"tools": ["tpl_my_birthday"], "paused": false,
+ "skipped": [{"tool": "tpl_old_card", "problem": "batiyao/template: ... (after a change to its inputs, add the server again)"}]}
 ```
 
-and a keep-alive comment every 30 seconds. A paused server sends
-`{"tools": [], "paused": true}` at once and offers nothing.
+`skipped` lists what was left out and why: a tool not added on this
+machine yet, one whose kind or model changed, one the server no longer
+lists, or a template whose card no longer passes against the inputs it was
+added with. A keep-alive comment follows every 30 seconds. A paused server
+sends `{"tools": [], "paused": true, ...}` at once and offers nothing; if
+the person resumes it (or pauses it) while the request is open, `offered`
+comes again with the new state.
+
+**A changed design** (new inputs or card): add the server again (`POST
+/v1/tools`, so the new inputs and card are checked), then open a new offer,
+then close the old one. The tools held are those of the newest offer: if
+the app only adds again, the old card stays held beside the new inputs and
+Batiyao refuses the tool until a new offer is opened.
 
 When the request ends, for any reason (the app quits, crashes or is
 killed), the tools leave what this machine offers: after 3 seconds, so an
@@ -290,7 +305,9 @@ enrolled tool. While it runs the engine pauses Batiyao's requests (as
   `problem`).
 - `error`: `{"message": "..."}`
 
-One self-test runs at a time; a second waits for the first.
+One self-test runs at a time; a second waits for the first. From 0.24.0 the
+pause outlasts the engine reopening (a change to its tools, or an app
+opening or closing what it holds).
 
 ### `POST /v1/hold` (stream, from 0.21.0)
 

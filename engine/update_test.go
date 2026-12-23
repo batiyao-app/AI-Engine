@@ -149,7 +149,7 @@ func TestWatchReloads(t *testing.T) {
 		e := &Engine{home: home}
 		ctx, stop := context.WithCancel(context.Background())
 		why := make(chan *Reload, 1)
-		go e.watch(ctx, stop, why)
+		go e.watch(ctx, stop, why, nil)
 		time.Sleep(50 * time.Millisecond)
 		change(home)
 		select {

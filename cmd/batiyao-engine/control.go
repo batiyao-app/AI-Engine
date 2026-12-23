@@ -322,8 +322,11 @@ func (c *control) pauseTools(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, err.Error())
 		return
 	}
-	if err := e.Pause(name, *in.Paused); err != nil {
+	if err := e.Pause(name, *in.Paused); errors.Is(err, engine.ErrNoServer) {
 		fail(w, 404, err.Error())
+		return
+	} else if err != nil {
+		fail(w, 500, err.Error())
 		return
 	}
 	writeJSON(w, 200, map[string]any{"server": name, "paused": *in.Paused})
@@ -358,10 +361,11 @@ func (c *control) offer(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, err.Error())
 		return
 	}
-	tools, paused, release, err := e.Offer(r.Context(), r.PathValue("server"), in.URL)
+	name := r.PathValue("server")
+	res, release, err := e.Offer(r.Context(), name, in.URL)
 	switch {
 	case errors.Is(err, engine.ErrNoServer):
-		fail(w, 404, "no server named "+r.PathValue("server"))
+		fail(w, 404, "no server named "+name)
 		return
 	case errors.Is(err, engine.ErrNotWhileHeld):
 		writeJSON(w, 409, map[string]string{"error": err.Error() + `: add it with "while_held": true`, "code": "NOT_WHILE_HELD"})
@@ -375,31 +379,38 @@ func (c *control) offer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if tools == nil {
-		tools = []string{}
-	}
+	// "offered" once Batiyao has the tools, and again when the person
+	// pauses or resumes the server by hand while it is held.
 	target, told := engine.OfferGen(), false
 	tell := func() {
-		if paused {
-			s.event("offered", map[string]any{"tools": []string{}, "paused": true})
-		} else {
-			s.event("offered", map[string]any{"tools": tools, "paused": false})
+		out := res
+		if out.Paused {
+			out.Tools = []string{}
 		}
+		s.event("offered", out)
 		told = true
 	}
-	if paused {
+	if res.Paused {
 		tell()
 	}
+	seen := c.cur.Load()
 	keep := time.NewTicker(30 * time.Second)
 	defer keep.Stop()
 	look := time.NewTicker(200 * time.Millisecond)
 	defer look.Stop()
 	for {
-		if !told {
-			if cur := c.cur.Load(); cur != nil && cur.State() == engine.StateConnected && cur.WelcomedGen() >= target {
-				tell()
-				look.Stop()
+		cur := c.cur.Load()
+		if cur != nil && cur != seen {
+			seen = cur // the engine reopened: a pause or resume shows here
+			if p := cur.Paused(name); p != res.Paused {
+				res.Paused, told, target = p, false, engine.OfferGen()
+				if p {
+					tell()
+				}
 			}
+		}
+		if !told && cur != nil && cur.State() == engine.StateConnected && cur.WelcomedGen() >= target {
+			tell()
 		}
 		select {
 		case <-r.Context().Done():

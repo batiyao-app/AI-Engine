@@ -54,10 +54,17 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 			return nil, fmt.Errorf("while_held: %w", err)
 		}
 	}
-	srv.Paused = false // added again: offered as added
 	srv, reports, enrolled, err := e.inspect(ctx, srv, live, say)
 	if err != nil {
 		return nil, err
+	}
+	srv.Paused = false
+	for _, old := range e.cfg.Servers {
+		if old.Name == srv.Name {
+			// A pause the person made outlasts adding the server again (an
+			// app adds its server again whenever a design changes).
+			srv.Paused = old.Paused
+		}
 	}
 	return reports, e.replaceServer(srv, enrolled)
 }
@@ -76,7 +83,7 @@ func (e *Engine) Pause(name string, paused bool) error {
 			return e.save()
 		}
 	}
-	return fmt.Errorf("no server named %q", name)
+	return fmt.Errorf("%w named %q", ErrNoServer, name)
 }
 
 // replaceServer puts a server and the tools enrolled from it in the
@@ -215,6 +222,10 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 		srv, ok := e.server(t.Server)
 		if !ok {
 			r.Problem = fmt.Sprintf("no MCP server %q", t.Server)
+		} else if _, _, held := heldNow(t.Server); srv.WhileHeld && !held {
+			// Its saved address may belong to another program by now: its
+			// token goes only to an app holding it open.
+			r.Problem = "the app that runs it isn't open"
 		} else {
 			say(fmt.Sprintf("Trying %s (%s with %s)...", t.ID(), t.Kind, t.Model))
 			var c *mcpClient // nil: a new session for the call

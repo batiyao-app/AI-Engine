@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/batiyao-app/AI-Engine/spec"
 )
 
 // appMCP is an app's MCP server on 127.0.0.1 listing tools; redirect makes
@@ -51,8 +53,15 @@ func appMCP(t *testing.T, tools func() []map[string]any, redirect *atomic.Bool) 
 	return srv
 }
 
+// textTool is a text.generate tool with the standard's own input schema,
+// so an add's checks pass.
 func textTool(name, model string) map[string]any {
-	return map[string]any{"name": name, "inputSchema": map[string]any{"type": "object"}, "_meta": map[string]any{"batiyao/kind": "text.generate", "batiyao/model": model}}
+	s, err := spec.Load()
+	if err != nil {
+		panic(err)
+	}
+	k, _ := s.MCPKind("text.generate")
+	return map[string]any{"name": name, "inputSchema": json.RawMessage(k.InputSchema), "_meta": map[string]any{"batiyao/kind": "text.generate", "batiyao/model": model}}
 }
 
 // resetOffers forgets every held offer between tests.
@@ -113,12 +122,16 @@ func TestOfferWhileHeld(t *testing.T) {
 		t.Fatal("closedApp should be true only for the while_held server nobody holds")
 	}
 	changed, _ := offerChange()
-	tools, paused, release, err := e.Offer(context.Background(), "app", app.URL+"/mcp")
-	if err != nil || paused {
-		t.Fatalf("Offer: %v %v", err, paused)
+	res, release, err := e.Offer(context.Background(), "app", app.URL+"/mcp")
+	if err != nil || res.Paused {
+		t.Fatalf("Offer: %v %+v", err, res)
 	}
-	if strings.Join(tools, " ") != "hello" {
-		t.Fatalf("offered tools %v, want only hello (gone isn't listed, never_added was never added)", tools)
+	if strings.Join(res.Tools, " ") != "hello" {
+		t.Fatalf("offered tools %v, want only hello (gone isn't listed, never_added was never added)", res.Tools)
+	}
+	skipped, _ := json.Marshal(res.Skipped)
+	if !strings.Contains(string(skipped), `{"tool":"gone","problem":"the server no longer lists it"}`) || !strings.Contains(string(skipped), `"tool":"never_added","problem":"not added on this machine yet`) {
+		t.Fatalf("skipped should say why: %s", skipped)
 	}
 	select {
 	case <-changed:
@@ -145,7 +158,7 @@ func TestOfferWhileHeld(t *testing.T) {
 		t.Fatal("still in the hello during the grace")
 	}
 	changed, gen := offerChange()
-	_, _, release2, err := e.Offer(context.Background(), "app", app.URL+"/mcp")
+	_, release2, err := e.Offer(context.Background(), "app", app.URL+"/mcp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,19 +191,19 @@ func TestOfferRefusals(t *testing.T) {
 		{"name":"plain","url":"`+app.URL+`"},
 		{"name":"app","url":"`+app.URL+`","while_held":true}],
 	"tools":[{"server":"app","name":"hello","kind":"text.generate","model":"m-1"}]}`)
-	if _, _, _, err := e.Offer(context.Background(), "nope", ""); !errors.Is(err, ErrNoServer) {
+	if _, _, err := e.Offer(context.Background(), "nope", ""); !errors.Is(err, ErrNoServer) {
 		t.Fatalf("unknown server: %v", err)
 	}
-	if _, _, _, err := e.Offer(context.Background(), "plain", ""); !errors.Is(err, ErrNotWhileHeld) {
+	if _, _, err := e.Offer(context.Background(), "plain", ""); !errors.Is(err, ErrNotWhileHeld) {
 		t.Fatalf("not while_held: %v", err)
 	}
 	for _, u := range []string{"https://127.0.0.1:9/x", "http://localhost:9/x", "http://10.0.0.1:9/x", "http://u:p@127.0.0.1:9/x", "http://127.0.0.1/x"} {
-		if _, _, _, err := e.Offer(context.Background(), "app", u); err == nil {
+		if _, _, err := e.Offer(context.Background(), "app", u); err == nil {
 			t.Errorf("%s should be refused", u)
 		}
 	}
 	redirect.Store(true)
-	if _, _, _, err := e.Offer(context.Background(), "app", ""); err == nil {
+	if _, _, err := e.Offer(context.Background(), "app", ""); err == nil {
 		t.Fatal("a server answering with a redirect shouldn't be followed")
 	}
 }
@@ -205,17 +218,17 @@ func TestPauseAndWhileHeldAdd(t *testing.T) {
 	if err := e.Pause("app", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.Pause("nope", true); err == nil {
-		t.Fatal("pausing an unknown server should fail")
+	if err := e.Pause("nope", true); !errors.Is(err, ErrNoServer) {
+		t.Fatalf("pausing an unknown server: %v", err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(e.home, "config.json"))
 	if !strings.Contains(string(raw), `"paused": true`) {
 		t.Fatalf("pause should be saved: %s", raw)
 	}
 	changed, _ := offerChange()
-	_, paused, release, err := e.Offer(context.Background(), "app", "")
-	if err != nil || !paused {
-		t.Fatalf("Offer of a paused server: paused=%v err=%v", paused, err)
+	res, release, err := e.Offer(context.Background(), "app", "")
+	if err != nil || !res.Paused {
+		t.Fatalf("Offer of a paused server: %+v err=%v", res, err)
 	}
 	defer release()
 	select {
@@ -252,7 +265,8 @@ func TestWatchReloadsOnOffers(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		why := make(chan *Reload, 1)
 		done := make(chan struct{})
-		go func() { e.watch(ctx, cancel, why); close(done) }()
+		held, _ := offerChange()
+		go func() { e.watch(ctx, cancel, why, held); close(done) }()
 		time.Sleep(20 * time.Millisecond)
 		offers.Lock()
 		offersChanged()
@@ -279,5 +293,89 @@ func TestSameCards(t *testing.T) {
 	}
 	if sameCards(a, map[string]json.RawMessage{"x": json.RawMessage(`{"v":2}`), "y": nil}) || sameCards(a, map[string]json.RawMessage{"x": json.RawMessage(`{"v":1}`)}) {
 		t.Fatal("different")
+	}
+}
+
+// Adding a server again keeps a pause the person made; check doesn't send
+// a while_held server's token to an address nobody holds.
+func TestAddAgainKeepsPauseAndCheckSkipsClosedApp(t *testing.T) {
+	resetOffers(t)
+	app := appMCP(t, func() []map[string]any { return []map[string]any{textTool("hello", "m-1")} }, nil)
+	e := openWith(t, `{"servers":[{"name":"app","url":"`+app.URL+`","while_held":true}],
+	"tools":[{"server":"app","name":"hello","kind":"text.generate","model":"m-1"}]}`)
+	if err := e.Pause("app", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Add(context.Background(), MCPServer{Name: "app", URL: app.URL, WhileHeld: true}, false, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if !e.Paused("app") {
+		t.Fatal("adding again undid the pause")
+	}
+	reports, err := e.Check(context.Background(), func(string) {})
+	if err != nil || len(reports) != 1 || reports[0].Problem != "the app that runs it isn't open" {
+		t.Fatalf("check of a closed app's server: %+v %v", reports, err)
+	}
+}
+
+// A changed design: add again (new inputs and card), open a new offer,
+// then close the old one; the hello carries the newest offer's tools.
+func TestChangedDesignOrder(t *testing.T) {
+	resetOffers(t)
+	var v atomic.Int32
+	v.Store(1)
+	tools := func() []map[string]any {
+		if v.Load() == 1 {
+			return []map[string]any{textTool("one", "m-1")}
+		}
+		return []map[string]any{textTool("one", "m-1"), textTool("two", "m-1")}
+	}
+	app := appMCP(t, tools, nil)
+	e := openWith(t, `{"servers":[{"name":"app","url":"`+app.URL+`","while_held":true}],
+	"tools":[{"server":"app","name":"one","kind":"text.generate","model":"m-1"}]}`)
+	old, releaseOld, err := e.Offer(context.Background(), "app", "")
+	if err != nil || strings.Join(old.Tools, " ") != "one" {
+		t.Fatalf("first offer: %+v %v", old, err)
+	}
+	v.Store(2) // the design changed: the app serves a second tool
+	if _, err := e.Add(context.Background(), MCPServer{Name: "app", URL: app.URL, WhileHeld: true}, false, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	e2, err := Open(e.home) // the running engine reopens on the config change
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(offeredNames(e2), " "); got != "app/one" {
+		t.Fatalf("before the new offer the held tools stay: %q", got)
+	}
+	now, releaseNew, err := e2.Offer(context.Background(), "app", "")
+	if err != nil || strings.Join(now.Tools, " ") != "one two" || len(now.Skipped) != 0 {
+		t.Fatalf("new offer: %+v %v", now, err)
+	}
+	releaseOld()
+	time.Sleep(3 * OfferGrace)
+	if got := strings.Join(offeredNames(e2), " "); got != "app/one app/two" {
+		t.Fatalf("after closing the old offer: %q", got)
+	}
+	releaseNew()
+}
+
+// A self-test's hold belongs to the process: an engine reopened while it
+// lasts waits for it too.
+func TestHoldOutlastsReopen(t *testing.T) {
+	e := openWith(t, `{}`)
+	release := e.Hold(context.Background(), func(string) {})
+	e2 := openWith(t, `{}`)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	e2.waitUnheld(ctx)
+	if time.Since(start) < 90*time.Millisecond {
+		t.Fatal("a reopened engine should wait for a hold made before")
+	}
+	release()
+	release()
+	if held() != nil {
+		t.Fatal("released twice is once, and no hold is left")
 	}
 }

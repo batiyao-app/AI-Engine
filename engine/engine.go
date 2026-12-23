@@ -84,11 +84,9 @@ type Engine struct {
 	byID     map[string]EnrolledTool
 	clients  map[string]*mcpClient // local-only stdio servers, by name, started on first use
 	dropConn func()                // ends the current connection to Batiyao
-	// holds pause Batiyao's requests while a self-test runs (Hold);
-	// drainConn drains and ends the current connection for one.
+	// drainConn drains and ends the current connection for a hold (Hold;
+	// the holds themselves are the process's, machineHolds).
 	holdMu    sync.Mutex
-	holds     int
-	unheld    chan struct{}
 	drainConn func(context.Context)
 	http      *http.Client
 	mu        sync.Mutex
@@ -363,7 +361,8 @@ func (e *Engine) Run(parent context.Context) error {
 	ctx, stop := context.WithCancel(parent)
 	defer stop()
 	why := make(chan *Reload, 1)
-	go e.watch(ctx, stop, why)
+	held, _ := offerChange()
+	go e.watch(ctx, stop, why, held)
 	err = e.run(ctx)
 	if parent.Err() == nil {
 		select {
@@ -406,7 +405,7 @@ func (e *Engine) run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if errors.Is(err, errPaused) || e.held() != nil {
+		if errors.Is(err, errPaused) || held() != nil {
 			backoff = time.Second
 			continue // waits for the hold to end, then reconnects at once
 		}
@@ -492,8 +491,8 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 	}
 	e.holdMu.Lock()
 	e.drainConn = pause
-	alreadyHeld := e.holds > 0
 	e.holdMu.Unlock()
+	alreadyHeld := held() != nil
 	defer func() {
 		e.holdMu.Lock()
 		e.drainConn = nil

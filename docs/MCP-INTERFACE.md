@@ -792,7 +792,12 @@ tools are then offered only while the app keeps
   just went offline, so it wasn't made. Nothing was charged."), never
   `INTERNAL`, so the machine isn't rested and nothing is charged.
 - A server paused by hand (`batiyao-engine pause <server>`) stays paused
-  whatever the app holds open; `resume` offers it again with no new check.
+  whatever the app holds open, and when it is added again; `resume` offers
+  it again with no new check.
+- After a change to a design's inputs or card: add the server again, open a
+  new offer, then close the old one. The offer's `skipped` says what was
+  left out and why.
+- `batiyao-engine check` doesn't call a held server whose app is closed.
 - Batiyao's price and sharing routes take only a tool in the latest hello,
   so hold the offer open before setting a price or sharing.
 - An engine before 0.24.0 ignores `while_held` and would offer the tools

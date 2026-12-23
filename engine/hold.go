@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"sync"
 	"time"
 )
 
@@ -20,16 +21,29 @@ const StatePaused State = "paused"
 // errPaused ends a connection for a hold.
 var errPaused = errors.New("paused while a self-test uses this machine")
 
+// machineHolds are the self-tests holding this machine. They belong to the
+// process, not to one Engine: the engine reopens when its tools change
+// (since 0.24.0 at every start and quit of an app that holds its own
+// server open), and a hold must outlast that.
+var machineHolds struct {
+	sync.Mutex
+	n      int
+	unheld chan struct{}
+}
+
 // Hold pauses Batiyao's requests to this engine until release is called,
 // after the requests it is running finish (up to DrainFor, or until ctx
-// ends). say tells the person what is happening.
+// ends). say tells the person what is happening. The hold outlasts the
+// engine reopening: the next one waits for it too.
 func (e *Engine) Hold(ctx context.Context, say func(string)) (release func()) {
-	e.holdMu.Lock()
-	e.holds++
-	first := e.holds == 1
+	machineHolds.Lock()
+	machineHolds.n++
+	first := machineHolds.n == 1
 	if first {
-		e.unheld = make(chan struct{})
+		machineHolds.unheld = make(chan struct{})
 	}
+	machineHolds.Unlock()
+	e.holdMu.Lock()
 	drain := e.drainConn
 	e.holdMu.Unlock()
 	if first {
@@ -45,34 +59,32 @@ func (e *Engine) Hold(ctx context.Context, say func(string)) (release func()) {
 		// either way nothing of Batiyao's is running when Hold returns.
 		e.drainWait(ctx)
 	}
-	done := false
+	var once sync.Once
 	return func() {
-		e.holdMu.Lock()
-		defer e.holdMu.Unlock()
-		if done {
-			return
-		}
-		done = true
-		e.holds--
-		if e.holds == 0 {
-			close(e.unheld)
-		}
+		once.Do(func() {
+			machineHolds.Lock()
+			defer machineHolds.Unlock()
+			machineHolds.n--
+			if machineHolds.n == 0 {
+				close(machineHolds.unheld)
+			}
+		})
 	}
 }
 
 // held is closed when no hold is left; nil when there is none.
-func (e *Engine) held() <-chan struct{} {
-	e.holdMu.Lock()
-	defer e.holdMu.Unlock()
-	if e.holds == 0 {
+func held() <-chan struct{} {
+	machineHolds.Lock()
+	defer machineHolds.Unlock()
+	if machineHolds.n == 0 {
 		return nil
 	}
-	return e.unheld
+	return machineHolds.unheld
 }
 
 // waitUnheld waits for the last hold to end, as StatePaused.
 func (e *Engine) waitUnheld(ctx context.Context) {
-	ch := e.held()
+	ch := held()
 	if ch == nil {
 		return
 	}
