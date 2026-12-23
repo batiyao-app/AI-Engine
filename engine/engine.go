@@ -358,6 +358,10 @@ func (e *Engine) Run(parent context.Context) error {
 	if e.OnLock != nil {
 		e.OnLock(e) // this is the machine's one running engine
 	}
+	// The servers this engine started end with it: the next engine (after
+	// a reopen) starts its own, and a program that replaces itself
+	// (restartProgram) can't reap what the old one started.
+	defer e.closeClients()
 	ctx, stop := context.WithCancel(parent)
 	defer stop()
 	why := make(chan *Reload, 1)
@@ -645,6 +649,21 @@ func (e *Engine) forgetUnacked() {
 		cancel()
 		delete(e.inflight, id)
 	}
+}
+
+// closeClients ends every server session this engine opened and waits for
+// their programs to end.
+func (e *Engine) closeClients() {
+	e.mu.Lock()
+	cs := e.clients
+	e.clients = map[string]*mcpClient{}
+	e.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, c := range cs {
+		wg.Add(1)
+		go func(c *mcpClient) { defer wg.Done(); c.stop() }(c)
+	}
+	wg.Wait()
 }
 
 // client is the connected MCP session for a server, dialled on first use

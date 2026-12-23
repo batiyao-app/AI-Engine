@@ -179,6 +179,7 @@ type mcpClient struct {
 	pending map[int]chan json.RawMessage
 	pmu     sync.Mutex
 	dead    chan struct{}
+	exited  chan struct{} // closed once the process has been reaped
 
 	// Streamable HTTP
 	http    *http.Client
@@ -247,7 +248,7 @@ func (c *mcpClient) startStdio() error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %s: %w", c.srv, err)
 	}
-	c.cmd, c.stdin, c.dead = cmd, in, make(chan struct{})
+	c.cmd, c.stdin, c.dead, c.exited = cmd, in, make(chan struct{}), make(chan struct{})
 	go func() {
 		sc := bufio.NewScanner(out)
 		sc.Buffer(make([]byte, 1<<20), 700<<20)
@@ -266,8 +267,27 @@ func (c *mcpClient) startStdio() error {
 		}
 		close(c.dead)
 		_ = cmd.Wait()
+		close(c.exited)
 	}()
 	return nil
+}
+
+// stop ends the session like Close and, for a stdio server, returns once
+// its process has ended and been reaped (killed after stopGrace), so none
+// is left behind when the engine reopens or replaces its own program.
+func (c *mcpClient) stop() {
+	c.Close()
+	if c.cmd == nil || c.cmd.Process == nil {
+		return
+	}
+	select {
+	case <-c.exited:
+	case <-time.After(stopGrace + 2*time.Second):
+		// Its output is still held open, by a program it started: reap it
+		// here.
+		_ = c.cmd.Process.Kill()
+		_, _ = c.cmd.Process.Wait()
+	}
 }
 
 // Close ends the session: a stdio server's stdin is closed, and the
