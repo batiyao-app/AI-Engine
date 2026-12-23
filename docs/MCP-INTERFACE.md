@@ -370,7 +370,13 @@ sees Batiyao's links or who the person is.
 - Apply EXIF orientation if there is one, and treat a picture with no
   colour profile as sRGB.
 - Alpha may arrive: flatten it or use it as your model needs. Results carry
-  none.
+  none: every pixel of an image.generate or image.edit result is opaque (an
+  alpha channel that is all opaque is fine), but for image.edit's
+  `remove_background`. A picture pasted onto a see-through canvas of the
+  asked size is a fault: crop it, or make it at that size.
+- An image.generate result follows `aspect_ratio` within 2%. image.edit has
+  no `aspect_ratio`: for `change` and `restyle` keep the first picture's
+  shape.
 - Batiyao never sends animated images: refuse one with `INVALID_INPUT`.
 - The bytes decide the type, not `mime_type`.
 - `name` is a display hint only: never a path, never trusted.
@@ -594,7 +600,14 @@ section 4 expects, and it exits non-zero with the reason when one fails.
 It also compares a video's opening and closing frames with the pictures
 (with `ffmpeg` and `ffprobe`, if installed). A video.animate model that
 only uses the pictures as references gets a warning that it belongs in
-video.generate. `selftest` alone tests your
+video.generate. From engine 0.24.0 a picture fails when over 0.1% of it is
+see-through (below alpha 250; "63% of the picture is see-through (its
+edges): fill the whole picture"), and an image.generate picture fails when
+it doesn't follow `aspect_ratio`; an image.edit `change` or `restyle` of
+another shape than the first picture is a warning. A WebP result is a
+warning that it wasn't checked. Adding a server fails its tools the same
+way. A live result is delivered as it is; the problem goes to this
+machine's log. `selftest` alone tests your
 enrolled tools, `selftest <server>` one server's. It is your own early
 warning: Batiyao checks your tools again when the engine connects, and
 every result.

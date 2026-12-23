@@ -893,6 +893,8 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		return
 	}
 	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: res, Signature: &sig})
+	// After it went: a picture with see-through parts is only noted here.
+	notePicture(f.TaskID, t, call.Arguments, res)
 }
 
 // runTool calls the tool: in a session of its own when the standard asks

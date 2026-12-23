@@ -68,7 +68,9 @@ func textTool(name, model string) map[string]any {
 func resetOffers(t *testing.T) {
 	t.Helper()
 	old := OfferGrace
-	OfferGrace = 50 * time.Millisecond
+	// Longer than reading a server's tools on a slow machine: a reopening
+	// within the grace must land inside it.
+	OfferGrace = 400 * time.Millisecond
 	t.Cleanup(func() {
 		OfferGrace = old
 		offers.Lock()

@@ -175,6 +175,8 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			r.Problem, r.Warning = checkRenderResult(ctx, e.spec, cs.Name, cs.Arguments, result, files)
 		} else if err := e.spec.CheckOutput(t.Kind, result, files, cs.Arguments); err != nil {
 			r.Problem = err.Error()
+		} else if r.Problem, r.Warning = pictureProblem(t.Kind, cs.Arguments, files); r.Problem != "" || r.Warning != "" {
+			// A picture: see-through pixels and shape (MCP-INTERFACE.md §4).
 		} else if r.Problem, r.Warning = videoProblem(ctx, cs.Arguments, files); r.Problem == "" && r.Warning == "" {
 			r.Warning = frameWarning(ctx, t.Kind, cs.Arguments, files)
 		}

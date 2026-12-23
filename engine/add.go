@@ -321,6 +321,9 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name,
 	if err := e.spec.CheckOutput(kind, result, files, args); err != nil {
 		return secs, err.Error()
 	}
+	if p, _ := pictureProblem(kind, args, files); p != "" {
+		return secs, p
+	}
 	return secs, ""
 }
 
