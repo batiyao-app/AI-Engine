@@ -198,6 +198,17 @@ type rpcReply struct {
 
 // dialMCP connects and initializes a session.
 func dialMCP(ctx context.Context, srv MCPServer) (*mcpClient, error) {
+	c, err := dialStarted(ctx, srv)
+	if err != nil && c != nil {
+		c.Close()
+		c = nil
+	}
+	return c, err
+}
+
+// dialStarted is dialMCP, but a server that started and then failed to
+// initialize is returned too, still running, for the caller to stop.
+func dialStarted(ctx context.Context, srv MCPServer) (*mcpClient, error) {
 	c := &mcpClient{srv: srv, pending: map[int]chan json.RawMessage{}}
 	if srv.URL != "" {
 		if err := srv.CheckURL(); err != nil {
@@ -226,8 +237,7 @@ func dialMCP(ctx context.Context, srv MCPServer) (*mcpClient, error) {
 	}
 	if err := c.call(ctx, "initialize", map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "batiyao-engine", "version": Version}}, &init); err != nil {
-		c.Close()
-		return nil, fmt.Errorf("initialize: %w", err)
+		return c, fmt.Errorf("initialize: %w", err)
 	}
 	_ = c.notify(ctx, "notifications/initialized")
 	return c, nil

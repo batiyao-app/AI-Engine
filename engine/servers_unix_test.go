@@ -159,4 +159,32 @@ func TestOneServerPerNameAndNoneAfterClose(t *testing.T) {
 	if _, err := e2.client(context.Background(), "h"); err != errEngineClosed {
 		t.Fatalf("after close: %v", err)
 	}
+
+	// The first to ask gives up before the server is ready: the start goes
+	// on for the next one, who gets it.
+	e3, dir3 := helperEngine(t, "slow")
+	short, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	first := make(chan error, 1)
+	go func() { _, err := e3.client(short, "h"); first <- err }()
+	time.Sleep(20 * time.Millisecond)
+	c, err := e3.client(context.Background(), "h")
+	if err != nil {
+		t.Fatalf("the patient second caller: %v", err)
+	}
+	if err := <-first; err != context.DeadlineExceeded {
+		t.Fatalf("the short first caller: %v, want its own deadline", err)
+	}
+	if c2, _ := e3.client(context.Background(), "h"); c2 != c {
+		t.Fatal("the server started for the first caller wasn't kept")
+	}
+	if pids := helperPIDs(t, dir3); len(pids) != 1 {
+		t.Fatalf("%d servers started", len(pids))
+	}
+	e3.closeClients()
+	for _, pid := range helperPIDs(t, dir3) {
+		if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+			t.Fatalf("server %d still there: %v", pid, err)
+		}
+	}
 }

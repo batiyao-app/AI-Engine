@@ -85,7 +85,12 @@ type Engine struct {
 	clients  map[string]*mcpClient   // local-only stdio servers, by name, started on first use
 	starting map[string]*clientStart // a server being started, so it is started once
 	closed   bool                    // closeClients ran: no server starts any more
-	dropConn func()                  // ends the current connection to Batiyao
+	// A server's start runs on startCtx, not on the ctx of whoever asked
+	// first: one request giving up doesn't fail the others waiting, nor
+	// throw away a server nearly loaded. closeClients ends it.
+	startCtx  context.Context
+	startStop context.CancelFunc
+	dropConn  func() // ends the current connection to Batiyao
 	// drainConn drains and ends the current connection for a hold (Hold;
 	// the holds themselves are the process's, machineHolds).
 	holdMu    sync.Mutex
@@ -160,6 +165,7 @@ func Open(home string) (*Engine, error) {
 		return nil, err
 	}
 	e := &Engine{home: home, cfg: cfg, spec: sp, byID: map[string]EnrolledTool{}, clients: map[string]*mcpClient{}, starting: map[string]*clientStart{}, inflight: map[string]context.CancelFunc{}}
+	e.startCtx, e.startStop = context.WithCancel(context.Background())
 	if e.signer, err = loadSigner(home); err != nil {
 		return nil, err
 	}
@@ -364,7 +370,10 @@ func (e *Engine) Run(parent context.Context) error {
 	// a reopen) starts its own, and a program that replaces itself
 	// (restartProgram) can't reap what the old one started.
 	e.mu.Lock()
-	e.closed = false
+	if e.closed || e.startCtx == nil {
+		e.closed = false
+		e.startCtx, e.startStop = context.WithCancel(context.Background())
+	}
 	e.mu.Unlock()
 	defer e.closeClients()
 	ctx, stop := context.WithCancel(parent)
@@ -661,6 +670,9 @@ func (e *Engine) forgetUnacked() {
 func (e *Engine) closeClients() {
 	e.mu.Lock()
 	e.closed = true
+	if e.startStop != nil {
+		e.startStop()
+	}
 	cs := e.clients
 	e.clients = map[string]*mcpClient{}
 	var starts []*clientStart
@@ -710,42 +722,63 @@ func (e *Engine) client(ctx context.Context, server string) (*mcpClient, error) 
 		e.mu.Unlock()
 		return c, nil
 	}
-	if s := e.starting[server]; s != nil {
-		e.mu.Unlock()
-		select {
-		case <-s.done:
-			return s.c, s.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	if e.startCtx == nil {
+		e.startCtx, e.startStop = context.WithCancel(context.Background())
 	}
-	s := &clientStart{done: make(chan struct{})}
-	e.starting[server] = s
+	if e.starting == nil {
+		e.starting = map[string]*clientStart{}
+	}
+	if e.clients == nil {
+		e.clients = map[string]*mcpClient{}
+	}
+	s := e.starting[server]
+	if s == nil {
+		s = &clientStart{done: make(chan struct{})}
+		e.starting[server] = s
+		go e.start(e.startCtx, server, s)
+	}
 	e.mu.Unlock()
+	select {
+	case <-s.done:
+		return s.c, s.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
 
+// serverStartLimit is how long a server may take to start and initialize
+// (loading its model, say).
+var serverStartLimit = 10 * time.Minute
+
+// start starts a server for everyone asking for it (client): a server that
+// fails, or that starts as the engine closes, has ended before they hear.
+func (e *Engine) start(base context.Context, server string, s *clientStart) {
+	ctx, cancel := context.WithTimeout(base, serverStartLimit)
+	defer cancel()
 	var c *mcpClient
 	srv, ok := e.server(server)
 	err := fmt.Errorf("no MCP server %q", server)
 	if ok {
-		c, err = dialMCP(ctx, srv)
+		c, err = dialStarted(ctx, srv)
 	}
-	var extra *mcpClient
 	e.mu.Lock()
-	delete(e.starting, server)
-	switch {
-	case err != nil:
-	case e.closed:
-		extra, c, err = c, nil, errEngineClosed
-	default:
+	closed := e.closed
+	if err == nil && !closed {
 		e.clients[server] = c
 	}
+	e.mu.Unlock()
+	if (err != nil || closed) && c != nil {
+		c.stop()
+		c = nil
+	}
+	if closed {
+		err = errEngineClosed
+	}
+	e.mu.Lock()
+	delete(e.starting, server)
 	s.c, s.err = c, err
 	close(s.done)
 	e.mu.Unlock()
-	if extra != nil {
-		extra.stop()
-	}
-	return c, err
 }
 
 func (e *Engine) server(name string) (MCPServer, bool) {
