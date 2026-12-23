@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.13, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.14, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -357,7 +357,8 @@ A template Batiyao hosts is drawn on the phone from a layout ([`layout.json`](v1
 
 - **Canvas:** a video is 720 by 1280 with `fps`, `duration_ms` and `still_at_ms`, the frame of its picture version (and of its cover). A picture states its size. With steps, `ai_label_box` is kept free for the "Made with AI" label, and no text layer overlaps it.
 - **Background and music:** a file in the package; music has `gain`, fades and in and out points.
-- **Layers**, drawn in order: `photo` (a cut-out, or a frame: `cutout`, `frame`, `fallback_frame`, `border`), `text` (`{key}` for a slot's words or a step's text, a font by id, `min_px` to `max_px`, `max_lines`, `align`, `pad_top` and `pad_bottom` for marks above and below a line, `scripts`), `picture` and `video`. Each has a `box` in fractions of the canvas, timing, and an entrance and exit. A layer that draws a slot says `when_missing`: `hide`, or `replace` with a `replacement`.
+- **Layers**, drawn in order: `photo` (a cut-out, or a frame: `cutout`, `frame`, `fallback_frame`, `border`), `text` (`{key}` for a slot's words or a step's text, a font by id, `min_px` to `max_px`, `max_lines`, `align`, `pad_top` and `pad_bottom` for marks above and below a line, `scripts`, and since 1.14 `recolor`), `picture` and `video`. Each has a `box` in fractions of the canvas, timing, and an entrance and exit. A layer that draws a slot says `when_missing`: `hide`, or `replace` with a `replacement`.
+- **Recolor** (since 1.14, text layers only): `recolor` `true` lets people using the template change that layer's colour. Batiyao writes the colour they choose into the layer's `color` and leaves `recolor` out before a [`template.render`](#templaterender) tool draws it, so a renderer never sees it. A supplier's layout that uses it needs an engine with Tool Spec 1.14 (engine 0.23.0 or later): older engines refuse the layout when the template is added and in selftest.
 - **`text_plain`:** the words per language, for screen readers and the share caption.
 
 Fonts are Batiyao's shared fonts ([`font.json`](v1/font.json)), named by id and licensed OFL-1.1 or Apache-2.0. A package (every file the layout names) is at most 10 MB.

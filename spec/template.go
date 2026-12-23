@@ -932,7 +932,7 @@ func (s *Spec) PreviewOverlay(cardRaw, raw []byte) (json.RawMessage, error) {
 		}
 		var m map[string]json.RawMessage
 		_ = json.Unmarshal(l.raw[i], &m)
-		for _, k := range []string{"start_ms", "length_ms", "in", "out"} {
+		for _, k := range []string{"start_ms", "length_ms", "in", "out", "recolor"} {
 			delete(m, k)
 		}
 		b, _ := json.Marshal(m)

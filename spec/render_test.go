@@ -30,6 +30,20 @@ func TestRenderCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// diwali-lamps's greeting has recolor (1.14): Batiyao leaves it out
+	// before a renderer draws, and so do the samples.
+	for _, c := range cases {
+		if strings.Contains(string(c.Arguments), `"recolor"`) {
+			t.Errorf("%s: a render sample carries recolor", c.Name)
+		}
+	}
+	card, layout := templateSample(t, "diwali-lamps")
+	if !strings.Contains(string(layout), `"recolor": true`) {
+		t.Fatal("diwali-lamps's layout has no recolor")
+	}
+	if over, err := s.PreviewOverlay(card, layout); err != nil || strings.Contains(string(over), "recolor") {
+		t.Errorf("overlay %s, %v: recolor is the layout's, not the overlay's", over, err)
+	}
 	d, err := s.MCPKind(RenderKind)
 	if err != nil {
 		t.Fatal(err)

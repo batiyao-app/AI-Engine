@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps",
+  "set": {
+    "/layout/layers/0/recolor": true
+  },
+  "error": "additional properties 'recolor' not allowed"
+}

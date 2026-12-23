@@ -204,8 +204,17 @@ func (s *Spec) RenderCases(fonts map[string]FontFile) ([]Case, error) {
 				}
 			}
 		}
-		var layout any
+		var layout map[string]any
 		_ = json.Unmarshal(r.layout, &layout)
+		// Batiyao writes a person's colour into color and leaves recolor
+		// out (1.14), so a renderer never sees it.
+		if layers, ok := layout["layers"].([]any); ok {
+			for _, ly := range layers {
+				if m, ok := ly.(map[string]any); ok {
+					delete(m, "recolor")
+				}
+			}
+		}
 		outputs := []string{"picture"}
 		if l.Canvas.DurationMS != nil {
 			outputs = []string{"video", "picture"}

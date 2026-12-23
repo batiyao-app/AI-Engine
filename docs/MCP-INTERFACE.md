@@ -325,7 +325,9 @@ each one. The card may also carry an `overlay` (Tool Spec 1.9) saying
 where your tool draws the person's photo and words, so the phone places
 them on the preview. Since Tool Spec 1.12 it may carry a `layout`
 (batiyao-layout/1) and its `package`, served the same way, so the phone
-makes the template itself; your tool stays for when it can't. Only adults are sent template tools. Return exactly one file of the
+makes the template itself; your tool stays for when it can't. A layout
+whose text layers use `recolor` (Tool Spec 1.14: people may change that
+layer's colour) needs engine 0.23.0 or later; older engines refuse it. Only adults are sent template tools. Return exactly one file of the
 first type the card lists, and no text. Never draw the "Template by" credit
 or the AI label: the app shows both outside the picture. `UNSUPPORTED` from
 a template tool means that the person sees "This template can't do that

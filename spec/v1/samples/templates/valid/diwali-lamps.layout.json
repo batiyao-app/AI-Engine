@@ -60,6 +60,7 @@
       "align": "center",
       "fit": "shrink",
       "color": "#FFF8E1",
+      "recolor": true,
       "pad_top": 12,
       "pad_bottom": 8,
       "scripts": [

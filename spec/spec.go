@@ -32,8 +32,9 @@ import (
 // its example and the example's poster; 1.12 lets a supplier's card carry
 // a layout and its package, so the phone makes the template itself
 // (CheckTemplatePackage); 1.13 adds template.render, which renders any
-// layout for "Make it for me" (RenderCases).
-const Version = "1.13"
+// layout for "Make it for me" (RenderCases); 1.14 lets a layout's text
+// layer say people using the template may change its colour (recolor).
+const Version = "1.14"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
