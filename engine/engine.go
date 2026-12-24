@@ -922,6 +922,7 @@ func (e *Engine) file(ctx context.Context, f protocol.Frame, send func(protocol.
 	var err error
 	for attempt := 0; ; attempt++ {
 		var c *mcpClient
+		err = nil // the first try's error mustn't stop the second
 		if !perCall {
 			c, err = e.client(fctx, t.Server)
 		}

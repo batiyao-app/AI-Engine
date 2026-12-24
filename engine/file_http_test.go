@@ -30,6 +30,7 @@ type fileMCP struct {
 	reads   map[string]int    // session → resources/read
 	deleted map[string]bool
 	n       int
+	fail    int // requests still to answer 503
 }
 
 func newFileMCP(t *testing.T, files map[string][]byte) *fileMCP {
@@ -38,6 +39,11 @@ func newFileMCP(t *testing.T, files map[string][]byte) *fileMCP {
 	m.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
+		if m.fail > 0 {
+			m.fail--
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
 		sid := r.Header.Get("Mcp-Session-Id")
 		if r.Method == http.MethodDelete {
 			m.deleted[sid] = true
@@ -184,6 +190,19 @@ func TestFileFrameOverHTTP(t *testing.T) {
 		offers.Unlock()
 		if g := ask(e, tool, "cover.jpg"); g.Error == nil || !strings.Contains(string(g.Error), OfflineMessage) {
 			t.Errorf("after the app closed: %s, want the offline answer", g.Error)
+		}
+	})
+
+	t.Run("a first try that fails is tried once more", func(t *testing.T) {
+		m := newFileMCP(t, files)
+		m.fail = 1
+		e, tool := setup(MCPServer{Name: "web", URL: m.URL + "/mcp"})
+		if g := ask(e, tool, "cover.jpg"); g.Error != nil || !bytes.Equal(g.Data, cover) {
+			t.Fatalf("after one 503: error %s, %d bytes", g.Error, len(g.Data))
+		}
+		m.fail = 2 // both tries fail: the machine's fault, said once
+		if g := ask(e, tool, "cover.jpg"); g.Error == nil || !strings.Contains(string(g.Error), "INTERNAL") {
+			t.Errorf("after two 503s: %s", g.Error)
 		}
 	})
 
