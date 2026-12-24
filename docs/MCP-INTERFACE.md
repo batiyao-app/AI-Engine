@@ -415,7 +415,7 @@ sees Batiyao's links or who the person is.
   once on a machine whose owner said yes, to see that a model really makes
   it. The call is an ordinary call, and the log of an engine 0.25.0 or
   later says "test run by Batiyao". It is never a person's request, is never charged, and never
-  counts against your machine. For now it is only the owner's home PC.
+  counts against your machine. For now Batiyao only does this on its own test machine.
 - Batiyao doesn't fill in defaults. A missing input that has one (`frame`:
   `first`) means the default, and your tool applies it.
 - References are numbered in the order sent: "picture 1" in a prompt is
