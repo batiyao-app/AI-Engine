@@ -903,17 +903,29 @@ func (e *Engine) file(ctx context.Context, f protocol.Frame, send func(protocol.
 		return
 	}
 	srv, ok := e.server(t.Server)
-	if !ok || sessionPerCall(srv, e.hostsOf(t.Server)) {
+	if !ok {
 		fail("UNSUPPORTED", "This tool serves no files.")
 		return
 	}
+	if e.closedApp(t.Server, 0) {
+		fail("UNSUPPORTED", OfflineMessage)
+		return
+	}
+	// A server whose every call is its own session (any Streamable HTTP
+	// server, the desktop app's among them) is read in a session of its
+	// own too, opened for this file and closed after; only a local stdio
+	// server that keeps running is read through its running client.
+	perCall := sessionPerCall(srv, e.hostsOf(t.Server))
 	fctx, cancel := context.WithTimeout(ctx, FileTimeout)
 	defer cancel()
 	var data []byte
 	var err error
 	for attempt := 0; ; attempt++ {
 		var c *mcpClient
-		if c, err = e.client(fctx, t.Server); err == nil {
+		if !perCall {
+			c, err = e.client(fctx, t.Server)
+		}
+		if err == nil {
 			if data, err = readNamedFile(fctx, c, srv, t.Name, nf); err == nil {
 				break
 			}
@@ -921,9 +933,17 @@ func (e *Engine) file(ctx context.Context, f protocol.Frame, send func(protocol.
 		if attempt > 0 || fctx.Err() != nil {
 			break
 		}
-		e.dropClient(t.Server)
+		if !perCall {
+			e.dropClient(t.Server)
+		}
 	}
 	if err != nil {
+		if e.closedApp(t.Server, 2*time.Second) {
+			// The app serving it closed meanwhile: not the machine's fault.
+			log.Printf("file %s of %s: the app serving %s closed: %v", f.Name, f.Tool, t.Server, err)
+			fail("UNSUPPORTED", OfflineMessage)
+			return
+		}
 		log.Printf("file %s of %s: %v", f.Name, f.Tool, err)
 		fail("INTERNAL", "The tool could not serve that file.")
 		return
