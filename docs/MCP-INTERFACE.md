@@ -615,7 +615,8 @@ every result.
 
 While selftest runs, this machine's running engine pauses Batiyao's
 requests (engine 0.21.0 and later): it tells Batiyao it is draining,
-finishes what it is running, and reconnects when the test ends. A test and
+finishes what it is running (its results delivered and acknowledged), and
+reconnects when the test ends. A test and
 a live request never share your GPU, and Batiyao sends that time's
 requests to other machines. `selftest --json` writes one JSON object per
 line for programs: `trying` as each call starts, `case` as it ends (`tool`,
@@ -638,6 +639,15 @@ itself. It finishes the requests it is running, then reconnects offering
 the changed tools. When its program file has been replaced, it finishes
 the requests it is running and restarts into the new version (on Windows
 since 0.21.0, by starting it to take over).
+
+**Finishing a request** means its result has gone out and Batiyao has
+acknowledged it (engine 0.24.2 and later). Whenever the engine closes its
+connection on purpose (an update, a stop, a self-test's pause, a change of
+tools) it first tells Batiyao it is draining, waits for the running calls
+(up to 20 minutes), then waits up to a minute more for Batiyao to
+acknowledge the results it sent. Before 0.24.2 it closed as soon as the
+tool answered, so a large result still being sent (a video) could be lost
+and its task failed.
 
 **Engines update themselves** (engine 0.21.0 and later):
 - About every hour the running engine asks Batiyao

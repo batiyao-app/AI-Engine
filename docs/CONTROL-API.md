@@ -313,7 +313,8 @@ opening or closing what it holds).
 
 Pauses Batiyao's requests to this engine for as long as the request stays
 open: the engine tells Batiyao it is draining, finishes what it is
-running, then sends `held` (`{"paused": true}`, or `false` when no engine
+running (from 0.24.2, until Batiyao has acknowledged each result, up to a
+minute after the last call ends), then sends `held` (`{"paused": true}`, or `false` when no engine
 is running) and a keep-alive comment every 30 seconds. Closing the
 request ends the hold, and the engine reconnects at once. For a test the
 app runs itself on this machine's GPU.
