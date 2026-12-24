@@ -136,10 +136,12 @@ func faststart(data []byte) bool {
 	return false
 }
 
-// videoProblem checks a video result as selftest does: its encoding, its
-// length against duration_s and its shape against aspect_ratio or image.
-// A warning when ffprobe isn't installed.
-func videoProblem(ctx context.Context, args json.RawMessage, files []spec.ResultFile) (problem, warning string) {
+// videoProblem checks a video result as selftest does (MCP-INTERFACE.md
+// §4): its encoding; its length against duration_s, or for the kinds that
+// take a video, against that video; its shape against aspect_ratio or
+// image, or the video's for video.restyle and video.recast; and
+// video.recast's sound. A warning when ffprobe isn't installed.
+func videoProblem(ctx context.Context, kind string, args json.RawMessage, files []spec.ResultFile) (problem, warning string) {
 	if len(files) != 1 || files[0].MimeType != "video/mp4" {
 		return "", ""
 	}
@@ -169,9 +171,16 @@ func videoProblem(ctx context.Context, args json.RawMessage, files []spec.Result
 		Image    *struct {
 			Data string `json:"data"`
 		} `json:"image"`
+		Video *struct {
+			Data string `json:"data"`
+		} `json:"video"`
 	}
 	_ = json.Unmarshal(args, &in)
-	if in.Duration != nil && math.Abs(v.seconds-*in.Duration) > 1 {
+	p, length, shape := givenVideoProblem(ctx, ffprobe, dir, kind, in.Duration, in.Video, v)
+	if p != "" || shape {
+		return p, ""
+	}
+	if !length && in.Duration != nil && math.Abs(v.seconds-*in.Duration) > 1 {
 		return fmt.Sprintf("the video is %.1f s; duration_s asked for %g (within a second)", v.seconds, *in.Duration), ""
 	}
 	want, what := 0.0, ""
@@ -192,4 +201,57 @@ func videoProblem(ctx context.Context, args json.RawMessage, files []spec.Result
 		return fmt.Sprintf("the video is %d by %d; it should follow %s", v.width, v.height, what), ""
 	}
 	return "", ""
+}
+
+// givenVideoProblem checks a result against the video its kind took
+// (MCP-INTERFACE.md §4): video.motion is as long as it, at most duration_s
+// (15 s without); video.restyle and video.recast cover it up to its first
+// 30 s and keep its shape; video.recast's short side is at least 720 and it
+// keeps the video's sound, or has none. length and shape say what was
+// settled here: video.motion's shape is still aspect_ratio's or image's.
+func givenVideoProblem(ctx context.Context, ffprobe, dir, kind string, duration *float64, video *struct {
+	Data string `json:"data"`
+}, out videoInfo) (problem string, length, shape bool) {
+	upTo := map[string]float64{"video.motion": 15, "video.restyle": 30, "video.recast": 30}[kind]
+	if upTo == 0 || video == nil {
+		return "", false, false
+	}
+	b, err := base64.StdEncoding.DecodeString(video.Data)
+	if err != nil {
+		return "", false, false
+	}
+	path := filepath.Join(dir, "given.mp4")
+	if os.WriteFile(path, b, 0o600) != nil {
+		return "", false, false
+	}
+	given, err := probeVideo(ctx, ffprobe, path)
+	if err != nil || given.height == 0 || out.height == 0 {
+		return "", false, false
+	}
+	what := fmt.Sprintf("its first %g s", upTo)
+	if kind == "video.motion" && duration != nil {
+		upTo, what = *duration, fmt.Sprintf("duration_s %g", *duration)
+	}
+	if long := min(given.seconds, upTo); math.Abs(out.seconds-long) > 1 {
+		return fmt.Sprintf("the video is %.1f s; it should be as long as the video it was given, %.1f s, at most %s (within a second)", out.seconds, given.seconds, what), true, false
+	}
+	if kind == "video.motion" {
+		return "", true, false
+	}
+	want, got := float64(given.width)/float64(given.height), float64(out.width)/float64(out.height)
+	if math.Abs(got-want)/want > 0.02 {
+		return fmt.Sprintf("the video is %d by %d; it should keep the shape of the video it was given (%d by %d)", out.width, out.height, given.width, given.height), true, true
+	}
+	if kind != "video.recast" {
+		return "", true, true
+	}
+	switch {
+	case min(out.width, out.height) < 720:
+		return fmt.Sprintf("the video is %d by %d; its short side should be at least 720", out.width, out.height), true, true
+	case len(given.audio) == 0 && len(out.audio) > 0:
+		return "the video has sound, but the video it was given has none; add no sound", true, true
+	case len(given.audio) > 0 && len(out.audio) == 0:
+		return "the video has no sound; keep the sound of the video it was given", true, true
+	}
+	return "", true, true
 }

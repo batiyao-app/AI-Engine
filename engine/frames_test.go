@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -129,7 +130,68 @@ func TestVideoProblem(t *testing.T) {
 		{"yuv444p", `{}`, mk("444.mp4", "-r", "24", "-pix_fmt", "yuv444p", "-movflags", "+faststart"), "yuv420p"},
 		{"60 fps", `{}`, mk("60.mp4", "-r", "60", "-pix_fmt", "yuv420p", "-movflags", "+faststart"), "24 to 30"},
 	} {
-		p, _ := videoProblem(ctx, json.RawMessage(c.args), c.video)
+		p, _ := videoProblem(ctx, "video.animate", json.RawMessage(c.args), c.video)
+		if (c.want == "") != (p == "") || !strings.Contains(p, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, p, c.want)
+		}
+	}
+}
+
+// video.motion, video.restyle and video.recast follow the video they were
+// given (MCP-INTERFACE.md §4); home-ai, 2026-12-24: a recast of the 480×864
+// sample clip at 720×1296 was refused for not following the person's
+// picture.
+func TestGivenVideoProblem(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("no ffmpeg")
+	}
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("no ffprobe")
+	}
+	dir := t.TempDir()
+	mk := func(name, size string, seconds float64, sound bool) []byte {
+		out := filepath.Join(dir, name)
+		args := []string{"-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=" + size + ":rate=24:duration=" + strconv.FormatFloat(seconds, 'f', -1, 64)}
+		if sound {
+			args = append(args, "-f", "lavfi", "-i", "sine=duration="+strconv.FormatFloat(seconds, 'f', -1, 64), "-c:a", "aac", "-shortest")
+		}
+		cmd := exec.Command(ffmpeg, append(args, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-movflags", "+faststart", out)...)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Skipf("ffmpeg can't make test videos here: %v %s", err, b)
+		}
+		b, _ := os.ReadFile(out)
+		return b
+	}
+	person, _ := os.ReadFile(filepath.Join("..", "spec", "v1", "samples", "media", "person.jpg"))
+	clip := mk("clip.mp4", "480x864", 2.5, false)
+	clipSound := mk("clip-sound.mp4", "480x864", 2.5, true)
+	args := func(video []byte, extra string) json.RawMessage {
+		return json.RawMessage(`{` + extra + `"image":{"data":"` + base64.StdEncoding.EncodeToString(person) + `","mime_type":"image/jpeg"},"video":{"data":"` + base64.StdEncoding.EncodeToString(video) + `","mime_type":"video/mp4"}}`)
+	}
+	result := func(b []byte) []spec.ResultFile { return []spec.ResultFile{{MimeType: "video/mp4", Data: b}} }
+	good := mk("good.mp4", "720x1296", 2.5, false)
+	ctx := context.Background()
+	for _, c := range []struct {
+		name, kind string
+		args       json.RawMessage
+		out        []byte
+		want       string
+	}{
+		{"recast keeps the video's shape, not the picture's", "video.recast", args(clip, ""), good, ""},
+		{"recast keeps the video's sound", "video.recast", args(clipSound, ""), mk("good-sound.mp4", "720x1296", 2.5, true), ""},
+		{"recast loses the sound", "video.recast", args(clipSound, ""), good, "keep the sound"},
+		{"recast adds sound", "video.recast", args(clip, ""), mk("added.mp4", "720x1296", 2.5, true), "add no sound"},
+		{"recast follows the picture", "video.recast", args(clip, ""), mk("square.mp4", "720x900", 2.5, false), "shape of the video it was given (480 by 864)"},
+		{"recast too small", "video.recast", args(clip, ""), mk("small.mp4", "480x864", 2.5, false), "at least 720"},
+		{"recast too short", "video.recast", args(mk("long.mp4", "480x864", 5, false), ""), good, "as long as the video it was given, 5.0 s"},
+		{"restyle keeps the video's shape", "video.restyle", args(clip, ""), mk("restyled.mp4", "480x864", 2.5, false), ""},
+		{"restyle another shape", "video.restyle", args(clip, ""), mk("wide.mp4", "864x480", 2.5, false), "shape of the video it was given"},
+		{"motion of a short clip is as long as it", "video.motion", args(clip, `"duration_s":5,"aspect_ratio":"9:16",`), mk("motion.mp4", "720x1280", 2.5, false), ""},
+		{"motion padded to duration_s", "video.motion", args(clip, `"duration_s":5,"aspect_ratio":"9:16",`), mk("motion5.mp4", "720x1280", 5, false), "at most duration_s 5"},
+		{"motion still follows aspect_ratio", "video.motion", args(clip, `"aspect_ratio":"16:9",`), mk("motion-tall.mp4", "720x1280", 2.5, false), "aspect_ratio 16:9"},
+	} {
+		p, _ := videoProblem(ctx, c.kind, c.args, result(c.out))
 		if (c.want == "") != (p == "") || !strings.Contains(p, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, p, c.want)
 		}
