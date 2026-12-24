@@ -85,7 +85,7 @@
     },
     "tiles": {
       "$ref": "#/$defs/SlotKey",
-      "description": "Since 1.15, for a look (a card with sentence, PLATFORM_REQUIREMENTS §162). The key of one Choice slot: each of its choices gets a tile of its own in the gallery (its label, cover and preview), so every one of them has a cover. Tapping a tile opens the look with that choice set. Without tiles the look has one tile."
+      "description": "Since 1.15, for a look (a card with sentence, PLATFORM_REQUIREMENTS §162). The key of one Choice slot: each of its choices gets a tile of its own in the gallery (its label, cover and, for a video, its preview if it has one), so every one of them has a cover. Tapping a tile opens the look with that choice set. Without tiles the look has one tile."
     },
     "language": {
       "type": "string",
@@ -214,7 +214,7 @@
     },
     "preview": {
       "$ref": "#/$defs/Plate",
-      "description": "A clean plate that moves (a 3-5 s loop at about 360p) or a still, without the person's photo or name: the phone draws theirs over it. Free to watch. At most 400 KB. A supplier's template names it as a file its tool serves (since 1.10); a template Batiyao hosts gives Batiyao's URL."
+      "description": "A clean plate that moves (a 3-5 s loop at about 360p) or a still, without the person's photo or name: the phone draws theirs over it. A look's preview (since 1.15) is a finished result instead: for a video a loop of 3 to 6 s without sound, for a picture the cover again. Free to watch. At most 400 KB. A supplier's template names it as a file its tool serves (since 1.10); a template Batiyao hosts gives Batiyao's URL."
     },
     "overlay": {
       "$ref": "#/$defs/Overlay",
