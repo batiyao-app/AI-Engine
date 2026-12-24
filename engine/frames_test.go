@@ -163,14 +163,31 @@ func TestGivenVideoProblem(t *testing.T) {
 		b, _ := os.ReadFile(out)
 		return b
 	}
-	person, _ := os.ReadFile(filepath.Join("..", "spec", "v1", "samples", "media", "person.jpg"))
+	// from is the given clip at another size, as a tool that keeps its
+	// place returns it; vf may change its middle (the person).
+	from := func(name, src, size, vf string, sound bool) []byte {
+		out := filepath.Join(dir, name)
+		args := []string{"-v", "error", "-y", "-i", filepath.Join(dir, src)}
+		if sound {
+			args = append(args, "-f", "lavfi", "-i", "sine=duration=2.5", "-c:a", "aac", "-shortest")
+		} else {
+			args = append(args, "-an")
+		}
+		args = append(args, "-vf", "scale="+strings.Replace(size, "x", ":", 1)+vf, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-movflags", "+faststart", out)
+		if b, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
+			t.Skipf("ffmpeg can't make test videos here: %v %s", err, b)
+		}
+		b, _ := os.ReadFile(out)
+		return b
+	}
+	person, _ := os.ReadFile(filepath.Join("..", "spec", "v1", "samples", "media", "person-market.jpg"))
 	clip := mk("clip.mp4", "480x864", 2.5, false)
 	clipSound := mk("clip-sound.mp4", "480x864", 2.5, true)
 	args := func(video []byte, extra string) json.RawMessage {
 		return json.RawMessage(`{` + extra + `"image":{"data":"` + base64.StdEncoding.EncodeToString(person) + `","mime_type":"image/jpeg"},"video":{"data":"` + base64.StdEncoding.EncodeToString(video) + `","mime_type":"video/mp4"}}`)
 	}
 	result := func(b []byte) []spec.ResultFile { return []spec.ResultFile{{MimeType: "video/mp4", Data: b}} }
-	good := mk("good.mp4", "720x1296", 2.5, false)
+	good := from("good.mp4", "clip.mp4", "720x1296", "", false)
 	ctx := context.Background()
 	for _, c := range []struct {
 		name, kind string
@@ -179,11 +196,13 @@ func TestGivenVideoProblem(t *testing.T) {
 		want       string
 	}{
 		{"recast keeps the video's shape, not the picture's", "video.recast", args(clip, ""), good, ""},
-		{"recast keeps the video's sound", "video.recast", args(clipSound, ""), mk("good-sound.mp4", "720x1296", 2.5, true), ""},
-		{"recast loses the sound", "video.recast", args(clipSound, ""), good, "keep the sound"},
-		{"recast adds sound", "video.recast", args(clip, ""), mk("added.mp4", "720x1296", 2.5, true), "add no sound"},
+		{"recast keeps the video's sound", "video.recast", args(clipSound, ""), from("good-sound.mp4", "clip-sound.mp4", "720x1296", "", true), ""},
+		{"recast loses the sound", "video.recast", args(clipSound, ""), from("lost.mp4", "clip-sound.mp4", "720x1296", "", false), "keep the sound"},
+		{"recast adds sound", "video.recast", args(clip, ""), from("added.mp4", "clip.mp4", "720x1296", "", true), "add no sound"},
+		{"recast changes the person in the middle", "video.recast", args(clip, ""), from("person.mp4", "clip.mp4", "720x1296", ",drawbox=x=200:y=200:w=320:h=1000:color=orange:t=fill", false), ""},
+		{"recast takes another place", "video.recast", args(clip, ""), from("elsewhere.mp4", "clip.mp4", "720x1296", ",negate", false), "the video's place changed"},
 		{"recast follows the picture", "video.recast", args(clip, ""), mk("square.mp4", "720x900", 2.5, false), "shape of the video it was given (480 by 864)"},
-		{"recast too small", "video.recast", args(clip, ""), mk("small.mp4", "480x864", 2.5, false), "at least 720"},
+		{"recast too small", "video.recast", args(clip, ""), from("small.mp4", "clip.mp4", "480x864", "", false), "at least 720"},
 		{"recast too short", "video.recast", args(mk("long.mp4", "480x864", 5, false), ""), good, "as long as the video it was given, 5.0 s"},
 		{"restyle keeps the video's shape", "video.restyle", args(clip, ""), mk("restyled.mp4", "480x864", 2.5, false), ""},
 		{"restyle another shape", "video.restyle", args(clip, ""), mk("wide.mp4", "864x480", 2.5, false), "shape of the video it was given"},

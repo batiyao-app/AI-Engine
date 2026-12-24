@@ -168,7 +168,7 @@ Since 1.17. Put the person in the picture in the place of a person in the video 
 - **UNSUPPORTED**, in a plain sentence that doesn't repeat the person's words: the video has nobody to replace, nobody matches `who`, or the video is longer than the model can do. A tool never replaces somebody else.
 - **Marks:** a tool adds no AI mark of its own. Batiyao draws a visible "Made with AI" into the result and encodes it once more, so return good quality, without heavy compression of your own; the sound is copied as it is. Results of `add` and `selftest` stay on the machine and carry no mark.
 - **Engines:** it needs an engine with Tool Spec 1.17 (0.27.0 and later); an older engine doesn't know the kind and doesn't list the tool.
-- **Trying it:** `add` and `selftest` send an invented woman (`person.jpg`) to put in the place of an invented man walking toward the camera and waving (`walk.mp4`, 2.5 s, no sound), with `who` "the man walking toward the camera" where the tool lists it. Neither person exists: both were made with AI, as [`v1/samples/media/README.md`](v1/samples/media/README.md) says.
+- **Trying it:** `add` and `selftest` send an invented woman in front of a busy market (`person-market.jpg`) to put in the place of an invented man walking toward the camera and waving in a plain studio (`walk.mp4`, 2.5 s, no sound), with `who` "the man walking toward the camera" where the tool lists it. Nobody in them exists: they were made with AI, as [`v1/samples/media/README.md`](v1/samples/media/README.md) says. `selftest` checks that the result keeps the studio: the edges of its frames, where the man never comes, must match the video's.
 
 | Input | Required | Accepts |
 | --- | --- | --- |

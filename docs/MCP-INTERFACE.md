@@ -516,7 +516,12 @@ Batiyao):
   and the shape within 1%. The usual sizes are 720×1280 (9:16), 1280×720
   (16:9), 720×720 (1:1) and 720×900 (4:5);
 - sound in a video is allowed, never required, except that video.recast
-  keeps its `video`'s own sound (and none if it has none).
+  keeps its `video`'s own sound (and none if it has none);
+- video.recast keeps its `video`'s place and takes nothing from the
+  picture's background: selftest's sample puts a woman photographed in a
+  busy market into a plain studio clip, and the edges of the result's
+  frames, where the clip's person never comes, must match the clip's
+  (within 24 of 255 on average).
 
 **Every video** is H.264 (`avc1`), `yuv420p`, 24 to 30 fps, at most 1920
 pixels on the long side, with the `moov` box at the front (`-movflags

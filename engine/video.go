@@ -253,5 +253,52 @@ func givenVideoProblem(ctx context.Context, ffprobe, dir, kind string, duration 
 	case len(given.audio) > 0 && len(out.audio) == 0:
 		return "the video has no sound; keep the sound of the video it was given", true, true
 	}
-	return "", true, true
+	return placeProblem(ctx, path, filepath.Join(dir, "result.mp4"), given), true, true
+}
+
+// placeDiffers is how far, out of 255 on average, the edges of a
+// video.recast's frames may be from its video's: codec loss and a model's
+// own redrawing stay well under it; another place is far over it.
+const placeDiffers = 24
+
+// placeProblem checks that a video.recast kept its video's place: the
+// frames' left and right sixths and top tenth, where the sample's person
+// never comes, compared with the video's, a few frames a second, shrunk
+// to 32 wide in colour.
+func placeProblem(ctx context.Context, givenPath, resultPath string, given videoInfo) string {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil || given.width == 0 {
+		return ""
+	}
+	w, h := 32, max(2, int(math.Round(32*float64(given.height)/float64(given.width))))
+	frames := func(path string) ([]byte, error) {
+		return exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", path, "-an", "-vf",
+			fmt.Sprintf("fps=4,scale=%d:%d:flags=area,format=rgb24", w, h), "-f", "rawvideo", "pipe:").Output()
+	}
+	a, err1 := frames(givenPath)
+	b, err2 := frames(resultPath)
+	if firstErr(err1, err2) != nil {
+		return ""
+	}
+	size := w * h * 3
+	n := min(len(a), len(b)) / size
+	sum, count := 0, 0
+	for f := 0; f < n; f++ {
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				if x >= w/6 && x < w-w/6 && y >= h/10 {
+					continue
+				}
+				for c := 0; c < 3; c++ {
+					i := f*size + (y*w+x)*3 + c
+					sum += max(int(a[i])-int(b[i]), int(b[i])-int(a[i]))
+					count++
+				}
+			}
+		}
+	}
+	if count == 0 || sum/count <= placeDiffers {
+		return ""
+	}
+	return fmt.Sprintf("the video's place changed: at the edges of its frames, where the sample's person never comes, it differs from the video it was given by %d of 255 on average (at most %d); keep the video's place and change only the person, taking nothing from the picture's background", sum/count, placeDiffers)
 }

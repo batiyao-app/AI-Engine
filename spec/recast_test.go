@@ -55,7 +55,7 @@ func TestRecast(t *testing.T) {
 		MimeType string `json:"mime_type"`
 	}
 	_ = json.Unmarshal(cases[0].Arguments, &first)
-	if first["image"].Name != "person.jpg" || first["image"].MimeType != "image/jpeg" || first["video"].Name != "walk.mp4" {
+	if first["image"].Name != "person-market.jpg" || first["image"].MimeType != "image/jpeg" || first["video"].Name != "walk.mp4" {
 		t.Errorf("sample files: %+v", first)
 	}
 

@@ -7,16 +7,20 @@ The small files `add` and `selftest` send a tool in place of a person's own.
   They show no one.
 - `sound.wav`, `sound.mp3`, `sound.m4a`: a short test tone; `overlay.png`: a
   test overlay for template layouts.
-- `person.jpg` and `walk.mp4` (since Tool Spec 1.17), for `video.recast`,
-  which needs a person to replace. **Neither person exists.** Both were made
-  with AI on a Batiyao test machine, with prompt enrichment off, so the
-  prompt below is exactly what the model got:
-  - `person.jpg`: an invented woman. Model minimax-h3-image, aspect 4:5,
-    seed 271828, shrunk to 410×512 (JPEG quality 90). Prompt: "Head-and-shoulders
-    portrait photo of an invented adult woman in her thirties, short curly
-    black hair, warm brown skin, light grey crew-neck sweater, looking
-    straight at the camera with a calm slight smile, plain light grey studio
-    background, soft even daylight, sharp focus, natural skin texture"
+- `person-market.jpg` and `walk.mp4` (since Tool Spec 1.17), for
+  `video.recast`, which needs a person to replace. **Nobody in them exists**,
+  the shoppers behind her included. Both were made with AI on a Batiyao test
+  machine, with prompt enrichment off, so the prompt below is exactly what
+  the model got:
+  - `person-market.jpg`: an invented woman in front of a busy market street,
+    so a tool that takes the picture's place instead of the video's shows it
+    at once. Model minimax-h3-image, aspect 4:5, seed 271828, shrunk to
+    410×512 (JPEG quality 85). Prompt: "Head-and-shoulders portrait photo of
+    an invented adult woman in her thirties, short curly black hair, warm
+    brown skin, light grey crew-neck sweater, looking straight at the camera
+    with a calm slight smile, standing in a busy outdoor market street with
+    colourful fruit stalls, awnings and shoppers behind her, daylight, sharp
+    focus, natural skin texture"
   - `walk.mp4`: an invented man walking toward the camera and waving. Model
     minimax-h3-i2v-768p, aspect 9:16, duration 5 s, seed 314159; its first
     2.5 s, 480×864, H.264 yuv420p, 24 fps, no sound. Prompt: "Full-body shot

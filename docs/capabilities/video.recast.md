@@ -124,7 +124,7 @@ The call (the sample request `batiyao-engine add` sends first; `batiyao-engine s
       "image": {
         "data": "\u003cbase64\u003e",
         "mime_type": "image/jpeg",
-        "name": "person.jpg"
+        "name": "person-market.jpg"
       },
       "prompt": "Keep the walk, the wave and the background as they are",
       "video": {
