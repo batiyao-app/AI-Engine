@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.restyle.json",
   "title": "video.restyle",
-  "description": "Restyle the person's own clip (at most 30 seconds) by a prompt.",
+  "description": "Restyle the person's own clip by a prompt. The result covers the whole clip, or its first 30 seconds when it is longer; a longer clip is never refused.",
   "x-batiyao": {
     "family": "video",
     "reference": true,

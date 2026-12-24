@@ -38,8 +38,10 @@ import (
 // slots, a step's words with blanks: LookRequest) and other names for
 // optional inputs (x-batiyao-other-names: ListingNotes); 1.16 lets a
 // video.animate tool narrow frame to first (a narrowable input with a
-// default keeps it: a request that leaves the input out means it).
-const Version = "1.16"
+// default keeps it: a request that leaves the input out means it); 1.17
+// adds video.recast, a person in a video replaced by the person in a
+// picture, with an optional who.
+const Version = "1.17"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.

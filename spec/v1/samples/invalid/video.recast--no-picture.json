@@ -1,0 +1,12 @@
+{
+  "kind": "video.recast",
+  "spec": "1.17",
+  "inputs": {
+    "video": {
+      "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000002?exp=1&sig=x",
+      "mime_type": "video/mp4",
+      "name": "wedding-dance.mp4"
+    },
+    "prompt": "Keep everyone else as they are"
+  }
+}

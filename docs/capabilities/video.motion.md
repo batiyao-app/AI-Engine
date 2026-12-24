@@ -6,7 +6,7 @@ Since 1.2. The person in the picture performs the movements of the video (motion
 
 ## What good work is
 
-Make the person in `image` perform the movements of `video` (motion copy). Return one MP4.
+Make the person in `image` perform the movements of `video` (motion copy). The result is as long as `video`, at most `duration_s`, or 15 s when it's left out: of a longer video, use its first `duration_s` seconds (15 when left out), never refuse it. Return one MP4.
 
 ## Your MCP tool
 
@@ -71,7 +71,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.motion", "batiyao/model": "<your m
     },
     "video": {
       "additionalProperties": false,
-      "description": "The video whose movements are copied.",
+      "description": "The video whose movements are copied. The result is as long as it, at most duration_s, or 15 s when duration_s is left out: of a longer video, its first duration_s seconds (15 when left out) are used, and it is never refused.",
       "properties": {
         "data": {
           "contentEncoding": "base64",

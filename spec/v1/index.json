@@ -1,5 +1,5 @@
 {
-  "spec": "1.16",
+  "spec": "1.17",
   "kinds": [
     {
       "kind": "text.generate",
@@ -49,6 +49,13 @@
       "reference": true,
       "price_unit": "request",
       "schema": "kinds/video.restyle.json"
+    },
+    {
+      "kind": "video.recast",
+      "family": "video",
+      "reference": true,
+      "price_unit": "request",
+      "schema": "kinds/video.recast.json"
     },
     {
       "kind": "audio.speech",

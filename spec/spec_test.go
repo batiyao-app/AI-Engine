@@ -15,8 +15,8 @@ func TestEveryKindHasAValidSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Kinds()) != 21 {
-		t.Fatalf("%d kinds, want 21", len(s.Kinds()))
+	if len(s.Kinds()) != 22 {
+		t.Fatalf("%d kinds, want 22", len(s.Kinds()))
 	}
 	families := map[string]map[bool]bool{}
 	for _, k := range s.Kinds() {
@@ -169,12 +169,12 @@ func TestOptionalInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Version != Version || Version != "1.16" {
-		t.Fatalf("spec %s, package %s; want 1.15", s.Version, Version)
+	if s.Version != Version || Version != "1.17" {
+		t.Fatalf("spec %s, package %s; want 1.17", s.Version, Version)
 	}
 	for _, k := range s.Kinds() {
 		got := strings.Join(s.OptionalInputs(k.Kind), ",")
-		want := map[string]string{"video.animate": "end_image", "video.generate": "reference_images", "template": "model"}[k.Kind]
+		want := map[string]string{"video.animate": "end_image", "video.generate": "reference_images", "video.recast": "who", "template": "model"}[k.Kind]
 		if got != want {
 			t.Errorf("%s: optional inputs %q, want %q", k.Kind, got, want)
 		}

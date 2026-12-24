@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/video.recast.json",
+  "title": "video.recast",
+  "description": "Since 1.17. Put the person in the picture in the place of a person in the video (recast): the video's place, camera, other people and sound stay, and only that person changes, taking at least the picture's person's face (and their hair and clothes where the model can) while keeping the replaced person's movements and expressions. The person replaced is the one `who` names, or, without it, the main person (the one most in view); when several match `who`, the one most in view of them. The prompt says what else to keep or change; it never picks the person. At most the video's first 30 seconds are used; a longer video is never refused. The result covers the whole video, or its first 30 seconds: the video's shape (its short side at least 720), its frame rate within 24 to 30 fps, and the video's own sound; a video without sound stays without sound. A tool answers UNSUPPORTED, in a plain sentence that doesn't repeat the person's words, when the video has nobody to replace, when nobody matches `who`, or when the video is longer than its model can do; it never replaces somebody else. It adds no AI mark of its own: Batiyao draws a visible one and encodes the video once more, so the result should be good quality, without heavy compression of its own.",
+  "x-batiyao": {
+    "family": "video",
+    "reference": true,
+    "price_unit": "request",
+    "since": "1.17",
+    "output": {
+      "text": false,
+      "files": 1,
+      "mime_types": [
+        "video/mp4"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "spec",
+    "inputs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "video.recast"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The spec version the request is written to; versions only add."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image",
+        "video",
+        "prompt"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "../common.json#/$defs/ImageRef",
+          "description": "The person who takes the place: the result has their face and look."
+        },
+        "video": {
+          "$ref": "../common.json#/$defs/VideoRef",
+          "description": "The recording a person is replaced in. At most its first 30 seconds are used; a longer one is never refused."
+        },
+        "prompt": {
+          "$ref": "../common.json#/$defs/Prompt"
+        },
+        "who": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-batiyao-optional": true,
+          "x-batiyao-other-names": [
+            "target_person",
+            "target_description",
+            "person_to_replace",
+            "replace_who"
+          ],
+          "description": "Since 1.17. Which person in the video to replace, in the person's own words and language, like the prompt (\"the man on the left\"). Left out: the main person, the one most in view. Several match: the one most in view of them. Nobody matches: UNSUPPORTED, never somebody else. Optional for tools: a tool lists it only if it can pick one person among several by words (a model that picks by a box or a number turns the words into one itself, or doesn't list it). Batiyao sends a request with who only to tools that list it, never without it to another tool."
+        },
+        "seed": {
+          "$ref": "../common.json#/$defs/Seed"
+        },
+        "model": {
+          "$ref": "../common.json#/$defs/ModelChoice"
+        }
+      }
+    }
+  }
+}

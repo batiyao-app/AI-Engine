@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.16, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.17, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -45,6 +45,7 @@ A tool's price is per request, whatever its length or count (since 1.6, as Batiy
 | [`video.generate`](#videogenerate) | video | no |
 | [`video.animate`](#videoanimate) | video | yes |
 | [`video.restyle`](#videorestyle) | video | yes |
+| [`video.recast`](#videorecast) | video | yes |
 | [`video.speak`](#videospeak) | video | yes |
 | [`video.motion`](#videomotion) | video | yes |
 | [`audio.speech`](#audiospeech) | audio | no |
@@ -149,12 +150,31 @@ Returns: 1 file (video/mp4).
 
 ### video.restyle
 
-Restyle the person's own clip (at most 30 seconds) by a prompt.
+Restyle the person's own clip by a prompt. The result covers the whole clip, or its first 30 seconds when it is longer; a longer clip is never refused.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `video` | yes | video file |
 | `prompt` | yes | text, up to 2,000 characters |
+| `seed` | no | whole number |
+
+Returns: 1 file (video/mp4).
+
+### video.recast
+
+Since 1.17. Put the person in the picture in the place of a person in the video (recast). The video's place, camera, other people and sound stay; only that person changes, taking at least the picture's person's face (and their hair and clothes where the model can) and keeping the replaced person's movements and expressions. This is not `video.motion`, which makes a new video in the picture's own place.
+- **Who:** the person `who` names, or without it the main person, the one most in view; when several match, the one most in view of them. The prompt says what else to keep or change, and never picks the person.
+- **Length and look:** at most the video's first 30 seconds are used, and a longer video is never refused. The result covers the whole video or those 30 seconds, in the video's shape (short side at least 720) and frame rate (within 24 to 30 fps), with the video's own sound; a video without sound stays without sound.
+- **UNSUPPORTED**, in a plain sentence that doesn't repeat the person's words: the video has nobody to replace, nobody matches `who`, or the video is longer than the model can do. A tool never replaces somebody else.
+- **Marks:** a tool adds no AI mark of its own. Batiyao draws a visible "Made with AI" into the result and encodes it once more, so return good quality, without heavy compression of your own; the sound is copied as it is. Results of `add` and `selftest` stay on the machine and carry no mark.
+- **Engines:** it needs an engine with Tool Spec 1.17 (0.27.0 and later); an older engine doesn't know the kind and doesn't list the tool.
+
+| Input | Required | Accepts |
+| --- | --- | --- |
+| `image` | yes | picture file: the person who takes the place |
+| `video` | yes | video file: the recording a person is replaced in (its first 30 seconds) |
+| `prompt` | yes | text, up to 2,000 characters |
+| `who` | no, optional for tools (1.17) | text, up to 200 characters, in the person's words and language: which person to replace ("the man on the left"). A tool lists it only if it can pick one person among several by words; Batiyao sends a request with `who` only to tools that list it, never without it to another |
 | `seed` | no | whole number |
 
 Returns: 1 file (video/mp4).
@@ -189,6 +209,8 @@ Since 1.2. The person in the picture performs the movements of the video (motion
 | `aspect_ratio` | no | 1:1, 4:5, 9:16 or 16:9 |
 | `duration_s` | no | number up to 15 |
 | `seed` | no | whole number |
+
+The result is as long as `video`, at most `duration_s`, or 15 s when it's left out: of a longer video, its first `duration_s` seconds (15 when left out) are used, and it is never refused.
 
 Returns: 1 file (video/mp4).
 

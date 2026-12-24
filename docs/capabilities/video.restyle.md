@@ -1,12 +1,12 @@
 # video.restyle
 
-Restyle the person's own clip (at most 30 seconds) by a prompt.
+Restyle the person's own clip by a prompt. The result covers the whole clip, or its first 30 seconds when it is longer; a longer clip is never refused.
 
 **Family:** video · **Priced per:** request
 
 ## What good work is
 
-Redraw the person's video in the style the prompt describes, keeping its motion. Return one MP4.
+Redraw the person's video in the style the prompt describes, keeping its motion. Cover the whole clip, or its first 30 seconds when it is longer; never refuse a longer one. Return one MP4.
 
 ## Your MCP tool
 

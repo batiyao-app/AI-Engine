@@ -499,9 +499,12 @@ counts against you.
 
 **Expected, and tested by `batiyao-engine selftest`** (not checked by
 Batiyao):
-- a video is `duration_s` long, within a second;
-- it follows `aspect_ratio` where the capability has one, otherwise the
-  shape of `image`;
+- a video is `duration_s` long, within a second. video.motion's is as
+  long as its `video`, at most `duration_s`; video.restyle's and
+  video.recast's cover their `video`, up to its first 30 seconds;
+- it follows `aspect_ratio` where the capability has one; video.restyle
+  and video.recast keep the shape of their `video`, the others the shape
+  of `image`;
 - video.animate opens on its picture (closes on it with `frame` last). A
   literal frame is the same picture to a viewer: the same content, framing
   and colours. Codec loss is fine. selftest's check (a perceptual hash and
@@ -512,7 +515,8 @@ Batiyao):
 - `aspect_ratio`: the short side at least 720, the long side at most 1920,
   and the shape within 1%. The usual sizes are 720×1280 (9:16), 1280×720
   (16:9), 720×720 (1:1) and 720×900 (4:5);
-- sound in a video is allowed, never required.
+- sound in a video is allowed, never required, except that video.recast
+  keeps its `video`'s own sound (and none if it has none).
 
 **Every video** is H.264 (`avc1`), `yuv420p`, 24 to 30 fps, at most 1920
 pixels on the long side, with the `moov` box at the front (`-movflags
