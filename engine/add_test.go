@@ -155,3 +155,32 @@ func TestAddSameProgramTwice(t *testing.T) {
 		t.Errorf("b.py taken for %s", old)
 	}
 }
+
+// home-ai, 2026-12-24: an add stopped while its sample calls ran enrolled
+// none of the server's tools, so the machine offered nothing until the next
+// add. A stopped add changes nothing.
+func TestStoppedAddKeepsTools(t *testing.T) {
+	srv := fakeMCP(t, false)
+	defer srv.Close()
+	e, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Add(context.Background(), MCPServer{Name: "fake", URL: srv.URL}, true, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	stopping := func(msg string) {
+		if strings.Contains(msg, "draw") {
+			cancel() // stopped as the first sample call starts
+		}
+	}
+	if _, err := e.Add(ctx, MCPServer{Name: "fake", URL: srv.URL}, true, stopping); err == nil || !strings.Contains(err.Error(), "stays as it was") {
+		t.Errorf("a stopped add: %v", err)
+	}
+	cancel()
+	cfg := e.Config()
+	if len(cfg.Tools) != 1 || cfg.Tools[0].ID() != "fake/draw" || len(cfg.Servers) != 1 {
+		t.Fatalf("after a stopped add: %+v", cfg)
+	}
+}

@@ -37,7 +37,8 @@ type ToolReport struct {
 // Batiyao capability (its tag, its inputSchema against the published spec,
 // and, with live, a real sample call whose answer is checked the way
 // Batiyao checks results), and enrols the ones that pass. It replaces what
-// was enrolled from that server before.
+// was enrolled from that server before; an add stopped before it finishes
+// (ctx ends) changes nothing.
 func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(string)) ([]ToolReport, error) {
 	if srv.Name == "" {
 		// Adding a program again with other flags would name it anew and
@@ -57,6 +58,11 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 	srv, reports, enrolled, err := e.inspect(ctx, srv, live, say)
 	if err != nil {
 		return nil, err
+	}
+	if ctx.Err() != nil {
+		// Its sample calls failed for being stopped, not for the tools:
+		// enrolling what passed so far would drop the rest.
+		return reports, fmt.Errorf("stopped before every tool was tried; what was enrolled from %s stays as it was", srv.Name)
 	}
 	srv.Paused = false
 	for _, old := range e.cfg.Servers {
