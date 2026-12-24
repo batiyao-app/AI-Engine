@@ -1,0 +1,7 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/card/slots/properties/name/x-batiyao-slot/default": "cartoon"
+  },
+  "error": "a default that is one choice's id is for a Choice slot"
+}

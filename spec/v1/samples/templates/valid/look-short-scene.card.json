@@ -1,0 +1,148 @@
+{
+  "id": "tpl_look_short_scene",
+  "version": 1,
+  "author": {
+    "type": "batiyao",
+    "name": "Batiyao"
+  },
+  "title": {
+    "en": "A short scene"
+  },
+  "description": {
+    "en": "A few seconds of video from your words."
+  },
+  "language": "en",
+  "sentence": {
+    "en": "Make a video of {words}"
+  },
+  "chips": [
+    "length",
+    "shape"
+  ],
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "words"
+    ],
+    "properties": {
+      "words": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "what happens"
+          }
+        }
+      },
+      "length": {
+        "type": "string",
+        "enum": [
+          "5s",
+          "10s"
+        ],
+        "x-batiyao-slot": {
+          "type": "Choice",
+          "label": {
+            "en": "Length"
+          },
+          "choices": [
+            {
+              "id": "5s",
+              "label": {
+                "en": "5 seconds"
+              },
+              "value": 5
+            },
+            {
+              "id": "10s",
+              "label": {
+                "en": "10 seconds"
+              },
+              "value": 10
+            }
+          ]
+        }
+      },
+      "shape": {
+        "type": "string",
+        "enum": [
+          "tall",
+          "wide",
+          "square"
+        ],
+        "x-batiyao-slot": {
+          "type": "Choice",
+          "label": {
+            "en": "Shape"
+          },
+          "default": "tall",
+          "choices": [
+            {
+              "id": "tall",
+              "label": {
+                "en": "Tall"
+              },
+              "value": "9:16"
+            },
+            {
+              "id": "wide",
+              "label": {
+                "en": "Wide"
+              },
+              "value": "16:9"
+            },
+            {
+              "id": "square",
+              "label": {
+                "en": "Square"
+              },
+              "value": "1:1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "make",
+      "kind": "video.generate",
+      "inputs": {
+        "prompt": {
+          "text": "{words}. Cinematic, gentle camera movement, natural light."
+        },
+        "duration_s": {
+          "slot": "length"
+        },
+        "aspect_ratio": {
+          "slot": "shape"
+        }
+      }
+    }
+  ],
+  "made_from": {
+    "words": "A paper boat drifting down a rain-filled street at dusk"
+  },
+  "output": {
+    "mime_types": [
+      "video/mp4"
+    ]
+  },
+  "cover": {
+    "url": "https://api.batiyao.com/looks/short-scene/cover.webp",
+    "mime_type": "image/webp",
+    "bytes": 52000
+  },
+  "preview": {
+    "url": "https://api.batiyao.com/looks/short-scene/preview.mp4",
+    "mime_type": "video/mp4",
+    "bytes": 280000
+  },
+  "fee_millis": 0,
+  "music": {
+    "source": "none"
+  }
+}

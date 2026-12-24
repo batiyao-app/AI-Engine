@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.14, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.15, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -11,6 +11,10 @@ Every kind also takes an optional `model` (since 1.1): the model to run, as an i
 Versions only add: a new input or kind is a minor version (1.1); a breaking change is a new kind name.
 
 **Optional inputs** (since 1.4). An input marked `"x-batiyao-optional": true` may be left out of a tool's inputSchema. A tool that lists it takes it; Batiyao sends it only to tools that list it. An optional input is never required. The first is `video.animate`'s `end_image`.
+
+**Other names** (since 1.15). Next to an optional input, `x-batiyao-other-names` lists names tools often give the same thing (`end_image`: `last_image`, `last_frame`, `image_tail`, …; `reference_images`: `references`, `ref_images`, …). Batiyao never treats another name as the input: whether a model really ends on that picture is something only its provider knows. It only tells the provider, as a note (below).
+
+**Listing notes** (since 1.15). `ListingNotes` works out what Batiyao tells a provider about how a machine's tools are listed (PLATFORM_REQUIREMENTS §161, part A), from the tools in its hello, in order, and the Tool Spec version its hello says: `TOOL_NOT_LISTED` (act: the tool doesn't fit its kind, with why), `SAME_MODEL_TWICE` (act: a later tool with an earlier one's kind and model; only the first is listed), `INPUT_OTHER_NAME` (advice: no tool of a kind takes an optional input, and one has it under another name), `INPUT_NOT_TAKEN` (info: no tool of a kind takes an optional input, one note per kind and input; fine if the model can't do it) and `ENGINE_BEHIND` (advice: the engine reads an older Tool Spec; `batiyao-engine update`). Notes are advice only: they never change how a tool is listed or chosen. Batiyao and the engine's `add` and `selftest` run the same function, and [`samples/notes`](v1/samples/notes/) holds machines with the notes each must get.
 
 **List limits** (since 1.5). A tool may cap an optional list input by giving it a lower `maxItems` in its inputSchema (at least the list's `minItems`, at most the spec's `maxItems`). Batiyao sends it no more items than that. The first is `video.generate`'s `reference_images`.
 
@@ -391,6 +395,24 @@ Since 1.13. This is what the apps draw, and what a [`template.render`](#template
   - `typewriter` (text only): the words are laid out whole, and their letters (grapheme clusters) appear in order where they will stay. They take T = 55 ms a letter, at least 400 ms and at most the smaller of 1,800 ms and 0.6·L. At t, floor(n·t/T) of the n letters show, rounded down to a step of ceil(n/60) letters.
 - **The picture version:** a video canvas's background at `still_at_ms`, with every layer drawn as it stands once fully on (words fully typed), whatever its timing. A picture canvas is drawn once the same way. It is the canvas's size, a JPEG or a PNG.
 - **Made with AI:** a template without steps is not AI, and its result carries no label and no AI marker.
+
+## Looks
+
+Since 1.15 (PLATFORM_REQUIREMENTS §162). A look is a template card with one sentence and one AI step: the person picks a finished example, fills in the blanks of its sentence ("Turn {photo} into {style}") and it is made. It is the same card, checker and publishing as a template; a card with `sentence` is a look. A look never names a machine or a model: what it needs follows from its step's request, which Batiyao checks against each tool online (`Fits`).
+
+- **`sentence`:** one sentence per language with `{slot}` blanks. It is what the person reads, never sent to a machine. `en` is always there, and every other language it has is also in the title, the slot labels and the choices, so no screen mixes languages. Every slot is in every language's sentence exactly once, or in `chips`. At most 120 characters without the blanks, and at most 4 blanks.
+- **`chips`:** slots that aren't in the sentence, in order (a length, a shape), shown as small buttons under it.
+- **`tiles`:** the key of one `Choice` slot whose choices each get a tile of their own in the gallery, so every one of them has a `cover`. Without it the look has one tile.
+- **A `Choice` slot:** `{"type": "string", "enum": [ids]}` with `x-batiyao-slot` `{"type": "Choice", "label", "default", "choices"}`: 2 to 12 choices, each with an `id`, a `label` (its tile), optionally a `phrase` (how it reads inside the sentence; else the label), a `value` (what goes to the machine: words up to 300 characters, or the exact value of an input, such as `5` for `duration_s` or `"16:9"` for `aspect_ratio`), and optionally a `cover` and, for a video, a `preview`. The slot's value is the choice's id, and a choice is never missing: until the person picks, it is `default`, else the first. Every choice of a slot a step takes has a `value`.
+- **Words with blanks in a step:** `{"text": "Turn this photo into {style}. Keep the same face."}`. Its blanks are `Prompt` slots that are required or have a default, and `Choice` slots whose values are words. It is filled in one pass, so braces in the person's own words stay as they typed them; a plain string stays a plain string. Filled with every blank at its longest, it must stay within the input's limit (2,000 characters for a prompt).
+- **`made_from`:** what the example was made from, by slot: a picture (Batiyao's URL, at most 400 KB, 1,280 on its long side), words, or a choice's id. Batiyao's test runs make the look from these inputs, so every required slot without a default is in it. The people in it are invented.
+- **Steps and fee:** a look Batiyao offers has exactly one step ("Make it move" after a picture is another look) and no fee (`fee_millis` 0): people pay the machine's price only.
+- **Output and cover:** a look with a step and no layout may leave out `width`, `height` and `max_seconds`: its result has the shape and length that were asked for. A look's `cover` is a finished result, not a clean plate; for a video, a frame of its `preview`.
+- **Words on the result:** a look with a layout has the phone draw words over the step's result (its letters, in any script, are never left to a model). A video look's layout has exactly one `video` layer: the lowest, over the whole canvas, its source the step, with no background. The canvas is 720 by 1280 like every video, so the step asks for `aspect_ratio` `"9:16"` (where its kind has one) and a fixed `duration_s` equal to the canvas's `duration_ms`. A supplier's package still has no `video` layers.
+
+The `spec` package checks a look in `CheckTemplate` and `CheckLayout`. `LookRequest` turns a look, the person's filled-in slots and their changed words (if any) into its step's request: Batiyao uses it for making, for what can be made now and for its test runs, so there is one copy of that logic. Changed words replace the filled-in prompt and nothing else, as the person wrote them. A slot that doesn't fit is a `SlotError` naming it. `LookPrompt` gives the step's prompt with its blanks, for "See or change the full words".
+
+A supplier's look (later, §162.13) is its `template` tool with a `sentence` and `Choice` slots: the tool gets each choice's id in its own `enum`, and names each choice's `cover` and `preview` as files it serves; `selftest` runs each choice once.
 
 ## Voices
 

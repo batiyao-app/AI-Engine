@@ -1,0 +1,56 @@
+{
+  "format": "batiyao-layout/1",
+  "canvas": {
+    "width": 720,
+    "height": 1280,
+    "fps": 24,
+    "duration_ms": 5000,
+    "still_at_ms": 2500,
+    "ai_label_box": {
+      "x": 0.62,
+      "y": 0.94,
+      "w": 0.34,
+      "h": 0.04
+    }
+  },
+  "layers": [
+    {
+      "type": "video",
+      "source": {
+        "step": "make"
+      },
+      "box": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      }
+    },
+    {
+      "type": "text",
+      "text": "{greeting}",
+      "font": "noto-sans-devanagari-bold",
+      "box": {
+        "x": 0.08,
+        "y": 0.72,
+        "w": 0.84,
+        "h": 0.14
+      },
+      "start_ms": 800,
+      "in": "fade",
+      "min_px": 36,
+      "max_px": 72,
+      "max_lines": 2,
+      "align": "center",
+      "fit": "shrink",
+      "color": "#FFF8E1",
+      "when_missing": "replace",
+      "replacement": {
+        "text": "Happy Diwali"
+      }
+    }
+  ],
+  "text_plain": {
+    "en": "{greeting}"
+  }
+}

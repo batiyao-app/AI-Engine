@@ -33,12 +33,21 @@ import (
 // a layout and its package, so the phone makes the template itself
 // (CheckTemplatePackage); 1.13 adds template.render, which renders any
 // layout for "Make it for me" (RenderCases); 1.14 lets a layout's text
-// layer say people using the template may change its colour (recolor).
-const Version = "1.14"
+// layer say people using the template may change its colour (recolor);
+// 1.15 adds looks (a card's sentence, chips, tiles and made_from, Choice
+// slots, a step's words with blanks: LookRequest) and other names for
+// optional inputs (x-batiyao-other-names: ListingNotes).
+const Version = "1.15"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
 const Optional = "x-batiyao-optional"
+
+// OtherNames (since 1.15), next to an optional input, lists names a tool
+// often gives the same thing (end_image: last_image, last_frame...).
+// Batiyao never treats one as the input; it only tells the provider
+// (ListingNotes).
+const OtherNames = "x-batiyao-other-names"
 
 //go:embed v1
 var files embed.FS
@@ -59,9 +68,10 @@ type Kind struct {
 type Spec struct {
 	Version  string
 	kinds    map[string]Kind
-	optional map[string][]string         // kind: its optional inputs, sorted
-	lists    map[string]map[string]list  // kind: its list inputs and bounds
-	choices  map[string]map[string][]any // kind: its narrowable inputs and their values
+	optional map[string][]string            // kind: its optional inputs, sorted
+	others   map[string]map[string][]string // kind: an optional input's other names
+	lists    map[string]map[string]list     // kind: its list inputs and bounds
+	choices  map[string]map[string][]any    // kind: its narrowable inputs and their values
 	request  map[string]*jsonschema.Schema
 	result   *jsonschema.Schema
 	offer    *jsonschema.Schema
@@ -102,14 +112,14 @@ func Load() (*Spec, error) {
 	if err := json.Unmarshal(raw, &index); err != nil {
 		return nil, err
 	}
-	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, lists: map[string]map[string]list{}, choices: map[string]map[string][]any{}, request: map[string]*jsonschema.Schema{}}
+	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, lists: map[string]map[string]list{}, choices: map[string]map[string][]any{}, request: map[string]*jsonschema.Schema{}}
 	for _, k := range index.Kinds {
 		sch, err := c.Compile(Base + k.Schema)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 		s.kinds[k.Kind], s.request[k.Kind] = k, sch
-		if s.optional[k.Kind], err = optionalInputs(k.Schema); err != nil {
+		if s.optional[k.Kind], s.others[k.Kind], err = optionalInputs(k.Schema); err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 		if s.lists[k.Kind], err = listInputs(k.Schema); err != nil {
@@ -137,13 +147,14 @@ func (s *Spec) Kinds() []Kind {
 	return out
 }
 
-// optionalInputs reads the inputs a kind marks optional for tools. An
-// optional input can't also be required: a tool that leaves it out could
-// never be sent the request.
-func optionalInputs(schema string) ([]string, error) {
+// optionalInputs reads the inputs a kind marks optional for tools, and
+// each one's other names. An optional input can't also be required: a tool
+// that leaves it out could never be sent the request. Other names belong
+// only to an optional input, and are none of the kind's own inputs.
+func optionalInputs(schema string) ([]string, map[string][]string, error) {
 	raw, err := files.ReadFile("v1/" + schema)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var doc struct {
 		Properties struct {
@@ -154,26 +165,60 @@ func optionalInputs(schema string) ([]string, error) {
 		} `json:"properties"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	in := doc.Properties.Inputs
 	var out []string
+	others := map[string][]string{}
 	for name, p := range in.Properties {
-		var mark map[string]any
-		_ = json.Unmarshal(p, &mark)
-		if mark[Optional] == true {
+		var mark struct {
+			Optional bool     `json:"x-batiyao-optional"`
+			Others   []string `json:"x-batiyao-other-names"`
+		}
+		if err := json.Unmarshal(p, &mark); err != nil {
+			return nil, nil, fmt.Errorf("input %s: %v", name, err)
+		}
+		if mark.Optional {
 			out = append(out, name)
+		}
+		if len(mark.Others) > 0 {
+			if !mark.Optional {
+				return nil, nil, fmt.Errorf("input %s has %s but isn't optional", name, OtherNames)
+			}
+			for _, o := range mark.Others {
+				if _, own := in.Properties[o]; own {
+					return nil, nil, fmt.Errorf("input %s: %s is one of the kind's own inputs", name, o)
+				}
+			}
+			others[name] = mark.Others
 		}
 	}
 	sort.Strings(out)
 	for _, name := range out {
 		for _, r := range in.Required {
 			if r == name {
-				return nil, fmt.Errorf("input %s is both required and %s", name, Optional)
+				return nil, nil, fmt.Errorf("input %s is both required and %s", name, Optional)
 			}
 		}
 	}
-	return out, nil
+	return out, others, nil
+}
+
+func (s *Spec) otherNamesOf(kind string) map[string][]string {
+	if len(s.others[kind]) == 0 {
+		return nil
+	}
+	out := map[string][]string{}
+	for k, v := range s.others[kind] {
+		out[k] = append([]string(nil), v...)
+	}
+	return out
+}
+
+// OtherNamesOf lists the names a tool often gives a kind's optional input
+// (since 1.15); none for an input without any.
+func (s *Spec) OtherNamesOf(kind, input string) []string {
+	return append([]string(nil), s.others[kind][input]...)
 }
 
 // OptionalInputs lists the inputs of a kind that a tool may leave out of

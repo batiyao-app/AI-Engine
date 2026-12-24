@@ -73,7 +73,18 @@ Tag it with `"_meta": {"batiyao/kind": "video.generate", "batiyao/model": "<your
       "maxItems": 4,
       "minItems": 1,
       "type": "array",
-      "x-batiyao-optional": true
+      "x-batiyao-optional": true,
+      "x-batiyao-other-names": [
+        "references",
+        "reference",
+        "reference_image",
+        "ref_images",
+        "subject_images",
+        "subject_reference",
+        "character_images",
+        "input_images",
+        "images"
+      ]
     },
     "seed": {
       "maximum": 4294967295,
@@ -91,6 +102,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.generate", "batiyao/model": "<your
 ```
 
 **Optional inputs:** `reference_images` (marked `"x-batiyao-optional": true`). Leave one out of your `inputSchema` if your model can't do it; Batiyao sends it only to tools that list it, and the example below shows them all.
+
+**Other names for `reference_images`** (Tool Spec 1.15): `references`, `reference`, `reference_image`, `ref_images`, `subject_images`, `subject_reference`, `character_images`, `input_images`, `images`. Batiyao sends `reference_images` only under its own name: if your tool takes the same thing under one of these, call it `reference_images`.
 
 **Lists you may cap:** `reference_images` (1 to 4). If your model takes fewer, give the list a lower `maxItems` in your `inputSchema` (at least the minimum); Batiyao sends you no more than that.
 

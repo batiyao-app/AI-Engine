@@ -1,0 +1,10 @@
+{
+  "base": "look-festival-greeting",
+  "set": {
+    "/layout/background": {
+      "file": "sky.png",
+      "type": "picture"
+    }
+  },
+  "error": "a look with a video layer has no background"
+}

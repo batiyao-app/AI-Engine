@@ -1,0 +1,9 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/card/steps/0/inputs/prompt": {
+      "text": "{name} smiles among Diwali lamps"
+    }
+  },
+  "error": "words with blanks"
+}

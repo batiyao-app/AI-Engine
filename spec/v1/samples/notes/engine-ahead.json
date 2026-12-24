@@ -1,0 +1,37 @@
+{
+  "about": "An engine newer than Batiyao, or on the same version, gets no note.",
+  "engine_spec": "9.0",
+  "notes": [],
+  "tools": [
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "description": "A BCP 47 language tag, such as en, hi or pt-BR.",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+            "type": "string"
+          },
+          "max_tokens": {
+            "default": 1024,
+            "maximum": 8192,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "prompt": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "kind": "text.generate",
+      "model": "qwen3",
+      "name": "o/write"
+    }
+  ]
+}

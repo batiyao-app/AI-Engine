@@ -300,9 +300,11 @@ enrolled tool. While it runs the engine pauses Batiyao's requests (as
 - `case`: the same with `"ok": true` or `false`, `"problem"`, `"warning"`
   (for example a video that doesn't open on its picture) and `"seconds"`
 - `line`: `{"text": "..."}`
-- `done`: `{"ok": true, "passed": 5, "total": 5, "tools": [...], "cases": [...]}`;
+- `done`: `{"ok": true, "passed": 5, "total": 5, "tools": [...], "cases": [...], "notes": [...]}`;
   `tools` lists servers or tools that failed before any call (each with a
-  `problem`).
+  `problem`). `notes` (Tool Spec 1.15) are Batiyao's listing notes for this
+  machine with the tools tested: `{"code", "level", "kind", "model",
+  "tool", "about", "text"}`, advice only (see MCP-INTERFACE.md, section 7).
 - `error`: `{"message": "..."}`
 
 One self-test runs at a time; a second waits for the first. From 0.24.0 the

@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/sentence/en": "Turn {photo} into {style}, {style}"
+  },
+  "error": "slot style is in it 2 times"
+}

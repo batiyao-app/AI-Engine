@@ -1,0 +1,7 @@
+{
+  "base": "look-festival-greeting",
+  "set": {
+    "/card/steps/0/inputs/duration_s": 10
+  },
+  "error": "asks for a fixed duration_s, the canvas's duration_ms (5000 ms)"
+}

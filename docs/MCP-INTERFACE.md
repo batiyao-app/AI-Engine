@@ -306,6 +306,11 @@ its `_meta`:
   kind has one) lists only those in the input's `enum`, such as
   `"enum": [5]` for a model that makes 5-second clips; Batiyao sends it only
   requests with one of them, and finds another tool for the rest.
+  Since Tool Spec 1.15 an optional input lists the names tools often give
+  the same thing, in `x-batiyao-other-names` (`end_image`: `last_image`,
+  `last_frame`, `image_tail`, …). Batiyao never sends an optional input
+  under another name: if your tool's `last_image` is the video's last
+  frame, call it `end_image`, and people can use it.
 
 **Templates** (Tool Spec 1.7). A template is one tool of kind `template`
 that makes a finished greeting, card or video from the person's photo,
@@ -334,6 +339,14 @@ or the AI label: the app shows both outside the picture. `UNSUPPORTED` from
 a template tool means that the person sees "This template can't do that
 right now", nothing is charged, and no other tool is tried. See
 [capabilities/template.md](capabilities/template.md).
+
+**Looks** (Tool Spec 1.15). A look is a template card with one sentence
+and one AI step ("Turn {photo} into {style}"): the person picks a finished
+example, fills in its blanks and it is made by a tool like yours, at that
+tool's price. For now looks are Batiyao's own; a tool of yours needs nothing
+new to make one, only to take the kind's inputs. The format, with `Choice`
+slots and words with blanks, is in the spec's README (Looks); a supplier's
+look comes later.
 
 **Rendering templates** (Tool Spec 1.13). A tool of kind `template.render`
 draws any batiyao-layout/1 template for a person who asks Batiyao to make it
@@ -392,6 +405,11 @@ sees Batiyao's links or who the person is.
   may ignore one.
 - `seed` is best effort: the same tool, inputs and seed should give the
   same output where the model allows. It isn't checked.
+- **Test runs** (Tool Spec 1.15). Batiyao may make one of its own looks
+  once on a machine whose owner said yes, to see that a model really makes
+  it. The call is an ordinary call, and this machine's log says "test run
+  by Batiyao". It is never a person's request, is never charged, and never
+  counts against your machine. For now it is only the owner's home PC.
 - Batiyao doesn't fill in defaults. A missing input that has one (`frame`:
   `first`) means the default, and your tool applies it.
 - References are numbered in the order sent: "picture 1" in a prompt is
@@ -613,6 +631,21 @@ machine's log. `selftest` alone tests your
 enrolled tools, `selftest <server>` one server's. It is your own early
 warning: Batiyao checks your tools again when the engine connects, and
 every result.
+
+**Listing notes** (Tool Spec 1.15). `add` and `selftest` end with what
+Batiyao will tell you about how this machine's tools are listed, worked
+out with the same code Batiyao uses:
+- **act:** a tool isn't listed (with why), or two tools have the same kind
+  and model (only the first is listed; give each its own model name if they
+  really differ);
+- **advice:** no tool of a kind takes an optional input, but one has an
+  input under another name for it (`last_image` for `end_image`);
+- **info:** no tool of a kind takes an optional input. That is fine if your
+  model can't do it.
+
+They are advice only: Batiyao lists and chooses tools the same either way.
+`selftest --json` writes one `note` line for each (`code`, `level`, `kind`,
+`model`, `tool`, `about`, `text`) before `done`.
 
 While selftest runs, this machine's running engine pauses Batiyao's
 requests (engine 0.21.0 and later): it tells Batiyao it is draining,

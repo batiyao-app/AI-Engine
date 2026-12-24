@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/sentence/en": "Turn {photo} into {style}, and please make it look wonderful, and please make it look wonderful, and please make it look wonderful, and please make it look wonderful"
+  },
+  "error": "characters without its blanks"
+}

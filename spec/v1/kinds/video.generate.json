@@ -48,6 +48,17 @@
           "minItems": 1,
           "maxItems": 4,
           "x-batiyao-optional": true,
+          "x-batiyao-other-names": [
+            "references",
+            "reference",
+            "reference_image",
+            "ref_images",
+            "subject_images",
+            "subject_reference",
+            "character_images",
+            "input_images",
+            "images"
+          ],
           "items": {
             "$ref": "../common.json#/$defs/ImageRef"
           },

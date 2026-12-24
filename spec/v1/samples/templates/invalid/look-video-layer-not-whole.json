@@ -1,0 +1,12 @@
+{
+  "base": "look-festival-greeting",
+  "set": {
+    "/layout/layers/0/box": {
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 0.5
+    }
+  },
+  "error": "a look's video layer covers the whole canvas"
+}

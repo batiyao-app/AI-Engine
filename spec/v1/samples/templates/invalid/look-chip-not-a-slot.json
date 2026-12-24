@@ -1,0 +1,11 @@
+{
+  "base": "look-short-scene",
+  "set": {
+    "/card/chips": [
+      "length",
+      "shape",
+      "speed"
+    ]
+  },
+  "error": "chips name speed, which isn't a slot"
+}

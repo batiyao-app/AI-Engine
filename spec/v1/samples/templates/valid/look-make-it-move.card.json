@@ -1,0 +1,156 @@
+{
+  "id": "tpl_look_make_it_move",
+  "version": 1,
+  "author": {
+    "type": "batiyao",
+    "name": "Batiyao"
+  },
+  "title": {
+    "en": "Make it move"
+  },
+  "description": {
+    "en": "Your photo, moving gently."
+  },
+  "language": "en",
+  "sentence": {
+    "en": "Make {photo} move with {motion}"
+  },
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "photo"
+    ],
+    "properties": {
+      "photo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "mime_type"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "a photo"
+          }
+        }
+      },
+      "motion": {
+        "type": "string",
+        "enum": [
+          "breeze",
+          "petals"
+        ],
+        "x-batiyao-slot": {
+          "type": "Choice",
+          "label": {
+            "en": "Motion"
+          },
+          "choices": [
+            {
+              "id": "breeze",
+              "label": {
+                "en": "A gentle breeze"
+              },
+              "phrase": {
+                "en": "a gentle breeze"
+              },
+              "value": "a gentle breeze moving hair and clothes",
+              "cover": {
+                "url": "https://api.batiyao.com/looks/make-it-move/breeze.webp",
+                "mime_type": "image/webp",
+                "bytes": 30000
+              },
+              "preview": {
+                "url": "https://api.batiyao.com/looks/make-it-move/breeze.mp4",
+                "mime_type": "video/mp4",
+                "bytes": 150000
+              }
+            },
+            {
+              "id": "petals",
+              "label": {
+                "en": "Falling petals"
+              },
+              "phrase": {
+                "en": "falling petals"
+              },
+              "value": "flower petals slowly falling through the frame",
+              "cover": {
+                "url": "https://api.batiyao.com/looks/make-it-move/petals.webp",
+                "mime_type": "image/webp",
+                "bytes": 36000
+              },
+              "preview": {
+                "url": "https://api.batiyao.com/looks/make-it-move/petals.mp4",
+                "mime_type": "video/mp4",
+                "bytes": 364000
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "make",
+      "kind": "video.animate",
+      "inputs": {
+        "image": {
+          "slot": "photo"
+        },
+        "prompt": {
+          "text": "The scene comes alive with {motion}. The person keeps their face and pose; the camera stays still."
+        },
+        "duration_s": 5
+      }
+    }
+  ],
+  "made_from": {
+    "photo": {
+      "url": "https://api.batiyao.com/looks/make-it-move/before.jpg",
+      "mime_type": "image/jpeg",
+      "bytes": 160000
+    },
+    "motion": "petals"
+  },
+  "output": {
+    "mime_types": [
+      "video/mp4"
+    ]
+  },
+  "cover": {
+    "url": "https://api.batiyao.com/looks/make-it-move/cover.webp",
+    "mime_type": "image/webp",
+    "bytes": 30000
+  },
+  "preview": {
+    "url": "https://api.batiyao.com/looks/make-it-move/breeze.mp4",
+    "mime_type": "video/mp4",
+    "bytes": 150000
+  },
+  "fee_millis": 0,
+  "music": {
+    "source": "none"
+  }
+}

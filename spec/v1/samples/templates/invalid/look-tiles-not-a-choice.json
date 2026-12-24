@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/tiles": "photo"
+  },
+  "error": "tiles names photo, which isn't a Choice slot"
+}

@@ -1,0 +1,204 @@
+package spec
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Notes to providers about their tools (PLATFORM_REQUIREMENTS §161, part
+// A: the listing). Batiyao works them out each time an engine connects,
+// and the engine's add and selftest work them out on the machine itself,
+// with this same function, so most listing problems are found before a
+// tool is offered. A note is advice only: it never changes how a tool is
+// listed or chosen.
+
+// Note codes for the listing, and their levels.
+const (
+	NoteToolNotListed  = "TOOL_NOT_LISTED"
+	NoteSameModelTwice = "SAME_MODEL_TWICE"
+	NoteInputOtherName = "INPUT_OTHER_NAME"
+	NoteInputNotTaken  = "INPUT_NOT_TAKEN"
+	NoteEngineBehind   = "ENGINE_BEHIND"
+
+	LevelAct    = "act"    // people aren't getting this tool
+	LevelAdvice = "advice" // probably worth a change
+	LevelInfo   = "info"   // good to know
+)
+
+// ListedTool is one tool a machine offers, as its hello names it.
+type ListedTool struct {
+	Name        string          `json:"name"` // "<server>/<MCP tool name>"
+	Kind        string          `json:"kind"`
+	Model       string          `json:"model"`
+	InputSchema json.RawMessage `json:"input_schema,omitempty"`
+	Template    json.RawMessage `json:"template,omitempty"` // a template tool's card
+}
+
+// ListingNote is one note about a machine's listing, in the shape of a
+// note in GET /engine/instances/:id/notes without what Batiyao keeps
+// (id, state, times, link). Kind, model and tool are empty for a note
+// about the whole machine; About differs by code.
+type ListingNote struct {
+	Code  string            `json:"code"`
+	Level string            `json:"level"`
+	Kind  string            `json:"kind,omitempty"`
+	Model string            `json:"model,omitempty"`
+	Tool  string            `json:"tool,omitempty"`
+	About map[string]string `json:"about,omitempty"`
+	Text  string            `json:"text"`
+}
+
+// ListingNotes works out part A of §161 for one machine: its tools in the
+// order its hello lists them, and the Tool Spec version its hello says
+// (engineSpec; "" when it's this package's own, as in add and selftest).
+//
+//   - TOOL_NOT_LISTED: a tool that doesn't fit its kind, with why.
+//   - SAME_MODEL_TWICE: a later tool with the kind and model of an earlier
+//     one; only the first is listed.
+//   - INPUT_OTHER_NAME: no listed tool of a kind takes one of its optional
+//     inputs, and a tool of that kind has an input under one of the
+//     input's other names. One note per such tool.
+//   - INPUT_NOT_TAKEN: no listed tool of a kind takes one of its optional
+//     inputs, and none has another name for it. One note per kind and
+//     input.
+//   - ENGINE_BEHIND: the engine reads an older Tool Spec than this one.
+//
+// Notes come in that order: per tool as listed, then by kind and input.
+func (s *Spec) ListingNotes(engineSpec string, tools []ListedTool) []ListingNote {
+	var out []ListingNote
+	type km struct{ kind, model string }
+	first := map[km]string{}
+	byKind := map[string][]ListedTool{}
+	for _, t := range tools {
+		if err := s.fits(t); err != nil {
+			problem := strings.TrimSuffix(err.Error(), ".")
+			out = append(out, ListingNote{Code: NoteToolNotListed, Level: LevelAct, Kind: t.Kind, Model: t.Model, Tool: t.Name,
+				About: map[string]string{"problem": problem},
+				Text:  fmt.Sprintf("%s isn't listed: %s.", t.Name, problem)})
+			continue
+		}
+		k := km{t.Kind, t.Model}
+		if listed, dup := first[k]; dup {
+			out = append(out, ListingNote{Code: NoteSameModelTwice, Level: LevelAct, Kind: t.Kind, Model: t.Model, Tool: t.Name,
+				About: map[string]string{"listed": listed},
+				Text: fmt.Sprintf("%s and %s are both %s with model %s, so only %s is listed. If they run different models, give each its own model name; otherwise offer one of them.",
+					listed, t.Name, t.Kind, t.Model, listed)})
+			continue
+		}
+		first[k] = t.Name
+		byKind[t.Kind] = append(byKind[t.Kind], t)
+	}
+	kinds := make([]string, 0, len(byKind))
+	for k := range byKind {
+		kinds = append(kinds, k)
+	}
+	sort.Strings(kinds)
+	for _, kind := range kinds {
+		if kind == TemplateKind {
+			continue // a template tool's inputs are its card's slots
+		}
+		for _, input := range s.optional[kind] {
+			taken := false
+			for _, t := range byKind[kind] {
+				for _, got := range s.Takes(kind, t.InputSchema) {
+					taken = taken || got == input
+				}
+			}
+			if taken {
+				continue
+			}
+			found := false
+			for _, t := range byKind[kind] {
+				name := otherName(t.InputSchema, s.others[kind][input])
+				if name == "" {
+					continue
+				}
+				found = true
+				out = append(out, ListingNote{Code: NoteInputOtherName, Level: LevelAdvice, Kind: kind, Model: t.Model, Tool: t.Name,
+					About: map[string]string{"input": input, "found": name},
+					Text: fmt.Sprintf("%s has an input called %s. If it does what %s's %s does, call it %s: Batiyao sends %s only to tools that list it under that name.",
+						t.Name, name, kind, input, input, input)})
+			}
+			if !found {
+				out = append(out, ListingNote{Code: NoteInputNotTaken, Level: LevelInfo, Kind: kind,
+					About: map[string]string{"input": input},
+					Text: fmt.Sprintf("No %s tool on this machine takes %s. That's fine if your model can't do it; if it can, list %s in the tool's inputSchema and Batiyao can send it.",
+						kind, input, input)})
+			}
+		}
+	}
+	if engineSpec != "" && olderSpec(engineSpec, s.Version) {
+		out = append(out, ListingNote{Code: NoteEngineBehind, Level: LevelAdvice,
+			About: map[string]string{"engine": engineSpec, "batiyao": s.Version},
+			Text: fmt.Sprintf("This engine reads Tool Spec %s; Batiyao's is %s. Run batiyao-engine update. With automatic updates on, it updates by itself.",
+				engineSpec, s.Version)})
+	}
+	return out
+}
+
+// fits says whether a tool is listed for its kind, as Batiyao checks it.
+func (s *Spec) fits(t ListedTool) error {
+	if _, ok := s.kinds[t.Kind]; !ok {
+		return fmt.Errorf("Batiyao doesn't know the kind %s", t.Kind)
+	}
+	if t.Kind == TemplateKind {
+		if len(t.Template) == 0 {
+			return fmt.Errorf("a template tool carries its card in _meta batiyao/template")
+		}
+		return s.CheckTemplateTool(t.Template, t.Model, t.InputSchema)
+	}
+	return s.CheckToolSchema(t.Kind, t.InputSchema)
+}
+
+// otherName is the first of names a tool's inputSchema has as an input,
+// as the tool spells it, compared without case, "_" or "-"
+// (lastImage, last-image and last_image are one name); "" if none.
+func otherName(toolSchema json.RawMessage, names []string) string {
+	var sch struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if len(names) == 0 || json.Unmarshal(toolSchema, &sch) != nil {
+		return ""
+	}
+	props := make([]string, 0, len(sch.Properties))
+	for p := range sch.Properties {
+		props = append(props, p)
+	}
+	sort.Strings(props)
+	for _, n := range names {
+		for _, p := range props {
+			if foldName(p) == foldName(n) {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+func foldName(s string) string {
+	return strings.NewReplacer("_", "", "-", "").Replace(strings.ToLower(s))
+}
+
+// olderSpec says whether Tool Spec version a ("1.14") is older than b.
+// A version that can't be read is never called older.
+func olderSpec(a, b string) bool {
+	ma, na, okA := specParts(a)
+	mb, nb, okB := specParts(b)
+	if !okA || !okB {
+		return false
+	}
+	return ma < mb || (ma == mb && na < nb)
+}
+
+func specParts(v string) (major, minor int, ok bool) {
+	a, b, found := strings.Cut(v, ".")
+	if !found {
+		return 0, 0, false
+	}
+	x, err1 := strconv.Atoi(a)
+	y, err2 := strconv.Atoi(b)
+	return x, y, err1 == nil && err2 == nil
+}

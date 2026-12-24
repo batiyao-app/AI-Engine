@@ -1,0 +1,7 @@
+{
+  "base": "look-festival-greeting",
+  "set": {
+    "/card/steps/0/inputs/aspect_ratio": "16:9"
+  },
+  "error": "asks for aspect_ratio \"9:16\""
+}

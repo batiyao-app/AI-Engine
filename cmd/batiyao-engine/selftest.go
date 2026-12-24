@@ -61,7 +61,7 @@ func selftest(ctx context.Context, e *engine.Engine, args []string) {
 		}
 	}
 	release := holdRunning(ctx, engine.Home(), say)
-	reports, cases, err := e.SelfTestEach(ctx, srv, name, say, each)
+	reports, cases, notes, err := e.SelfTestEach(ctx, srv, name, say, each)
 	release()
 	if err != nil {
 		if asJSON {
@@ -89,13 +89,21 @@ func selftest(ctx context.Context, e *engine.Engine, args []string) {
 		if cases == nil {
 			cases = []engine.CaseReport{}
 		}
+		for _, n := range notes {
+			b, _ := json.Marshal(n)
+			var m map[string]any
+			_ = json.Unmarshal(b, &m)
+			emit("note", m)
+		}
 		emit("done", map[string]any{"ok": ok, "passed": passed, "total": len(cases), "tools": reports, "cases": cases})
 		if !ok {
 			os.Exit(1)
 		}
 		return
 	}
-	if !printSelfTest(reports, cases) {
+	ok := printSelfTest(reports, cases)
+	printNotes(notes)
+	if !ok {
 		os.Exit(1)
 	}
 }

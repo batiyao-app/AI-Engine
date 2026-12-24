@@ -1,0 +1,126 @@
+{
+  "id": "tpl_look_festival_greeting",
+  "version": 1,
+  "author": {
+    "type": "batiyao",
+    "name": "Batiyao"
+  },
+  "title": {
+    "en": "Festival greeting"
+  },
+  "description": {
+    "en": "Your words over moving festival lights."
+  },
+  "language": "en",
+  "occasions": [
+    "diwali"
+  ],
+  "window": {
+    "before_days": 14,
+    "after_days": 2
+  },
+  "regions": [
+    "IN"
+  ],
+  "sentence": {
+    "en": "{scene} that say {greeting}"
+  },
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "greeting"
+    ],
+    "properties": {
+      "scene": {
+        "type": "string",
+        "enum": [
+          "lanterns",
+          "lamps"
+        ],
+        "x-batiyao-slot": {
+          "type": "Choice",
+          "label": {
+            "en": "Lights"
+          },
+          "choices": [
+            {
+              "id": "lanterns",
+              "label": {
+                "en": "Lanterns"
+              },
+              "phrase": {
+                "en": "Floating lanterns"
+              },
+              "value": "paper lanterns rising slowly into a deep blue night sky"
+            },
+            {
+              "id": "lamps",
+              "label": {
+                "en": "Oil lamps"
+              },
+              "phrase": {
+                "en": "Oil lamps"
+              },
+              "value": "rows of small clay oil lamps flickering on a doorstep at night"
+            }
+          ]
+        }
+      },
+      "greeting": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "your words"
+          },
+          "default": {
+            "en": "Happy Diwali"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "make",
+      "kind": "video.generate",
+      "inputs": {
+        "prompt": {
+          "text": "{scene}, calm and warm, no people, no lettering"
+        },
+        "aspect_ratio": "9:16",
+        "duration_s": 5
+      }
+    }
+  ],
+  "output": {
+    "mime_types": [
+      "video/mp4",
+      "image/jpeg"
+    ],
+    "width": 720,
+    "height": 1280,
+    "max_seconds": 5
+  },
+  "cover": {
+    "url": "https://api.batiyao.com/looks/festival-greeting/cover.webp",
+    "mime_type": "image/webp",
+    "bytes": 48000
+  },
+  "preview": {
+    "url": "https://api.batiyao.com/looks/festival-greeting/preview.mp4",
+    "mime_type": "video/mp4",
+    "bytes": 320000
+  },
+  "fee_millis": 0,
+  "music": {
+    "source": "none"
+  },
+  "layout": {
+    "format": "batiyao-layout/1",
+    "file": "layout.json"
+  }
+}

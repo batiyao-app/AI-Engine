@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/made_from": null
+  },
+  "error": "made_from has no photo"
+}

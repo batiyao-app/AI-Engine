@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/sentence/en": null
+  },
+  "error": "en"
+}

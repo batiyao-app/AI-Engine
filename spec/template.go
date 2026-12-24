@@ -52,7 +52,12 @@ type card struct {
 		Type     string `json:"type"`
 		Instance string `json:"instance"`
 	} `json:"author"`
-	Language string `json:"language"`
+	Language string                     `json:"language"`
+	Title    map[string]string          `json:"title"`
+	Sentence map[string]string          `json:"sentence"` // a look (1.15)
+	Chips    []string                   `json:"chips"`
+	Tiles    string                     `json:"tiles"`
+	MadeFrom map[string]json.RawMessage `json:"made_from"`
 	Slots    struct {
 		Required   []string           `json:"required"`
 		Properties map[string]slotDef `json:"properties"`
@@ -158,6 +163,9 @@ func (c *card) files() []NamedFile {
 			role = "layout"
 		}
 		all = append(all, named{role, p})
+	}
+	for _, p := range c.lookPlates() {
+		all = append(all, named{p.role, p.p})
 	}
 	var out []NamedFile
 	for _, n := range all {
@@ -300,11 +308,15 @@ type slotDef struct {
 	Items *struct {
 		Type string `json:"type"`
 	} `json:"items"`
-	MinItems *int `json:"minItems"`
-	MaxItems *int `json:"maxItems"`
-	Slot     struct {
-		Type    string          `json:"type"`
-		Default json.RawMessage `json:"default"`
+	MinItems  *int  `json:"minItems"`
+	MaxItems  *int  `json:"maxItems"`
+	MaxLength *int  `json:"maxLength"`
+	Enum      []any `json:"enum"`
+	Slot      struct {
+		Type    string            `json:"type"`
+		Label   map[string]string `json:"label"`
+		Default json.RawMessage   `json:"default"`
+		Choices []choice          `json:"choices"` // a Choice slot's (1.15)
 	} `json:"x-batiyao-slot"`
 }
 
@@ -350,6 +362,8 @@ func (s *Spec) parseCard(raw []byte) (*card, error) {
 // with a credit. Steps are engine kinds whose inputs
 // come from slots, earlier steps or literals, and make valid requests. A
 // video is 720 by 1280. audience is Batiyao's to write (TemplateAudience).
+// A look (a card with sentence, 1.15) is checked as checkLook says: its
+// sentence, chips, tiles, Choice slots, words with blanks and made_from.
 func (s *Spec) CheckTemplate(raw []byte) error {
 	c, err := s.parseCard(raw)
 	if err != nil {
@@ -371,6 +385,9 @@ func (s *Spec) checkCard(c *card) error {
 		if _, ok := c.Slots.Properties[r]; !ok {
 			return fmt.Errorf("slots require %s, which isn't a slot", r)
 		}
+	}
+	if err := s.checkLook(c); err != nil {
+		return err
 	}
 	switch c.Author.Type {
 	case "engine":
@@ -408,10 +425,16 @@ func (s *Spec) checkCard(c *card) error {
 		return err
 	}
 	video := slices.Contains(c.Output.MimeTypes, "video/mp4")
+	// A look with a step and no layout has the shape and length asked for.
+	asked := c.look() && len(c.Steps) > 0 && c.Layout == nil
 	switch {
-	case video && (c.Output.Width != 720 || c.Output.Height != 1280):
+	case !asked && (c.Output.Width == 0 || c.Output.Height == 0):
+		return errors.New("output needs width and height (only a look with a step and no layout may leave them out)")
+	case asked && (c.Output.Width == 0) != (c.Output.Height == 0):
+		return errors.New("output gives both width and height, or neither")
+	case video && !asked && (c.Output.Width != 720 || c.Output.Height != 1280):
 		return errors.New("a video template is 720 by 1280")
-	case video && c.Output.MaxSeconds == 0:
+	case video && !asked && c.Output.MaxSeconds == 0:
 		return errors.New("a video template needs max_seconds")
 	case !video && c.Output.MaxSeconds != 0:
 		return errors.New("max_seconds is for a video template")
@@ -474,6 +497,12 @@ func checkSlot(key string, d slotDef) error {
 	if key == "model" {
 		return errors.New("model can't be a slot: it is the template's id")
 	}
+	if d.Slot.Type == "Choice" {
+		return checkChoiceSlot(key, d)
+	}
+	if d.Slot.Choices != nil {
+		return fmt.Errorf("slot %s: choices are for a Choice slot", key)
+	}
 	want := "object"
 	if d.Slot.Type == "Prompt" {
 		want = "string"
@@ -499,6 +528,8 @@ func checkSlot(key string, d slotDef) error {
 		return fmt.Errorf("slot %s: profile_name is the default of one Prompt", key)
 	case p == "" && len(d.Slot.Default) > 0 && (d.Slot.Type != "Prompt" || d.list()):
 		return fmt.Errorf("slot %s: words per language are the default of one Prompt", key)
+	case p != "" && p != "profile_photo" && p != "profile_name":
+		return fmt.Errorf("slot %s: a default that is one choice's id is for a Choice slot", key)
 	}
 	return nil
 }
@@ -530,8 +561,31 @@ func slotSample(d slotDef) any {
 }
 
 // checkSteps checks each step's references, then the request it makes,
-// with sample values for slots and earlier steps' results.
+// with sample values for slots and earlier steps' results. A look's steps
+// are also checked with each choice of each Choice slot, one at a time,
+// and with every blank of its words at its longest.
 func (s *Spec) checkSteps(c *card) error {
+	if err := s.checkStepsWith(c, sampler{c: c}); err != nil || !c.look() {
+		return err
+	}
+	for _, key := range sortedSlotKeys(c) {
+		d := c.Slots.Properties[key]
+		if d.Slot.Type != "Choice" || !c.stepsUse(key) {
+			continue
+		}
+		for i, ch := range d.Slot.Choices {
+			if err := s.checkStepsWith(c, sampler{c: c, pick: map[string]int{key: i}}); err != nil {
+				return fmt.Errorf("with choice %s of slot %s: %v", ch.ID, key, err)
+			}
+		}
+	}
+	if err := s.checkStepsWith(c, sampler{c: c, longest: true}); err != nil {
+		return fmt.Errorf("with every blank at its longest: %v", err)
+	}
+	return nil
+}
+
+func (s *Spec) checkStepsWith(c *card, src sampler) error {
 	results := map[string]any{} // earlier steps' sample results
 	for _, st := range c.Steps {
 		if _, clash := c.Slots.Properties[st.ID]; clash {
@@ -553,7 +607,7 @@ func (s *Spec) checkSteps(c *card) error {
 		_ = json.Unmarshal(d.InputSchema, &kind)
 		inputs := map[string]any{}
 		for name, v := range st.Inputs {
-			val, optional, err := stepValue(c, v, results)
+			val, optional, _, err := c.resolve(v, src, results)
 			if err != nil {
 				return fmt.Errorf("step %s, %s: %v", st.ID, name, err)
 			}
@@ -578,12 +632,23 @@ func (s *Spec) checkSteps(c *card) error {
 	return nil
 }
 
-// stepValue resolves one step input: its sample value, and the optional
-// slot it comes from, if any.
-func stepValue(c *card, v json.RawMessage, results map[string]any) (any, string, error) {
+// source gives a step the values of the card's slots: samples when a card
+// is checked, the person's when a look's request is made (LookRequest).
+type source interface {
+	// value is a slot's value for {"slot": key}; ok false when it is left
+	// out (an optional slot the person didn't fill in).
+	value(key string, d slotDef) (v any, ok bool, err error)
+	// words is a slot's words for a {key} blank in {"text": ...}.
+	words(key string, d slotDef) (string, error)
+}
+
+// resolve works out one step input: its value, the optional slot it comes
+// from (if any), and whether it is there at all.
+func (c *card) resolve(v json.RawMessage, src source, results map[string]any) (any, string, bool, error) {
 	var ref struct {
 		Slot *string `json:"slot"`
 		Step *string `json:"step"`
+		Text *string `json:"text"`
 	}
 	var list []json.RawMessage
 	switch {
@@ -591,40 +656,116 @@ func stepValue(c *card, v json.RawMessage, results map[string]any) (any, string,
 		out := make([]any, 0, len(list))
 		optional := ""
 		for _, e := range list {
-			val, o, err := stepValue(c, e, results)
+			val, o, ok, err := c.resolve(e, src, results)
 			if err != nil {
-				return nil, "", err
+				return nil, "", false, err
+			}
+			if optional == "" {
+				optional = o
+			}
+			if !ok {
+				continue
 			}
 			if items, ok := val.([]any); ok {
 				out = append(out, items...)
 			} else {
 				out = append(out, val)
 			}
-			if optional == "" {
-				optional = o
-			}
 		}
-		return out, optional, nil
+		return out, optional, len(out) > 0, nil
 	case json.Unmarshal(v, &ref) == nil && ref.Slot != nil:
 		d, ok := c.Slots.Properties[*ref.Slot]
 		if !ok {
-			return nil, "", fmt.Errorf("there is no slot %s", *ref.Slot)
+			return nil, "", false, fmt.Errorf("there is no slot %s", *ref.Slot)
 		}
 		optional := ""
-		if !slices.Contains(c.Slots.Required, *ref.Slot) {
+		if !slices.Contains(c.Slots.Required, *ref.Slot) && d.Slot.Type != "Choice" { // a choice is never missing
 			optional = *ref.Slot
 		}
-		return slotSample(d), optional, nil
+		val, ok, err := src.value(*ref.Slot, d)
+		return val, optional, ok, err
 	case json.Unmarshal(v, &ref) == nil && ref.Step != nil:
 		r, ok := results[*ref.Step]
 		if !ok {
-			return nil, "", fmt.Errorf("there is no earlier step %s", *ref.Step)
+			return nil, "", false, fmt.Errorf("there is no earlier step %s", *ref.Step)
 		}
-		return r, "", nil
+		return r, "", true, nil
+	case json.Unmarshal(v, &ref) == nil && ref.Text != nil:
+		if !c.look() {
+			return nil, "", false, errors.New(`words with blanks ({"text": …}) are for a look (a card with sentence)`)
+		}
+		text, err := c.fill(*ref.Text, src)
+		return text, "", err == nil, err
 	}
 	var lit any
 	err := json.Unmarshal(v, &lit)
-	return lit, "", err
+	return lit, "", true, err
+}
+
+// fill puts each blank's words into a look's fixed words, in one pass:
+// braces in the person's own words stay as they typed them.
+func (c *card) fill(text string, src source) (string, error) {
+	var ferr error
+	out := placeholder.ReplaceAllStringFunc(text, func(m string) string {
+		key := m[1 : len(m)-1]
+		d, ok := c.Slots.Properties[key]
+		if !ok {
+			if ferr == nil {
+				ferr = fmt.Errorf("there is no slot %s", key)
+			}
+			return m
+		}
+		w, err := src.words(key, d)
+		if err != nil && ferr == nil {
+			ferr = err
+		}
+		return w
+	})
+	return out, ferr
+}
+
+// sampler gives sample slot values for checking a card's steps: a Choice
+// slot's picked choice (its default, else the first), and with longest
+// every Prompt at its longest and every Choice at its longest words.
+type sampler struct {
+	c       *card
+	pick    map[string]int
+	longest bool
+}
+
+func (sm sampler) value(key string, d slotDef) (any, bool, error) {
+	if d.Slot.Type == "Choice" {
+		ch := d.choice(sm.pick, key)
+		if sm.longest {
+			ch = d.longestChoice()
+		}
+		v, err := ch.machineValue(key)
+		return v, true, err
+	}
+	if d.Slot.Type == "Prompt" && !d.list() && sm.longest {
+		return strings.Repeat("a", d.longestWords()), true, nil
+	}
+	return slotSample(d), true, nil
+}
+
+func (sm sampler) words(key string, d slotDef) (string, error) {
+	switch {
+	case d.Slot.Type == "Prompt" && !d.list():
+		if !slices.Contains(sm.c.Slots.Required, key) && len(d.Slot.Default) == 0 {
+			return "", fmt.Errorf("slot %s may be left out, so it can't be a blank in the words: make it required or give it a default", key)
+		}
+		if sm.longest {
+			return strings.Repeat("a", d.longestWords()), nil
+		}
+		return "words", nil
+	case d.Slot.Type == "Choice":
+		ch := d.choice(sm.pick, key)
+		if sm.longest {
+			ch = d.longestChoice()
+		}
+		return ch.words(key, d)
+	}
+	return "", fmt.Errorf("slot %s is a %s: a blank in the words is a Prompt, or a Choice of words", key, d.Slot.Type)
 }
 
 // TemplateAudience is who may be shown a template, which Batiyao writes:
@@ -819,6 +960,11 @@ func (s *Spec) CheckLayout(raw, cardRaw []byte) error {
 	case l.TextPlain[c.Language] == "":
 		return fmt.Errorf("text_plain has no %s, the template's language", c.Language)
 	}
+	if c.look() {
+		if err := s.checkLookLayout(c, l); err != nil {
+			return err
+		}
+	}
 	steps := map[string]string{}
 	for _, st := range c.Steps {
 		steps[st.ID] = st.Kind
@@ -950,6 +1096,17 @@ func (s *Spec) CheckTemplateInputs(cardRaw, inputs []byte) error {
 	if err != nil {
 		return err
 	}
+	sch, err := s.inputsSchema(c, cardRaw, c.Slots.Required)
+	if err != nil {
+		return err
+	}
+	return validate(sch, inputs)
+}
+
+// inputsSchema is the schema of a template request's inputs: each slot as
+// its common type (a Choice as one of its choices' ids), with required
+// the slots that must be there.
+func (s *Spec) inputsSchema(c *card, cardRaw []byte, required []string) (*jsonschema.Schema, error) {
 	var author struct {
 		Properties map[string]map[string]any `json:"properties"`
 	}
@@ -961,6 +1118,9 @@ func (s *Spec) CheckTemplateInputs(cardRaw, inputs []byte) error {
 	props := map[string]any{"model": map[string]any{"const": c.ID}}
 	for k, d := range c.Slots.Properties {
 		var one any = map[string]any{"$ref": Base + "common.json#/$defs/" + d.Slot.Type}
+		if d.Slot.Type == "Choice" {
+			one = map[string]any{"type": "string", "enum": d.Enum}
+		}
 		if d.Slot.Type == "Prompt" && !d.list() {
 			own := map[string]any{}
 			for kw, v := range author.Properties[k] {
@@ -979,15 +1139,10 @@ func (s *Spec) CheckTemplateInputs(cardRaw, inputs []byte) error {
 		}
 		props[k] = one
 	}
-	required := c.Slots.Required
 	if required == nil {
 		required = []string{}
 	}
-	sch, err := compileWithCommon(map[string]any{"type": "object", "additionalProperties": false, "required": required, "properties": props})
-	if err != nil {
-		return err
-	}
-	return validate(sch, inputs)
+	return compileWithCommon(map[string]any{"type": "object", "additionalProperties": false, "required": required, "properties": props})
 }
 
 func compileWithCommon(schema map[string]any) (*jsonschema.Schema, error) {
@@ -1034,8 +1189,12 @@ func (s *Spec) TemplateInputSchema(cardRaw []byte) (json.RawMessage, error) {
 	_ = json.Unmarshal(cardRaw, &author)
 	props := map[string]any{}
 	for k, d := range c.Slots.Properties {
-		one := resolve(map[string]any{"$ref": "#/$defs/" + d.Slot.Type}, defs, true).(map[string]any)
 		own := author.Slots.Properties[k]
+		if d.Slot.Type == "Choice" {
+			props[k] = map[string]any{"type": "string", "enum": d.Enum, "x-batiyao-slot": own["x-batiyao-slot"]}
+			continue
+		}
+		one := resolve(map[string]any{"$ref": "#/$defs/" + d.Slot.Type}, defs, true).(map[string]any)
 		if d.list() {
 			l := map[string]any{"type": "array", "items": one}
 			for _, kw := range []string{"minItems", "maxItems"} {
@@ -1194,10 +1353,37 @@ func (s *Spec) TemplateCases(cardRaw []byte) ([]Case, error) {
 			out = append(out, Case{Name: name, Arguments: args})
 		}
 	}
+	// A look's Choice slots: once more with each other choice (§162.13).
+	for _, k := range sortedSlotKeys(c) {
+		d := c.Slots.Properties[k]
+		for _, ch := range d.Slot.Choices {
+			if ch.ID == d.choice(nil, k).ID {
+				continue
+			}
+			inputs := map[string]any{k: ch.ID}
+			for _, r := range c.Slots.Required {
+				if r != k {
+					inputs[r] = c.sampleValue(r, c.Slots.Properties[r], false)
+				}
+			}
+			links, _ := json.Marshal(inputs)
+			if err := s.CheckTemplateInputs(cardRaw, links); err != nil {
+				return nil, fmt.Errorf("sample: %v", err)
+			}
+			args, err := inlineArgs(inputs, "")
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, Case{Name: "with " + k + " " + ch.ID, Arguments: args})
+		}
+	}
 	return out, nil
 }
 
 func (c *card) sampleValue(key string, d slotDef, most bool) any {
+	if d.Slot.Type == "Choice" {
+		return d.choice(nil, key).ID
+	}
 	if d.Slot.Type == "Prompt" && !d.list() {
 		var words map[string]string
 		switch {
@@ -1250,7 +1436,7 @@ func (s *Spec) CheckTemplateOutput(cardRaw []byte, result json.RawMessage, fs []
 	if !slices.Contains(c.Output.MimeTypes, f.MimeType) {
 		return fmt.Errorf("the result is %s; the card's output is %v", f.MimeType, c.Output.MimeTypes)
 	}
-	if f.MimeType == "image/png" || f.MimeType == "image/jpeg" {
+	if (f.MimeType == "image/png" || f.MimeType == "image/jpeg") && c.Output.Width > 0 {
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(f.Data))
 		if err != nil {
 			return fmt.Errorf("the picture can't be read: %v", err)
@@ -1273,7 +1459,8 @@ func (s *Spec) TemplateMusic(cardRaw []byte) string {
 }
 
 // TemplateOutput is a card's promised output: its types, size and, for a
-// video, longest length.
+// video, longest length. A look with a step and no layout may give no size
+// or length (0): its result has the shape and length that were asked for.
 func (s *Spec) TemplateOutput(cardRaw []byte) (mimeTypes []string, width, height, maxSeconds int, err error) {
 	c, err := s.parseCard(cardRaw)
 	if err != nil {

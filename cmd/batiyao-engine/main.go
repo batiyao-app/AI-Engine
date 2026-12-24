@@ -34,6 +34,7 @@ import (
 	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
 	"github.com/batiyao-app/AI-Engine/engine"
 	"github.com/batiyao-app/AI-Engine/protocol"
+	"github.com/batiyao-app/AI-Engine/spec"
 )
 
 const usage = `usage:
@@ -145,6 +146,7 @@ func main() {
 			if printReports(reports) == 0 {
 				os.Exit(1)
 			}
+			printNotes(e.ListingNotes(nil))
 			fmt.Println(applied)
 			return
 		}
@@ -162,6 +164,7 @@ func main() {
 			if printReports(reports) == 0 {
 				os.Exit(1)
 			}
+			printNotes(e.ListingNotes(nil))
 			fmt.Println(applied)
 			return
 		}
@@ -177,6 +180,7 @@ func main() {
 		if printReports(reports) == 0 {
 			os.Exit(1)
 		}
+		printNotes(e.ListingNotes(nil))
 		fmt.Println(applied)
 	case "selftest":
 		selftest(ctx, e, os.Args[2:])
@@ -551,6 +555,23 @@ func printSelfTest(reports []engine.ToolReport, cases []engine.CaseReport) bool 
 	}
 	fmt.Println(".")
 	return ok && len(cases) > 0
+}
+
+// printNotes prints Batiyao's listing notes for this machine (advice
+// only: they never fail a command), most pressing first.
+func printNotes(notes []spec.ListingNote) {
+	if len(notes) == 0 {
+		return
+	}
+	fmt.Println("\nWhat Batiyao will tell you about this machine's tools:")
+	for _, level := range []string{spec.LevelAct, spec.LevelAdvice, spec.LevelInfo} {
+		for _, n := range notes {
+			if n.Level == level {
+				fmt.Printf("  %-7s %s\n", n.Level, n.Text)
+			}
+		}
+	}
+	fmt.Println("  (Advice only: Batiyao lists and chooses tools the same either way.)")
 }
 
 func printReports(reports []engine.ToolReport) int {

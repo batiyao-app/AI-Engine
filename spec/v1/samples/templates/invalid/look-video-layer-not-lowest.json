@@ -1,0 +1,35 @@
+{
+  "base": "look-festival-greeting",
+  "set": {
+    "/layout/layers": [
+      {
+        "type": "text",
+        "text": "{greeting}",
+        "font": "noto-sans-devanagari-bold",
+        "box": {
+          "x": 0.08,
+          "y": 0.72,
+          "w": 0.84,
+          "h": 0.14
+        },
+        "min_px": 36,
+        "max_px": 72,
+        "when_missing": "hide",
+        "color": "#FFF8E1"
+      },
+      {
+        "type": "video",
+        "source": {
+          "step": "make"
+        },
+        "box": {
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1
+        }
+      }
+    ]
+  },
+  "error": "a look's video layer is the lowest layer"
+}

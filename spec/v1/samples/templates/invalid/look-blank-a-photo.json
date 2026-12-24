@@ -1,0 +1,9 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/steps/0/inputs/prompt": {
+      "text": "Redraw {photo} as {style}"
+    }
+  },
+  "error": "slot photo is a ImageRef: a blank in the words is a Prompt, or a Choice of words"
+}

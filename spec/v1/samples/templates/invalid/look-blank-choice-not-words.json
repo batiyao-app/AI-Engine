@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/style/x-batiyao-slot/choices/1/value": 7
+  },
+  "error": "every choice's value is words; clay's isn't"
+}

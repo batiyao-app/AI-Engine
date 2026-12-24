@@ -1,0 +1,38 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/steps": [
+      {
+        "id": "make",
+        "kind": "image.edit",
+        "inputs": {
+          "images": [
+            {
+              "slot": "photo"
+            }
+          ],
+          "operation": "restyle",
+          "prompt": {
+            "text": "Turn this photo into {style}. Keep the same face, hair and smile. Plain background, no lettering."
+          }
+        }
+      },
+      {
+        "id": "again",
+        "kind": "image.edit",
+        "inputs": {
+          "images": [
+            {
+              "slot": "photo"
+            }
+          ],
+          "operation": "restyle",
+          "prompt": {
+            "text": "Turn this photo into {style}. Keep the same face, hair and smile. Plain background, no lettering."
+          }
+        }
+      }
+    ]
+  },
+  "error": "a look Batiyao offers has one step"
+}

@@ -31,12 +31,15 @@ type CaseReport struct {
 // when name isn't "". The supplier's own early warning: Batiyao checks
 // again at hello and on every result.
 func (e *Engine) SelfTest(ctx context.Context, srv *MCPServer, name string, say func(string)) ([]ToolReport, []CaseReport, error) {
-	return e.SelfTestEach(ctx, srv, name, say, nil)
+	reports, cases, _, err := e.SelfTestEach(ctx, srv, name, say, nil)
+	return reports, cases, err
 }
 
 // SelfTestEach is SelfTest telling each as every call starts (done false,
-// the case named) and ends (done true, with its outcome).
-func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, say func(string), each func(r CaseReport, done bool)) ([]ToolReport, []CaseReport, error) {
+// the case named) and ends (done true, with its outcome). It also gives
+// Batiyao's listing notes for this machine with the tools tested
+// (ListingNotes).
+func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, say func(string), each func(r CaseReport, done bool)) ([]ToolReport, []CaseReport, []spec.ListingNote, error) {
 	if each == nil {
 		each = func(CaseReport, bool) {}
 	}
@@ -47,12 +50,13 @@ func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, 
 	}
 	var jobs []job
 	var reports []ToolReport
+	var tried []EnrolledTool // a server tried before it is added
 	if srv != nil {
 		s, rs, tools, err := e.inspect(ctx, *srv, false, say)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		reports = rs
+		reports, tried = rs, tools
 		var hosts []string
 		for _, t := range tools {
 			hosts = append(hosts, t.Host)
@@ -74,16 +78,16 @@ func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, 
 		}
 		if len(jobs) == 0 && len(reports) == 0 {
 			if name != "" {
-				return nil, nil, fmt.Errorf("no enrolled server named %q (batiyao-engine list)", name)
+				return nil, nil, nil, fmt.Errorf("no enrolled server named %q (batiyao-engine list)", name)
 			}
-			return nil, nil, errors.New("no tools enrolled yet; give a server to test before adding it: batiyao-engine selftest <url>  (or: selftest -- <command>)")
+			return nil, nil, nil, errors.New("no tools enrolled yet; give a server to test before adding it: batiyao-engine selftest <url>  (or: selftest -- <command>)")
 		}
 	}
 	var cases []CaseReport
 	for _, j := range jobs {
 		cases = append(cases, e.runCases(ctx, j.srv, j.tool, j.hosts, say, each)...)
 	}
-	return reports, cases, nil
+	return reports, cases, e.ListingNotes(tried), nil
 }
 
 // runCases calls one tool with each of its cases: on one session for a

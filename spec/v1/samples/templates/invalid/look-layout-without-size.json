@@ -1,0 +1,7 @@
+{
+  "base": "look-festival-greeting",
+  "set": {
+    "/card/output/width": null
+  },
+  "error": "width"
+}

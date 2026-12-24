@@ -1,0 +1,183 @@
+{
+  "id": "tpl_look_me_as",
+  "version": 1,
+  "author": {
+    "type": "batiyao",
+    "name": "Batiyao"
+  },
+  "title": {
+    "en": "Me as…",
+    "hi": "मैं, नए रूप में",
+    "my": "ကျွန်ုပ်၏ ပုံစံသစ်"
+  },
+  "description": {
+    "en": "Your photo, drawn another way.",
+    "hi": "आपकी फ़ोटो, एक नए अंदाज़ में।",
+    "my": "သင့်ဓာတ်ပုံကို အခြားပုံစံဖြင့် ရေးဆွဲထားသည်။"
+  },
+  "language": "en",
+  "sentence": {
+    "en": "Turn {photo} into {style}",
+    "hi": "{photo} को {style} बनाएँ",
+    "my": "{photo} ကို {style} အဖြစ် ပြောင်းပါ"
+  },
+  "tiles": "style",
+  "slots": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "photo"
+    ],
+    "properties": {
+      "photo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "mime_type"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "my photo",
+            "hi": "मेरी फ़ोटो",
+            "my": "ကျွန်ုပ်၏ ဓာတ်ပုံ"
+          }
+        }
+      },
+      "style": {
+        "type": "string",
+        "enum": [
+          "cartoon",
+          "clay",
+          "sticker"
+        ],
+        "x-batiyao-slot": {
+          "type": "Choice",
+          "label": {
+            "en": "Look",
+            "hi": "अंदाज़",
+            "my": "ပုံစံ"
+          },
+          "default": "cartoon",
+          "choices": [
+            {
+              "id": "cartoon",
+              "label": {
+                "en": "Cartoon",
+                "hi": "कार्टून",
+                "my": "ကာတွန်း"
+              },
+              "phrase": {
+                "en": "a cartoon",
+                "hi": "कार्टून",
+                "my": "ကာတွန်း"
+              },
+              "value": "a hand-drawn cartoon portrait with clean lines and flat colours",
+              "cover": {
+                "url": "https://api.batiyao.com/looks/me-as/cartoon.webp",
+                "mime_type": "image/webp",
+                "bytes": 41000
+              }
+            },
+            {
+              "id": "clay",
+              "label": {
+                "en": "Clay figure",
+                "hi": "मिट्टी की मूरत",
+                "my": "ရွှံ့ရုပ်"
+              },
+              "phrase": {
+                "en": "a clay figure",
+                "hi": "मिट्टी की मूरत",
+                "my": "ရွှံ့ရုပ်"
+              },
+              "value": "a small clay figure, soft light",
+              "cover": {
+                "url": "https://api.batiyao.com/looks/me-as/clay.webp",
+                "mime_type": "image/webp",
+                "bytes": 38000
+              }
+            },
+            {
+              "id": "sticker",
+              "label": {
+                "en": "Chat sticker",
+                "hi": "चैट स्टिकर",
+                "my": "စတစ်ကာ"
+              },
+              "value": "a round chat sticker with a thick white outline",
+              "cover": {
+                "url": "https://api.batiyao.com/looks/me-as/sticker.webp",
+                "mime_type": "image/webp",
+                "bytes": 22000
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "make",
+      "kind": "image.edit",
+      "inputs": {
+        "images": [
+          {
+            "slot": "photo"
+          }
+        ],
+        "operation": "restyle",
+        "prompt": {
+          "text": "Turn this photo into {style}. Keep the same face, hair and smile. Plain background, no lettering."
+        }
+      }
+    }
+  ],
+  "made_from": {
+    "photo": {
+      "url": "https://api.batiyao.com/looks/me-as/before.jpg",
+      "mime_type": "image/jpeg",
+      "bytes": 180000
+    }
+  },
+  "output": {
+    "mime_types": [
+      "image/png",
+      "image/jpeg"
+    ]
+  },
+  "cover": {
+    "url": "https://api.batiyao.com/looks/me-as/cover.webp",
+    "mime_type": "image/webp",
+    "bytes": 41000
+  },
+  "preview": {
+    "url": "https://api.batiyao.com/looks/me-as/cover.webp",
+    "mime_type": "image/webp",
+    "bytes": 41000
+  },
+  "fee_millis": 0,
+  "music": {
+    "source": "none"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/card/chips": [
+      "name"
+    ]
+  },
+  "error": "chips are for a look"
+}

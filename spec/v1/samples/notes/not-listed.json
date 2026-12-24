@@ -1,0 +1,269 @@
+{
+  "about": "Tools that don't fit: one lacks a required input, one requires an input its kind doesn't always send, one is a kind Batiyao doesn't know, and a template tool without its card. about.problem says why, in the checker's words. No input notes follow: no tool of those kinds is listed.",
+  "notes": [
+    {
+      "about": {
+        "problem": "…"
+      },
+      "code": "TOOL_NOT_LISTED",
+      "kind": "video.generate",
+      "level": "act",
+      "model": "m1",
+      "tool": "a/generate"
+    },
+    {
+      "about": {
+        "problem": "…"
+      },
+      "code": "TOOL_NOT_LISTED",
+      "kind": "video.animate",
+      "level": "act",
+      "model": "m2",
+      "tool": "b/animate"
+    },
+    {
+      "about": {
+        "problem": "…"
+      },
+      "code": "TOOL_NOT_LISTED",
+      "kind": "video.dance",
+      "level": "act",
+      "model": "m3",
+      "tool": "c/dance"
+    },
+    {
+      "about": {
+        "problem": "…"
+      },
+      "code": "TOOL_NOT_LISTED",
+      "kind": "template",
+      "level": "act",
+      "model": "tpl_example",
+      "tool": "d/card"
+    }
+  ],
+  "tools": [
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "enum": [
+              5,
+              10,
+              15
+            ],
+            "type": "integer",
+            "x-batiyao-narrowable": true
+          },
+          "prompt": {
+            "description": "What the person asked for, in their own words.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reference_images": {
+            "description": "Since 1.5. The pictures guide who or what appears: a likeness inside the scene is the point, but the video doesn't open or close on a reference used unchanged. Optional for tools: a tool lists it only if it takes it, and may give it a lower maxItems (at least 1).",
+            "items": {
+              "additionalProperties": false,
+              "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB.",
+              "properties": {
+                "data": {
+                  "contentEncoding": "base64",
+                  "type": "string"
+                },
+                "mime_type": {
+                  "enum": [
+                    "image/png",
+                    "image/jpeg",
+                    "image/webp"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 120,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "data",
+                "mime_type"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array",
+            "x-batiyao-optional": true,
+            "x-batiyao-other-names": [
+              "references",
+              "reference",
+              "reference_image",
+              "ref_images",
+              "subject_images",
+              "subject_reference",
+              "character_images",
+              "input_images",
+              "images"
+            ]
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prompt",
+          "duration_s"
+        ],
+        "type": "object"
+      },
+      "kind": "video.generate",
+      "model": "m1",
+      "name": "a/generate"
+    },
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "if": {
+          "required": [
+            "end_image"
+          ]
+        },
+        "properties": {
+          "duration_s": {
+            "enum": [
+              5,
+              10,
+              15
+            ],
+            "type": "integer",
+            "x-batiyao-narrowable": true
+          },
+          "end_image": {
+            "additionalProperties": false,
+            "description": "Since 1.4. The video's literal last frame: it opens on image and closes on this picture itself. A picture of another shape is fitted inside the frame, keeping its shape (letterbox or pad, never stretch); the frame is judged after fitting. With end_image, frame is first or left out. Optional for tools: a tool lists it in its inputSchema only if it takes it.",
+            "properties": {
+              "data": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mime_type": {
+                "enum": [
+                  "image/png",
+                  "image/jpeg",
+                  "image/webp"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "mime_type"
+            ],
+            "type": "object",
+            "x-batiyao-optional": true,
+            "x-batiyao-other-names": [
+              "last_image",
+              "last_frame",
+              "last_frame_image",
+              "end_frame",
+              "final_image",
+              "final_frame",
+              "tail_image",
+              "image_tail"
+            ]
+          },
+          "frame": {
+            "default": "first",
+            "description": "Which frame image is: first (the video opens on it) or last (it closes on it). With end_image, only first.",
+            "enum": [
+              "first",
+              "last"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "additionalProperties": false,
+            "description": "The video's literal first frame (its last, with frame last): the video opens (or closes) on this picture itself, not on a new shot of who or what is in it.",
+            "properties": {
+              "data": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mime_type": {
+                "enum": [
+                  "image/png",
+                  "image/jpeg",
+                  "image/webp"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "mime_type"
+            ],
+            "type": "object"
+          },
+          "motion": {
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What the person asked for, in their own words.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image",
+          "prompt",
+          "duration_s",
+          "motion"
+        ],
+        "then": {
+          "properties": {
+            "frame": {
+              "const": "first"
+            }
+          }
+        },
+        "type": "object"
+      },
+      "kind": "video.animate",
+      "model": "m2",
+      "name": "b/animate"
+    },
+    {
+      "input_schema": {
+        "type": "object"
+      },
+      "kind": "video.dance",
+      "model": "m3",
+      "name": "c/dance"
+    },
+    {
+      "input_schema": {
+        "type": "object"
+      },
+      "kind": "template",
+      "model": "tpl_example",
+      "name": "d/card"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "base": "look-make-it-move",
+  "set": {
+    "/card/made_from/music": "soft"
+  },
+  "error": "made_from gives music, which isn't a slot"
+}

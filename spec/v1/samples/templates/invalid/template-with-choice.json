@@ -1,0 +1,33 @@
+{
+  "base": "diwali-lamps-ai",
+  "set": {
+    "/card/slots/properties/mood": {
+      "type": "string",
+      "enum": [
+        "calm",
+        "joyful"
+      ],
+      "x-batiyao-slot": {
+        "type": "Choice",
+        "label": {
+          "en": "Mood"
+        },
+        "choices": [
+          {
+            "id": "calm",
+            "label": {
+              "en": "Calm"
+            }
+          },
+          {
+            "id": "joyful",
+            "label": {
+              "en": "Joyful"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "error": "a Choice slot is for a look"
+}

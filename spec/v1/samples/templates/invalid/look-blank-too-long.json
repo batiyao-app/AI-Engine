@@ -1,0 +1,7 @@
+{
+  "base": "look-short-scene",
+  "set": {
+    "/card/slots/properties/words/maxLength": 1990
+  },
+  "error": "with every blank at its longest"
+}

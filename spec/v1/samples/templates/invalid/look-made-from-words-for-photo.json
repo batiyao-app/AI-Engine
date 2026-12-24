@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/made_from/photo": "a smiling woman"
+  },
+  "error": "photo is a ImageRef, so made_from gives a file, not words"
+}

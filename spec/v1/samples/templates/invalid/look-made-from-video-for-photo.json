@@ -1,0 +1,11 @@
+{
+  "base": "look-make-it-move",
+  "set": {
+    "/card/made_from/photo": {
+      "url": "https://api.batiyao.com/looks/make-it-move/before.mp4",
+      "mime_type": "video/mp4",
+      "bytes": 300000
+    }
+  },
+  "error": "photo is a ImageRef; made_from gives a video/mp4"
+}

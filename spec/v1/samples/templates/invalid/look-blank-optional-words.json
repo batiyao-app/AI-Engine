@@ -1,0 +1,7 @@
+{
+  "base": "look-short-scene",
+  "set": {
+    "/card/slots/required": []
+  },
+  "error": "slot words may be left out, so it can't be a blank in the words"
+}

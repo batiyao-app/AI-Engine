@@ -1,0 +1,12 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/style/x-batiyao-slot/choices/1/id": "cartoon",
+    "/card/slots/properties/style/enum": [
+      "cartoon",
+      "cartoon",
+      "sticker"
+    ]
+  },
+  "error": "has two choices called cartoon"
+}

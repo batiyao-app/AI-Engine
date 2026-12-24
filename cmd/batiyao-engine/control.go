@@ -30,6 +30,7 @@ import (
 	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
 	"github.com/batiyao-app/AI-Engine/engine"
 	"github.com/batiyao-app/AI-Engine/protocol"
+	"github.com/batiyao-app/AI-Engine/spec"
 )
 
 const (
@@ -944,7 +945,7 @@ func (c *control) selftest(w http.ResponseWriter, r *http.Request) {
 	if cur := c.cur.Load(); cur != nil {
 		defer cur.Hold(r.Context(), s.say)()
 	}
-	reports, cases, err := e.SelfTestEach(r.Context(), srv, in.Server, func(line string) {
+	reports, cases, notes, err := e.SelfTestEach(r.Context(), srv, in.Server, func(line string) {
 		if !strings.HasPrefix(line, "Trying ") {
 			s.say(line)
 		}
@@ -976,5 +977,8 @@ func (c *control) selftest(w http.ResponseWriter, r *http.Request) {
 	if cases == nil {
 		cases = []engine.CaseReport{}
 	}
-	s.event("done", map[string]any{"ok": all, "passed": passed, "total": len(cases), "tools": reports, "cases": cases})
+	if notes == nil {
+		notes = []spec.ListingNote{}
+	}
+	s.event("done", map[string]any{"ok": all, "passed": passed, "total": len(cases), "tools": reports, "cases": cases, "notes": notes})
 }

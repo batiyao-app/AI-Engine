@@ -28,7 +28,8 @@ func TestTemplateSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	audience := map[string]string{"diwali-lamps": "all", "diwali-lamps-ai": "adults", "birthday-balloons": "all", "kite-festival": "adults", "rangoli-face-low": "adults", "good-morning-top": "adults", "rangoli-layout": "adults"}
+	audience := map[string]string{"diwali-lamps": "all", "diwali-lamps-ai": "adults", "birthday-balloons": "all", "kite-festival": "adults", "rangoli-face-low": "adults", "good-morning-top": "adults", "rangoli-layout": "adults",
+		"look-me-as": "adults", "look-short-scene": "adults", "look-make-it-move": "adults", "look-festival-greeting": "adults"}
 	for base, want := range audience {
 		card, layout := templateSample(t, base)
 		if err := s.CheckTemplate(card); err != nil {
@@ -201,7 +202,7 @@ func TestTemplateInvalidSamples(t *testing.T) {
 			layout, _ = json.Marshal(doc["layout"])
 			if strings.Contains(string(card), `"package"`) {
 				err = s.CheckTemplatePackage(card, layout)
-			} else if strings.HasPrefix(strings.Join(keys(bad.Set), ""), "/layout") {
+			} else {
 				err = s.CheckLayout(layout, card)
 			}
 		}
@@ -211,14 +212,6 @@ func TestTemplateInvalidSamples(t *testing.T) {
 			t.Errorf("%s: refused for %q, want %q", e.Name(), err, bad.Error)
 		}
 	}
-}
-
-func keys(m map[string]json.RawMessage) []string {
-	var out []string
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
 }
 
 // setPointer sets a JSON pointer's value; null removes it.

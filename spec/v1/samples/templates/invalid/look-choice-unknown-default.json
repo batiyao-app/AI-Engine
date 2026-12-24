@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/style/x-batiyao-slot/default": "anime"
+  },
+  "error": "its default is one of its choices' ids"
+}

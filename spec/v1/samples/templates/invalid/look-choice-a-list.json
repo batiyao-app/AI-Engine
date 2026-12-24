@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/style/type": "array"
+  },
+  "error": "so its type is string"
+}

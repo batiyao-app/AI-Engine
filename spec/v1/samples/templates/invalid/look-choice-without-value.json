@@ -1,0 +1,7 @@
+{
+  "base": "look-short-scene",
+  "set": {
+    "/card/slots/properties/length/x-batiyao-slot/choices/1/value": null
+  },
+  "error": "choice 10s of slot length has no value"
+}

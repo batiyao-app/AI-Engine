@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/style/x-batiyao-slot/choices/1/label/my": null
+  },
+  "error": "choice clay of slot style has no my"
+}

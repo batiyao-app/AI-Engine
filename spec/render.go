@@ -47,7 +47,8 @@ type renderSample struct {
 	card, layout []byte
 }
 
-// renderSamples are the valid sample templates that have a layout.
+// renderSamples are the valid sample templates that have a layout, looks
+// left out: the phone draws a look's words over its result (§162.9).
 func renderSamples() ([]renderSample, error) {
 	const dir = "v1/samples/templates/valid"
 	entries, err := fs.ReadDir(files, dir)
@@ -67,6 +68,12 @@ func renderSamples() ([]renderSample, error) {
 		c, err := files.ReadFile(path.Join(dir, name+".card.json"))
 		if err != nil {
 			return nil, fmt.Errorf("layout sample %s has no card", name)
+		}
+		var look struct {
+			Sentence json.RawMessage `json:"sentence"`
+		}
+		if json.Unmarshal(c, &look) == nil && look.Sentence != nil {
+			continue
 		}
 		out = append(out, renderSample{name: name, card: c, layout: l})
 	}

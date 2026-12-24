@@ -56,7 +56,17 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
         "mime_type"
       ],
       "type": "object",
-      "x-batiyao-optional": true
+      "x-batiyao-optional": true,
+      "x-batiyao-other-names": [
+        "last_image",
+        "last_frame",
+        "last_frame_image",
+        "end_frame",
+        "final_image",
+        "final_frame",
+        "tail_image",
+        "image_tail"
+      ]
     },
     "frame": {
       "default": "first",
@@ -123,6 +133,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
 ```
 
 **Optional inputs:** `end_image` (marked `"x-batiyao-optional": true`). Leave one out of your `inputSchema` if your model can't do it; Batiyao sends it only to tools that list it, and the example below shows them all.
+
+**Other names for `end_image`** (Tool Spec 1.15): `last_image`, `last_frame`, `last_frame_image`, `end_frame`, `final_image`, `final_frame`, `tail_image`, `image_tail`. Batiyao sends `end_image` only under its own name: if your tool takes the same thing under one of these, call it `end_image`.
 
 **Values you may narrow** (Tool Spec 1.8): `duration_s` (5, 10, 15). If your model can't do some of them, list only the ones it can in that input's `enum`; Batiyao sends you only requests with one of those, and `selftest` tries each one you list.
 

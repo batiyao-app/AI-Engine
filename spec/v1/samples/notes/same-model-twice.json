@@ -1,0 +1,167 @@
+{
+  "about": "Two image.generate tools with one model: the first is listed, the second gets the note. A third with another model is fine.",
+  "notes": [
+    {
+      "about": {
+        "listed": "comfy/draw"
+      },
+      "code": "SAME_MODEL_TWICE",
+      "kind": "image.generate",
+      "level": "act",
+      "model": "flux-dev",
+      "tool": "comfy/draw-fast"
+    }
+  ],
+  "tools": [
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "enum": [
+              "1:1",
+              "4:5",
+              "9:16",
+              "16:9"
+            ],
+            "type": "string",
+            "x-batiyao-narrowable": true
+          },
+          "count": {
+            "default": 1,
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "negative_prompt": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What the person asked for, in their own words.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "style": {
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "aspect_ratio"
+        ],
+        "type": "object"
+      },
+      "kind": "image.generate",
+      "model": "flux-dev",
+      "name": "comfy/draw"
+    },
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "enum": [
+              "1:1",
+              "4:5",
+              "9:16",
+              "16:9"
+            ],
+            "type": "string",
+            "x-batiyao-narrowable": true
+          },
+          "count": {
+            "default": 1,
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "negative_prompt": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What the person asked for, in their own words.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "style": {
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "aspect_ratio"
+        ],
+        "type": "object"
+      },
+      "kind": "image.generate",
+      "model": "flux-dev",
+      "name": "comfy/draw-fast"
+    },
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "enum": [
+              "1:1",
+              "4:5",
+              "9:16",
+              "16:9"
+            ],
+            "type": "string",
+            "x-batiyao-narrowable": true
+          },
+          "count": {
+            "default": 1,
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "negative_prompt": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What the person asked for, in their own words.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "style": {
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "aspect_ratio"
+        ],
+        "type": "object"
+      },
+      "kind": "image.generate",
+      "model": "sdxl",
+      "name": "comfy/draw-xl"
+    }
+  ]
+}

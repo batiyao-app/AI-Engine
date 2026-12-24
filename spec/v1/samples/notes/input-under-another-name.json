@@ -1,0 +1,289 @@
+{
+  "about": "No tool lists end_image; two have an input under one of its other names (compared without case, _ or -). One note per such tool, naming the input as the tool spells it.",
+  "notes": [
+    {
+      "about": {
+        "found": "last_image",
+        "input": "end_image"
+      },
+      "code": "INPUT_OTHER_NAME",
+      "kind": "video.animate",
+      "level": "advice",
+      "model": "my-flf-model",
+      "tool": "mm/animate"
+    },
+    {
+      "about": {
+        "found": "imageTail",
+        "input": "end_image"
+      },
+      "code": "INPUT_OTHER_NAME",
+      "kind": "video.animate",
+      "level": "advice",
+      "model": "my-other-model",
+      "tool": "kl/animate"
+    }
+  ],
+  "tools": [
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "if": {
+          "required": [
+            "end_image"
+          ]
+        },
+        "properties": {
+          "duration_s": {
+            "enum": [
+              5,
+              10,
+              15
+            ],
+            "type": "integer",
+            "x-batiyao-narrowable": true
+          },
+          "frame": {
+            "default": "first",
+            "description": "Which frame image is: first (the video opens on it) or last (it closes on it). With end_image, only first.",
+            "enum": [
+              "first",
+              "last"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "additionalProperties": false,
+            "description": "The video's literal first frame (its last, with frame last): the video opens (or closes) on this picture itself, not on a new shot of who or what is in it.",
+            "properties": {
+              "data": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mime_type": {
+                "enum": [
+                  "image/png",
+                  "image/jpeg",
+                  "image/webp"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "mime_type"
+            ],
+            "type": "object"
+          },
+          "last_image": {
+            "description": "a picture, inline",
+            "type": "object"
+          },
+          "prompt": {
+            "description": "What the person asked for, in their own words.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image",
+          "prompt",
+          "duration_s"
+        ],
+        "then": {
+          "properties": {
+            "frame": {
+              "const": "first"
+            }
+          }
+        },
+        "type": "object"
+      },
+      "kind": "video.animate",
+      "model": "my-flf-model",
+      "name": "mm/animate"
+    },
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "if": {
+          "required": [
+            "end_image"
+          ]
+        },
+        "properties": {
+          "duration_s": {
+            "enum": [
+              5,
+              10,
+              15
+            ],
+            "type": "integer",
+            "x-batiyao-narrowable": true
+          },
+          "frame": {
+            "default": "first",
+            "description": "Which frame image is: first (the video opens on it) or last (it closes on it). With end_image, only first.",
+            "enum": [
+              "first",
+              "last"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "additionalProperties": false,
+            "description": "The video's literal first frame (its last, with frame last): the video opens (or closes) on this picture itself, not on a new shot of who or what is in it.",
+            "properties": {
+              "data": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mime_type": {
+                "enum": [
+                  "image/png",
+                  "image/jpeg",
+                  "image/webp"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "mime_type"
+            ],
+            "type": "object"
+          },
+          "imageTail": {
+            "description": "a picture, inline",
+            "type": "object"
+          },
+          "prompt": {
+            "description": "What the person asked for, in their own words.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image",
+          "prompt",
+          "duration_s"
+        ],
+        "then": {
+          "properties": {
+            "frame": {
+              "const": "first"
+            }
+          }
+        },
+        "type": "object"
+      },
+      "kind": "video.animate",
+      "model": "my-other-model",
+      "name": "kl/animate"
+    },
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "if": {
+          "required": [
+            "end_image"
+          ]
+        },
+        "properties": {
+          "duration_s": {
+            "enum": [
+              5,
+              10,
+              15
+            ],
+            "type": "integer",
+            "x-batiyao-narrowable": true
+          },
+          "frame": {
+            "default": "first",
+            "description": "Which frame image is: first (the video opens on it) or last (it closes on it). With end_image, only first.",
+            "enum": [
+              "first",
+              "last"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "additionalProperties": false,
+            "description": "The video's literal first frame (its last, with frame last): the video opens (or closes) on this picture itself, not on a new shot of who or what is in it.",
+            "properties": {
+              "data": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mime_type": {
+                "enum": [
+                  "image/png",
+                  "image/jpeg",
+                  "image/webp"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "mime_type"
+            ],
+            "type": "object"
+          },
+          "prompt": {
+            "description": "What the person asked for, in their own words.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image",
+          "prompt",
+          "duration_s"
+        ],
+        "then": {
+          "properties": {
+            "frame": {
+              "const": "first"
+            }
+          }
+        },
+        "type": "object"
+      },
+      "kind": "video.animate",
+      "model": "plain-i2v",
+      "name": "plain/animate"
+    }
+  ]
+}

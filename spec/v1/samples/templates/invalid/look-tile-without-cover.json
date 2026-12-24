@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/style/x-batiyao-slot/choices/2/cover": null
+  },
+  "error": "every choice has a cover; sticker has none"
+}

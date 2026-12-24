@@ -1,0 +1,7 @@
+{
+  "base": "look-make-it-move",
+  "set": {
+    "/card/made_from/motion": "rain"
+  },
+  "error": "motion is \"rain\", which isn't one of its choices"
+}

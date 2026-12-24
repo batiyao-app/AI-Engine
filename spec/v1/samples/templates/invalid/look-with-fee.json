@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/fee_millis": 500
+  },
+  "error": "a look Batiyao offers has no fee"
+}

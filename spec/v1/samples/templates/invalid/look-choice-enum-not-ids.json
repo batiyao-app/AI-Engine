@@ -1,0 +1,11 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/style/enum": [
+      "cartoon",
+      "sticker",
+      "clay"
+    ]
+  },
+  "error": "its enum is its choices' ids in order"
+}

@@ -1,0 +1,12 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/style/x-batiyao-slot/choices/0/cover": {
+      "file": "cartoon.webp",
+      "mime_type": "image/webp",
+      "bytes": 41000,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "error": "a look Batiyao hosts gives its cover of choice style/cartoon at Batiyao's URL"
+}

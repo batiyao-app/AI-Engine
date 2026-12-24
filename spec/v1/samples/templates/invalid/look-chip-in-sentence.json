@@ -1,0 +1,9 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/chips": [
+      "style"
+    ]
+  },
+  "error": "style is a chip, so it isn't in the sentence"
+}

@@ -71,6 +71,22 @@
       "$ref": "#/$defs/LangText",
       "description": "Per language."
     },
+    "sentence": {
+      "$ref": "#/$defs/Sentence"
+    },
+    "chips": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/SlotKey"
+      },
+      "description": "Since 1.15, for a look (a card with sentence, PLATFORM_REQUIREMENTS §162). Slots that aren't in the sentence, in order, shown as small buttons under it (a length, a shape)."
+    },
+    "tiles": {
+      "$ref": "#/$defs/SlotKey",
+      "description": "Since 1.15, for a look (a card with sentence, PLATFORM_REQUIREMENTS §162). The key of one Choice slot: each of its choices gets a tile of its own in the gallery (its label, cover and preview), so every one of them has a cover. Tapping a tile opens the look with that choice set. Without tiles the look has one tile."
+    },
     "language": {
       "type": "string",
       "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
@@ -142,13 +158,14 @@
       },
       "description": "Engine requests the phone runs one at a time, each at its own price, before drawing the layout. A template Batiyao hosts, or a supplier's template with a layout (since 1.12). None: the zero-step case."
     },
+    "made_from": {
+      "$ref": "#/$defs/MadeFrom"
+    },
     "output": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "mime_types",
-        "width",
-        "height"
+        "mime_types"
       ],
       "properties": {
         "mime_types": {
@@ -180,7 +197,7 @@
           "maximum": 90
         }
       },
-      "description": "A video is 720 by 1280 with max_seconds and may also list the picture types of its picture version; a picture states its own size, at most 2048 on the long side."
+      "description": "A video is 720 by 1280 with max_seconds and may also list the picture types of its picture version; a picture states its own size, at most 2048 on the long side. width and height are required, except on a look with a step and no layout (since 1.15): its result has the shape and length that were asked for, so it may leave out width, height and max_seconds."
     },
     "cover": {
       "$ref": "#/$defs/Plate",
@@ -193,7 +210,7 @@
           ]
         }
       },
-      "description": "A clean plate, always a picture (PNG, JPEG or WebP): the design without the person's photo or name, at the layout's still_at_ms (a supplier's template: its own clean frame, at its overlay's at_ms if it has one, with no default words). Free to see. At most 100 KB. A supplier's template names it as a file its tool serves (since 1.10); a template Batiyao hosts gives Batiyao's URL."
+      "description": "A clean plate, always a picture (PNG, JPEG or WebP): the design without the person's photo or name, at the layout's still_at_ms (a supplier's template: its own clean frame, at its overlay's at_ms if it has one, with no default words). A look's cover (since 1.15) is a finished result instead; for a video look, a frame of its preview. Free to see. At most 100 KB. A supplier's template names it as a file its tool serves (since 1.10); a template Batiyao hosts gives Batiyao's URL."
     },
     "preview": {
       "$ref": "#/$defs/Plate",
@@ -279,6 +296,31 @@
       "description": "Since 1.12, a supplier's template with a layout: layout.json and every file the layout names (background, music, pictures), nothing else, at most 10 MB in all. Fonts are Batiyao's shared fonts by id, never package files. Batiyao fetches each through the engine and keeps its own copy."
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "sentence",
+          "steps"
+        ],
+        "not": {
+          "required": [
+            "layout"
+          ]
+        }
+      },
+      "else": {
+        "properties": {
+          "output": {
+            "required": [
+              "width",
+              "height"
+            ]
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "TemplateId": {
       "type": "string",
@@ -378,7 +420,7 @@
         "type",
         "x-batiyao-slot"
       ],
-      "description": "A JSON Schema for one input: the common type x-batiyao-slot names (its schema as a capability page publishes it), or a list of it (type array, with minItems and maxItems).",
+      "description": "A JSON Schema for one input: the common type x-batiyao-slot names (its schema as a capability page publishes it), or a list of it (type array, with minItems and maxItems). A Choice slot (since 1.15, in a look) is a string whose enum is its choices' ids.",
       "properties": {
         "type": {
           "enum": [
@@ -409,14 +451,15 @@
                 "ImageRef",
                 "Prompt",
                 "AudioRef",
-                "VideoRef"
+                "VideoRef",
+                "Choice"
               ]
             },
             "label": {
               "$ref": "#/$defs/LangTitle"
             },
             "default": {
-              "description": "profile_photo (an ImageRef: the person's profile photo), profile_name (a Prompt: their name), or, for editable words (a Prompt), the words per language.",
+              "description": "profile_photo (an ImageRef: the person's profile photo), profile_name (a Prompt: their name), for editable words (a Prompt) the words per language, or for a Choice (since 1.15) the id of the choice that is set until the person picks (else the first).",
               "anyOf": [
                 {
                   "enum": [
@@ -426,8 +469,20 @@
                 },
                 {
                   "$ref": "#/$defs/LangText"
+                },
+                {
+                  "$ref": "#/$defs/ChoiceId"
                 }
               ]
+            },
+            "choices": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 12,
+              "items": {
+                "$ref": "#/$defs/Choice"
+              },
+              "description": "Since 1.15, a Choice slot's choices (2 to 12). The slot is {\"type\": \"string\", \"enum\": [the choices' ids, in order]}."
             }
           }
         }
@@ -470,6 +525,9 @@
         },
         {
           "$ref": "#/$defs/StepRef"
+        },
+        {
+          "$ref": "#/$defs/TextValue"
         },
         {
           "type": [
@@ -878,6 +936,140 @@
           "$ref": "#/$defs/PlateFile/properties/sha256"
         }
       }
+    },
+    "Sentence": {
+      "type": "object",
+      "required": [
+        "en"
+      ],
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400
+      },
+      "description": "Since 1.15, for a look (a card with sentence, PLATFORM_REQUIREMENTS §162). One sentence per language with {slot} blanks: what the person reads, never sent to a machine. en is always there; every other language it has is also in the title, the slot labels and the choices. Every slot is in every language's sentence exactly once, or in chips. At most 120 characters without the blanks, and at most 4 blanks."
+    },
+    "ChoiceId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+    },
+    "Choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label"
+      ],
+      "description": "Since 1.15. One choice of a Choice slot. The slot's value is the choice's id.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ChoiceId"
+        },
+        "label": {
+          "$ref": "#/$defs/LangTitle",
+          "description": "Its tile, per language."
+        },
+        "phrase": {
+          "$ref": "#/$defs/LangTitle",
+          "description": "How it reads inside the sentence (\"a cartoon\"). Without one the label is used."
+        },
+        "value": {
+          "description": "What goes to the machine: words for the prompt (up to 300 characters), or the exact value of an input (5 for duration_s, \"16:9\" for aspect_ratio). Every choice of a slot a step uses has one.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "cover": {
+          "$ref": "#/$defs/Plate",
+          "properties": {
+            "mime_type": {
+              "enum": [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+              ]
+            },
+            "bytes": {
+              "maximum": 102400
+            }
+          },
+          "description": "A finished result with this choice, as the look's cover is. May be left out where the choices don't look different (a length, a shape), except on the slot tiles names."
+        },
+        "preview": {
+          "$ref": "#/$defs/Plate",
+          "properties": {
+            "mime_type": {
+              "const": "video/mp4"
+            }
+          },
+          "description": "For a video look: a 3 to 6 s loop without sound with this choice, as the look's preview is."
+        }
+      }
+    },
+    "TextValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "description": "Since 1.15, in a look: fixed words with {slot} blanks, filled in one pass (braces in the person's own words stay as they typed them). Only Prompt slots that are required or have a default, and Choice slots whose values are words. Filled with every blank at its longest, it stays within the input's limit.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
+    "MadeFromFile": {
+      "$ref": "#/$defs/Plate",
+      "properties": {
+        "bytes": {
+          "maximum": 409600
+        }
+      },
+      "description": "A picture (or other file) an example was made from: Batiyao's URL, or a file a supplier's tool serves. A picture is at most 400 KB, 1,280 on its long side."
+    },
+    "MadeFrom": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/SlotKey"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MadeFromFile"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/$defs/MadeFromFile"
+            }
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        ]
+      },
+      "description": "Since 1.15, for a look (a card with sentence, PLATFORM_REQUIREMENTS §162). What the example (the cover) was made from, by slot: a file, a list of files, the words, or a choice's id. Batiyao's test runs use the same inputs, so every required slot without a default is here. The people in it are invented."
     }
   }
 }

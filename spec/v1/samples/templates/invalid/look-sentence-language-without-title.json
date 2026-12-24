@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/title/hi": null
+  },
+  "error": "the title has no hi"
+}

@@ -31,6 +31,9 @@ type KindDoc struct {
 	// OptionalInputs are the inputs a tool may leave out of its
 	// inputSchema; Batiyao sends one only to tools that list it.
 	OptionalInputs []string `json:"optional_inputs,omitempty"`
+	// OtherNames are, for an optional input, names tools often give the
+	// same thing (since 1.15). Batiyao never sends the input under one.
+	OtherNames map[string][]string `json:"other_names,omitempty"`
 }
 
 // fileKinds are the $defs that are files, and the types each allows.
@@ -80,7 +83,7 @@ func (s *Spec) kindDoc(kind string, mcp bool) (*KindDoc, error) {
 	}
 	b, _ := json.Marshal(in)
 	return &KindDoc{Kind: kind, Family: k.Family, Description: doc.Description, PriceUnit: k.PriceUnit,
-		Since: doc.X.Since, Output: doc.X.Output, InputSchema: b, OptionalInputs: s.OptionalInputs(kind)}, nil
+		Since: doc.X.Since, Output: doc.X.Output, InputSchema: b, OptionalInputs: s.OptionalInputs(kind), OtherNames: s.otherNamesOf(kind)}, nil
 }
 
 func commonDefs() (map[string]any, error) {

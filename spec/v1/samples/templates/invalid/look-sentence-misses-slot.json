@@ -1,0 +1,7 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/sentence/en": "Turn {photo} into something new"
+  },
+  "error": "slot style is neither in it nor in chips"
+}
