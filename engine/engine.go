@@ -562,6 +562,12 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		case protocol.FrameFile:
 			go e.file(sctx, f, send)
 		case protocol.FrameAck:
+			e.mu.Lock()
+			at, sent := e.sentAt[f.TaskID]
+			e.mu.Unlock()
+			if sent {
+				log.Printf("task %s: delivered (Batiyao acknowledged it %.1f s after it was sent)", f.TaskID, time.Since(at).Seconds())
+			}
 			e.purge(f.TaskID, send)
 		case protocol.FrameCancel:
 			// The person cancelled it: stop the call (Batiyao has already
@@ -1031,6 +1037,10 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		fail("UNSUPPORTED", OfflineMessage)
 		return
 	}
+	if f.Proof {
+		log.Printf("task %s: test run by Batiyao (%s, %s): not a person's request, never charged", f.TaskID, t.ID(), t.Kind)
+	}
+	start := time.Now()
 	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	e.mu.Lock()
 	e.inflight[f.TaskID] = cancel
@@ -1079,6 +1089,7 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		return
 	}
 	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: res, Signature: &sig})
+	log.Printf("task %s: %s on %s answered after %.1f s; result sent", f.TaskID, t.Kind, t.ID(), time.Since(start).Seconds())
 	e.mu.Lock()
 	if _, ok := e.inflight[f.TaskID]; ok {
 		e.sentAt[f.TaskID] = time.Now()

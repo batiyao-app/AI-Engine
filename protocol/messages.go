@@ -141,6 +141,13 @@ type Frame struct {
 	// base64) this engine will take. Batiyao sends nothing larger. Absent:
 	// 300 MB, or 1.2 GB from a build that reports 0.15.2 or later.
 	MaxCallBytes int64 `json:"max_call_bytes,omitempty"`
+	// Proof is, on task, a test run by Batiyao (PLATFORM_REQUIREMENTS
+	// §162.8): Batiyao making one of its looks to see that a model really
+	// makes it, never a person's request. It never counts against the
+	// machine and is never charged; the engine runs it like any call (one
+	// slot, cancellable, delivered before a stop, 15 minutes at most) and
+	// says so in its log. Older engines ignore it and just run the call.
+	Proof bool `json:"proof,omitempty"`
 	// ID, Tool, Data, MimeType and SHA256 are a file frame's: the
 	// request's id, the tool's id on this instance, the file's bytes, its
 	// type and its SHA-256 (lower-case hex). Name is the file's name.

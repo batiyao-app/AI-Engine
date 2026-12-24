@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -176,5 +177,59 @@ func TestUnackedResultIsForgotten(t *testing.T) {
 	e.purge("t2", nil)
 	if n := e.unfinished(); n != 0 || len(e.sentAt) != 0 {
 		t.Errorf("after the ack: %d unfinished, %d sent", n, len(e.sentAt))
+	}
+}
+
+// A test run by Batiyao (§162.8) is run like any call, and the log says
+// it is one; every answered task says when its result went out.
+func TestProofTaskRunsAndSaysSo(t *testing.T) {
+	mcp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			return
+		}
+		var m struct {
+			ID     *int   `json:"id"`
+			Method string `json:"method"`
+		}
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &m)
+		if m.ID == nil {
+			w.WriteHeader(202)
+			return
+		}
+		var result any = map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "w"}}
+		if m.Method == "tools/call" {
+			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": "hello"}}}
+		}
+		out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "result": result})
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(out)
+	}))
+	defer mcp.Close()
+	home := t.TempDir()
+	os.WriteFile(filepath.Join(home, "config.json"), []byte(fmt.Sprintf(`{"servers":[{"name":"s","url":%q}],"tools":[{"server":"s","name":"write","kind":"text.generate","model":"w-1"}]}`, mcp.URL)), 0o600)
+	e, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame protocol.Frame
+	if err := json.Unmarshal([]byte(`{"type":"task","task_id":"p1","proof":true,"request":{"name":"s/write","arguments":{"prompt":"hi"}}}`), &frame); err != nil || !frame.Proof {
+		t.Fatalf("proof frame: %+v, %v", frame, err)
+	}
+	var logged strings.Builder
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+	var sent []protocol.Frame
+	e.task(context.Background(), frame, func(f protocol.Frame) error { sent = append(sent, f); return nil })
+	if len(sent) != 1 || sent[0].Type != protocol.FrameResult {
+		t.Fatalf("sent %+v", sent)
+	}
+	for _, want := range []string{"task p1: test run by Batiyao (s/write, text.generate)", "task p1: text.generate on s/write answered after"} {
+		if !strings.Contains(logged.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, logged.String())
+		}
+	}
+	if e.unfinished() != 1 {
+		t.Errorf("the sent result isn't waiting for its ack")
 	}
 }
