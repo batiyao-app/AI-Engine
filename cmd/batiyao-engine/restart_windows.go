@@ -38,3 +38,7 @@ func restartProgram() error {
 	}
 	return errHandedOver
 }
+
+// reapInherited: Windows starts a new process to update, so nothing is
+// inherited.
+func reapInherited() int { return 0 }

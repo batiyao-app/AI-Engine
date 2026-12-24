@@ -29,3 +29,31 @@ func restartProgram() error {
 	}
 	return syscall.Exec(exe, os.Args, os.Environ())
 }
+
+// reapInherited clears what an earlier program in this same process left
+// behind. After an update the process becomes the new program (the same pid,
+// above), and servers the old one started but never waited for stay as
+// zombies, which the new program doesn't know about: 25 of them on one
+// Linux engine after updates from 0.23 (2026-12-24). Called at the start of
+// run, before this program starts anything of its own, so it waits for no
+// child of its own. Children still running are waited for when they end
+// (Linux; elsewhere they are left to the service manager). Returns how many
+// had already ended.
+func reapInherited() int {
+	n := 0
+	for {
+		var ws syscall.WaitStatus
+		pid, err := syscall.Wait4(-1, &ws, syscall.WNOHANG, nil)
+		if pid <= 0 || err != nil {
+			break
+		}
+		n++
+	}
+	for _, pid := range liveChildren() {
+		go func(pid int) {
+			var ws syscall.WaitStatus
+			_, _ = syscall.Wait4(pid, &ws, 0, nil)
+		}(pid)
+	}
+	return n
+}

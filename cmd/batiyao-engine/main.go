@@ -255,6 +255,9 @@ func main() {
 		}
 		fmt.Println(applied)
 	case "run":
+		if n := reapInherited(); n > 0 {
+			log.Printf("cleared %d servers an earlier version of the engine left behind", n)
+		}
 		args, auto := os.Args[2:], true
 		for len(args) > 0 {
 			switch {
