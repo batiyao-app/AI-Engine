@@ -175,6 +175,8 @@ func (c *control) routes() http.Handler {
 	m.HandleFunc("GET /v1/log", c.streamLog)
 	m.HandleFunc("POST /v1/hold", c.hold)
 	m.HandleFunc("POST /v1/selftest", c.selftest)
+	m.HandleFunc("GET /v1/notes", c.notes)
+	m.HandleFunc("PUT /v1/notes/{id}", c.setNote)
 	return m
 }
 
@@ -186,6 +188,54 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func fail(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+// notes is the last list of notes Batiyao sent about this machine's tools
+// (PLATFORM_REQUIREMENTS §161.5), as Batiyao sent each one, with when it
+// came; "notes" is empty and "received_at" absent before the first.
+func (c *control) notes(w http.ResponseWriter, r *http.Request) {
+	e, err := c.fresh()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	n, err := e.Notes()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	out := map[string]any{"notes": []json.RawMessage{}}
+	if n != nil {
+		out["notes"], out["received_at"] = n.Notes, n.ReceivedAt
+	}
+	writeJSON(w, 200, out)
+}
+
+// setNote dismisses an open note: {"state": "dismissed"}, the only state
+// the engine may set. The running engine tells Batiyao (note_state).
+func (c *control) setNote(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		State string `json:"state"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil || body.State != "dismissed" {
+		fail(w, 400, `send {"state": "dismissed"}: a note is opened again on Batiyao`)
+		return
+	}
+	e := c.cur.Load()
+	if e == nil {
+		fail(w, http.StatusServiceUnavailable, "starting")
+		return
+	}
+	switch err := e.DismissNote(r.PathValue("id")); {
+	case errors.Is(err, engine.ErrUnknownNote):
+		fail(w, 404, err.Error())
+	case errors.Is(err, engine.ErrNotConnected):
+		fail(w, 409, err.Error())
+	case err != nil:
+		fail(w, 500, err.Error())
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // fresh opens the engine anew for a change, the way a separate command

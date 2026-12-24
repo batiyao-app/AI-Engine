@@ -90,7 +90,9 @@ type Engine struct {
 	// throw away a server nearly loaded. closeClients ends it.
 	startCtx  context.Context
 	startStop context.CancelFunc
-	dropConn  func() // ends the current connection to Batiyao
+	dropConn  func()                     // ends the current connection to Batiyao
+	sendFrame func(protocol.Frame) error // sends on the current connection; nil between connections
+	notesMu   sync.Mutex                 // the kept list of Batiyao's notes (notes.json)
 	// drainConn drains and ends the current connection for a hold (Hold;
 	// the holds themselves are the process's, machineHolds).
 	holdMu    sync.Mutex
@@ -482,7 +484,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return err
 	}
 	gen := OfferGen() // before the tools are read: a later change reconnects
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash(), MaxCallBytes: maxCall}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash(), MaxCallBytes: maxCall, Notes: json.RawMessage("1")}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame
@@ -493,6 +495,14 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return refusal(welcome)
 	}
 	log.Printf("connected to Batiyao as %s", welcome.Name)
+	e.mu.Lock()
+	e.sendFrame = send
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		e.sendFrame = nil
+		e.mu.Unlock()
+	}()
 	e.welcomed.Store(gen)
 	e.state.Store(StateConnected)
 	defer e.state.Store(StateConnecting)
@@ -565,10 +575,15 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 			e.mu.Lock()
 			at, sent := e.sentAt[f.TaskID]
 			e.mu.Unlock()
-			if sent {
+			switch {
+			case f.Rejected != "":
+				log.Printf("task %s: Batiyao rejected its result (%s); see batiyao-engine notes", f.TaskID, f.Rejected)
+			case sent:
 				log.Printf("task %s: delivered (Batiyao acknowledged it %.1f s after it was sent)", f.TaskID, time.Since(at).Seconds())
 			}
 			e.purge(f.TaskID, send)
+		case protocol.FrameNotes:
+			e.receiveNotes(f.Notes)
 		case protocol.FrameCancel:
 			// The person cancelled it: stop the call (Batiyao has already
 			// ended the task, so its answer is not sent).

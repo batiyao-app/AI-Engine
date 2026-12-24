@@ -65,6 +65,8 @@ const usage = `usage:
                                         its limit, every frame), checked as Batiyao checks results;
                                         run it before you add: a server not added yet isn't enrolled
   batiyao-engine list                   the servers and tools enrolled
+  batiyao-engine notes [--json]         what Batiyao told this machine about its tools, as last sent (0.26.0)
+  batiyao-engine notes dismiss <id>     dismiss one (open it again on Batiyao)
   batiyao-engine pause <server>         stop offering a server's tools, keeping its setup (0.24.0)
   batiyao-engine resume <server>        offer them again (no new check)
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in;
@@ -184,6 +186,8 @@ func main() {
 		fmt.Println(applied)
 	case "selftest":
 		selftest(ctx, e, os.Args[2:])
+	case "notes":
+		notesCommand(ctx, e, os.Args[2:])
 	case "check":
 		reports, err := e.Check(ctx, say)
 		if err != nil {
@@ -571,7 +575,8 @@ func printNotes(notes []spec.ListingNote) {
 			}
 		}
 	}
-	fmt.Println("  (Advice only: Batiyao lists and chooses tools the same either way.)")
+	fmt.Println("  (Advice only: Batiyao lists and chooses tools the same either way.")
+	fmt.Println("  Each one and how to fix it: https://developer.batiyao.com/ai-engine/notes)")
 }
 
 func printReports(reports []engine.ToolReport) int {

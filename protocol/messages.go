@@ -107,6 +107,15 @@ const (
 	FrameFile = "file"
 	FramePing = "ping"
 	FramePong = "pong"
+	// FrameNotes (PLATFORM_REQUIREMENTS §161.5): Batiyao → engine
+	// {"type": "notes", "notes": [...]}, the machine's whole open list of
+	// notes about its tools, after welcome and when it changes, only to an
+	// engine whose hello says "notes": 1. The frame has only type and notes
+	// at its top level, for good.
+	FrameNotes = "notes"
+	// FrameNoteState: engine → Batiyao {"type": "note_state", "id", "state":
+	// "dismissed"}, the machine's owner dismissing a note on the machine.
+	FrameNoteState = "note_state"
 )
 
 // Frame is one message on the connection.
@@ -156,6 +165,15 @@ type Frame struct {
 	Data     []byte `json:"data,omitempty"`
 	MimeType string `json:"mime_type,omitempty"`
 	SHA256   string `json:"sha256,omitempty"`
+	// Notes is 1 in a hello from an engine that reads notes, and the list
+	// in a notes frame (§161.5), kept as it came.
+	Notes json.RawMessage `json:"notes,omitempty"`
+	// State is a note_state frame's: "dismissed".
+	State string `json:"state,omitempty"`
+	// Rejected, in an ack, is why Batiyao rejected the result it
+	// acknowledges, as a code (§161.3 B: bad_signature, not_a_tool_result,
+	// no_text, file_count, file_type, stem_missing, template_output).
+	Rejected string `json:"rejected,omitempty"`
 }
 
 // FileData carries one result file's bytes on the connection.

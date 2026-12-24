@@ -657,6 +657,25 @@ They are advice only: Batiyao lists and chooses tools the same either way.
 `selftest --json` writes one `note` line for each (`code`, `level`, `kind`,
 `model`, `tool`, `about`, `text`) before `done`.
 
+**Batiyao's notes on the machine** (engine 0.26.0 and later). Once the
+machine is online, Batiyao keeps its own list of notes about its tools:
+the listing notes above, and notes about its jobs, such as a result it
+rejected and why, or the machine sitting out. You see them in the Batiyao
+apps and on batiyao.com (Settings → AI engines), and on a machine with no
+screen:
+- `batiyao-engine notes` lists them, `act` first, each with a link to how to
+  fix it. It shows the last list Batiyao sent, with its time, so it works
+  offline. `--json` gives the list as Batiyao sent it.
+- `batiyao-engine notes dismiss <id>` dismisses one. It stays dismissed, and
+  you can open it again in the apps or on batiyao.com.
+- The engine logs each new note once, and logs the reason when Batiyao
+  rejects a result: "task …: Batiyao rejected its result (file_type)". The
+  reasons are `bad_signature`, `not_a_tool_result`, `no_text`, `file_count`,
+  `file_type`, `stem_missing` and `template_output`.
+
+Each code and how to fix it is explained at
+https://developer.batiyao.com/ai-engine/notes.
+
 While selftest runs, this machine's running engine pauses Batiyao's
 requests (engine 0.21.0 and later): it tells Batiyao it is draining,
 finishes what it is running (its results delivered and acknowledged), and

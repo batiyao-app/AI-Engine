@@ -311,6 +311,25 @@ One self-test runs at a time; a second waits for the first. From 0.24.0 the
 pause outlasts the engine reopening (a change to its tools, or an app
 opening or closing what it holds).
 
+### `GET /v1/notes` (from 0.26.0)
+
+The notes Batiyao last sent about this machine's tools (PLATFORM_REQUIREMENTS
+§161.5), kept by the engine, so it answers offline too:
+`{"received_at": "2026-12-24T15:46:00Z", "notes": [...]}`. Each note is as
+Batiyao sent it: `{id, code, level, state, kind, model, tool, about, text,
+more, since, last_at}`, with `kind`, `model` and `tool` absent for a note
+about the whole machine. Codes are only ever added: show `text` for one you
+don't know, and read a `level` you don't know as `info`. Before Batiyao has
+sent any, it is `{"notes": []}`, without `received_at`.
+
+### `PUT /v1/notes/{id}` (from 0.26.0)
+
+`{"state": "dismissed"}` dismisses an open note: the engine tells Batiyao
+and takes it off its list. That is the only state it sets (a note is opened
+again in the apps or on batiyao.com). `204` when done; `404` for an id not in
+the list; `409` when the engine isn't connected to Batiyao; `400` for any
+other body.
+
 ### `POST /v1/hold` (stream, from 0.21.0)
 
 Pauses Batiyao's requests to this engine for as long as the request stays
