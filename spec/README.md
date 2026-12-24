@@ -1,12 +1,12 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.15, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.16, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
 A request is `{"kind": "image.generate", "spec": "1.0", "inputs": {...}}`. Inputs are a closed set: anything not listed is refused. Files are always links Batiyao gives, on `https://api.batiyao.com/`, valid for 24 hours; they are the person's own prepared files (location removed and re-encoded on their device) or earlier results in the same request.
 
-Every kind also takes an optional `model` (since 1.1): the model to run, as an instance names it in its tools (for example `flux-2-klein-9b`). Batiyao then sends the request only to an instance offering that kind with that model; without it, any model offering the kind may run it.
+Every kind also takes an optional `model` (since 1.1): the model to run, as an instance names it in its tools (for example `flux-2-klein-9b`). Batiyao then sends the request only to an instance offering that kind with that model; without it, any model offering the kind may run it. It only chooses the tool: a tool's inputSchema leaves `model` out (the capability pages show it without), and the engine never passes it on.
 
 Versions only add: a new input or kind is a minor version (1.1); a breaking change is a new kind name.
 
@@ -23,7 +23,14 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 
 **List limits** (since 1.5). A tool may cap an optional list input by giving it a lower `maxItems` in its inputSchema (at least the list's `minItems`, at most the spec's `maxItems`). Batiyao sends it no more items than that. The first is `video.generate`'s `reference_images`.
 
-**Narrowed values** (since 1.8). An input marked `"x-batiyao-narrowable": true` is a set of values of which a tool may take only some: it gives the input a shorter `enum` in its inputSchema (at least one value, each one the spec's). Batiyao sends it only requests with one of those values. They are `duration_s` in `video.animate` and `video.generate`, and `aspect_ratio` in `image.generate`, `video.generate`, `video.motion` and `video.speak`; a model that makes 5-second clips lists `"enum": [5]`.
+**Narrowed values** (since 1.8). An input marked `"x-batiyao-narrowable": true` is a set of values of which a tool may take only some: it gives the input a shorter `enum` in its inputSchema (at least one value, each one the spec's). Batiyao sends it only requests with one of those values. They are `duration_s` in `video.animate` and `video.generate`, `aspect_ratio` in `image.generate`, `video.generate`, `video.motion` and `video.speak`, and since 1.16 `frame` in `video.animate`. A model that makes 5-second clips lists `"enum": [5]`. Only the `enum` narrows: the input's other keywords may stay as published or go, but a `default` is never changed.
+- **An input with a default** (`frame`: `first`) means its default when a request leaves it out, never an unknown value. So a narrowed one keeps its default in the enum: `"enum": ["last"]` is refused. A video.animate tool that can't close a video on the picture lists `"frame": {"type": "string", "enum": ["first"], "default": "first"}`, and should: otherwise Batiyao sends it `frame` last, which it can only answer `UNSUPPORTED`, and `selftest` fails. A model that can only close a video on the picture, never open on it, can't be a video.animate tool, since every request that leaves `frame` out asks it to open on the picture.
+- **Inputs without one:** `duration_s` and most `aspect_ratio`s are always sent. A left-out `aspect_ratio` (`video.motion`, `video.speak`) fits any tool.
+- **Trying it:** `add` sends a tool its sample with a value it lists. `selftest` sends each value it lists once, and each `frame` by name, never left out.
+- **Refused:** a tool that breaks these rules isn't enrolled (`add` says why) and isn't listed (`TOOL_NOT_LISTED`, with the same sentence).
+- **Versions:** Batiyao, once on 1.16, reads a narrowed `frame` from the tool's own schema whatever the engine's version. An engine with Tool Spec 1.16 (0.27.0 and later) also checks it and tries only the frames listed; an older one enrols it but its `selftest` still tries `last`.
+
+`Choices` gives what a tool narrowed, `Default` an input's default, and `Fits` refuses a request with a value the tool left out.
 
 ## Tool kinds
 
@@ -133,7 +140,7 @@ Animate the person's picture into a short video that opens on the picture itself
 | --- | --- | --- |
 | `image` | yes | picture file: the video's literal first frame (last, with `frame` last) |
 | `end_image` | no, optional for tools (1.4) | picture file: the video's literal last frame (another shape is fitted inside the frame, never stretched) |
-| `frame` | no | first, last (default "first"); only first with `end_image` |
+| `frame` | no | first, last (default "first"); only first with `end_image`; a tool may narrow it to first (1.16) |
 | `prompt` | yes | text, up to 2,000 characters |
 | `duration_s` | yes | 5, 10, 15 |
 | `seed` | no | whole number |

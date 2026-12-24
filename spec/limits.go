@@ -172,7 +172,15 @@ func (s *Spec) Fits(kind string, toolSchema, inputs json.RawMessage) error {
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		if v, ok := got[n]; ok && v != nil && !hasValue(choices[n], v) {
+		v, ok := got[n]
+		if !ok || v == nil {
+			// Left out, the input means its default (frame: first), which a
+			// narrowed tool always keeps; without one, any tool takes it.
+			if v, ok = s.Default(kind, n); !ok {
+				continue
+			}
+		}
+		if !hasValue(choices[n], v) {
 			return fmt.Errorf("this tool takes %s %s only; the request has %v", n, valuesText(choices[n]), v)
 		}
 	}

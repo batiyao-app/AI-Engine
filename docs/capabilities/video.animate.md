@@ -70,12 +70,13 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
     },
     "frame": {
       "default": "first",
-      "description": "Which frame image is: first (the video opens on it) or last (it closes on it). With end_image, only first.",
+      "description": "Which frame image is: first (the video opens on it) or last (it closes on it). With end_image, only first. A request that leaves it out means first. Since 1.16 a tool that can't close a video on the picture narrows it to [\"first\"]; a narrowed frame always keeps first.",
       "enum": [
         "first",
         "last"
       ],
-      "type": "string"
+      "type": "string",
+      "x-batiyao-narrowable": true
     },
     "image": {
       "additionalProperties": false,
@@ -136,7 +137,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
 
 **Other names for `end_image`** (Tool Spec 1.15): `last_image`, `last_frame`, `last_frame_image`, `end_frame`, `final_image`, `final_frame`, `tail_image`, `image_tail`. Batiyao sends `end_image` only under its own name: if your tool takes the same thing under one of these, call it `end_image`.
 
-**Values you may narrow** (Tool Spec 1.8): `duration_s` (5, 10, 15). If your model can't do some of them, list only the ones it can in that input's `enum`; Batiyao sends you only requests with one of those, and `selftest` tries each one you list.
+**Values you may narrow** (Tool Spec 1.8; `frame` 1.16): `duration_s` (5, 10, 15), `frame` (first, last). If your model can't do some of them, list only the ones it can in that input's `enum`; Batiyao sends you only requests with one of those, and `selftest` tries each one you list. Change only the `enum`. `frame` is different: a request that leaves it out means `first`, so a narrowed `frame` always keeps `first` (and its `default` stays `"first"` or goes). A model that can't close a video on the picture lists `"enum": ["first"]`; one that can only close a video on the picture can't be offered as video.animate.
 
 ## What to return
 

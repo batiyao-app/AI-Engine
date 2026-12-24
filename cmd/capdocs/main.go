@@ -165,7 +165,17 @@ func render(d *spec.KindDoc) string {
 		}
 	}
 	if len(values) > 0 {
-		fmt.Fprintf(&b, "**Values you may narrow** (Tool Spec 1.8): %s. If your model can't do some of them, list only the ones it can in that input's `enum`; Batiyao sends you only requests with one of those, and `selftest` tries each one you list.\n\n", strings.Join(values, ", "))
+		p, frame := narrow.Properties["frame"]
+		frame = frame && p.Narrowable
+		since := "Tool Spec 1.8"
+		if frame {
+			since += "; `frame` 1.16"
+		}
+		fmt.Fprintf(&b, "**Values you may narrow** (%s): %s. If your model can't do some of them, list only the ones it can in that input's `enum`; Batiyao sends you only requests with one of those, and `selftest` tries each one you list. Change only the `enum`.", since, strings.Join(values, ", "))
+		if frame {
+			b.WriteString(" `frame` is different: a request that leaves it out means `first`, so a narrowed `frame` always keeps `first` (and its `default` stays `\"first\"` or goes). A model that can't close a video on the picture lists `\"enum\": [\"first\"]`; one that can only close a video on the picture can't be offered as video.animate.")
+		}
+		b.WriteString("\n\n")
 	}
 	b.WriteString("## What to return\n\n")
 	switch {

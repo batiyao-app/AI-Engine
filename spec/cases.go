@@ -45,6 +45,13 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 		optSets = append(optSets, takes)
 	}
 	frames := s.enumOf(kind, "frame")
+	if ch, ok := s.Choices(kind, toolSchema)["frame"]; ok {
+		// A tool that narrows frame (1.16) is tried only with its frames.
+		frames = frames[:0:0]
+		for _, f := range ch {
+			frames = append(frames, fmt.Sprint(f))
+		}
+	}
 	var out []Case
 	seen := map[string]bool{}
 	for _, set := range optSets {
@@ -125,7 +132,7 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 			}
 			in[name] = v
 			label := fmt.Sprintf("%s %v", name, v)
-			if len(frames) > 0 {
+			if len(frames) > 0 && name != "frame" {
 				in["frame"] = frames[0]
 			}
 			req, _ := json.Marshal(map[string]any{"kind": kind, "spec": Version, "inputs": in})

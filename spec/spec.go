@@ -36,8 +36,10 @@ import (
 // layer say people using the template may change its colour (recolor);
 // 1.15 adds looks (a card's sentence, chips, tiles and made_from, Choice
 // slots, a step's words with blanks: LookRequest) and other names for
-// optional inputs (x-batiyao-other-names: ListingNotes).
-const Version = "1.15"
+// optional inputs (x-batiyao-other-names: ListingNotes); 1.16 lets a
+// video.animate tool narrow frame to first (a narrowable input with a
+// default keeps it: a request that leaves the input out means it).
+const Version = "1.16"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
@@ -72,6 +74,7 @@ type Spec struct {
 	others   map[string]map[string][]string // kind: an optional input's other names
 	lists    map[string]map[string]list     // kind: its list inputs and bounds
 	choices  map[string]map[string][]any    // kind: its narrowable inputs and their values
+	defaults map[string]map[string]any      // kind: the default of each narrowable input that has one
 	request  map[string]*jsonschema.Schema
 	result   *jsonschema.Schema
 	offer    *jsonschema.Schema
@@ -112,7 +115,7 @@ func Load() (*Spec, error) {
 	if err := json.Unmarshal(raw, &index); err != nil {
 		return nil, err
 	}
-	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, lists: map[string]map[string]list{}, choices: map[string]map[string][]any{}, request: map[string]*jsonschema.Schema{}}
+	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, lists: map[string]map[string]list{}, choices: map[string]map[string][]any{}, defaults: map[string]map[string]any{}, request: map[string]*jsonschema.Schema{}}
 	for _, k := range index.Kinds {
 		sch, err := c.Compile(Base + k.Schema)
 		if err != nil {
@@ -125,7 +128,7 @@ func Load() (*Spec, error) {
 		if s.lists[k.Kind], err = listInputs(k.Schema); err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
-		if s.choices[k.Kind], err = choiceInputs(k.Schema); err != nil {
+		if s.choices[k.Kind], s.defaults[k.Kind], err = choiceInputs(k.Schema); err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 	}

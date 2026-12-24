@@ -287,12 +287,20 @@ its `_meta`:
   - nothing is required that the capability doesn't require;
   - a list is narrowed only by a lower `maxItems` on an optional list, and
     an input marked `"x-batiyao-narrowable": true` only by a shorter
-    `enum` (Tool Spec 1.8);
+    `enum` (Tool Spec 1.8). Since 1.16 that includes video.animate's
+    `frame`: a model that can't close a video on the picture lists
+    `"enum": ["first"]` (engine 0.27.0 and later checks it). A request
+    that leaves `frame` out means `first`, so a narrowed `frame` always
+    keeps `first`, and its `default` stays `"first"` or goes. A model that
+    can only close a video on the picture can't be offered as
+    video.animate;
   - inputs of your own may be added, as long as none is required. Batiyao
     never sends them.
 
   A rule of the kind's about an optional input you leave out (video.animate's
-  `if`/`then` on `end_image`) may stay in your schema or go.
+  `if`/`then` on `end_image`) may stay in your schema or go, and so may
+  one your narrowing makes say nothing (the same `if`/`then` once `frame`
+  is only `first`).
 
   Descriptions may be edited or translated. The schemas are also
   machine-readable at their own URLs,
@@ -615,7 +623,7 @@ enrolling it, then calls each tool once for every combination it claims:
 - with no optional inputs, with each one alone, and with all of them (not
   every pair);
 - each list of files at one item and at its `maxItems`;
-- every `frame`;
+- every `frame` it takes (only `first` if it narrows `frame`);
 - each value it takes of `duration_s` and `aspect_ratio`, once (engine
   0.21.0 and later), so a tool that claims 15 seconds shows it makes them
   in time.
