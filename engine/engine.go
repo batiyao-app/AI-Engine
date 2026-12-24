@@ -98,9 +98,10 @@ type Engine struct {
 	http      *http.Client
 	mu        sync.Mutex
 	inflight  map[string]context.CancelFunc
-	slots     chan struct{} // one per request it may run at once
-	state     atomic.Value  // State: what the running engine is doing now
-	welcomed  atomic.Uint64 // the offer generation of the last hello Batiyao welcomed
+	sentAt    map[string]time.Time // when each task's result went out, until its ack
+	slots     chan struct{}        // one per request it may run at once
+	state     atomic.Value         // State: what the running engine is doing now
+	welcomed  atomic.Uint64        // the offer generation of the last hello Batiyao welcomed
 	// OnLock, if set, runs once Run holds the machine's run lock: this is
 	// the engine that serves (the control API starts here).
 	OnLock func(*Engine)
@@ -164,7 +165,7 @@ func Open(home string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{home: home, cfg: cfg, spec: sp, byID: map[string]EnrolledTool{}, clients: map[string]*mcpClient{}, starting: map[string]*clientStart{}, inflight: map[string]context.CancelFunc{}}
+	e := &Engine{home: home, cfg: cfg, spec: sp, byID: map[string]EnrolledTool{}, clients: map[string]*mcpClient{}, starting: map[string]*clientStart{}, inflight: map[string]context.CancelFunc{}, sentAt: map[string]time.Time{}}
 	e.startCtx, e.startStop = context.WithCancel(context.Background())
 	if e.signer, err = loadSigner(home); err != nil {
 		return nil, err
@@ -649,16 +650,29 @@ const DrainFor = 20 * time.Minute
 func (e *Engine) inFlight() int { return len(e.slots) }
 
 // unfinished is how many tasks this connection still has: running, or
-// their result sent and not yet acknowledged by Batiyao.
+// their result sent and not yet acknowledged by Batiyao. A result sent more
+// than AckWait ago that was never acknowledged is forgotten here: its ack
+// was lost, and waiting for it would hold up every later stop or update.
 func (e *Engine) unfinished() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	for id, at := range e.sentAt {
+		if time.Since(at) > AckWait {
+			log.Printf("task %s: Batiyao never acknowledged its result; forgotten", id)
+			if cancel, ok := e.inflight[id]; ok {
+				cancel()
+				delete(e.inflight, id)
+			}
+			delete(e.sentAt, id)
+		}
+	}
 	return len(e.inflight)
 }
 
 // AckWait is how long a stopping engine waits, once nothing is running,
-// for Batiyao to acknowledge the results it already sent.
-const AckWait = time.Minute
+// for Batiyao to acknowledge the results it already sent, and how long a
+// sent result waits for its ack before it is forgotten.
+var AckWait = time.Minute
 
 // finishWork waits for the running calls to end and their answers to go
 // out (up to DrainFor), then for Batiyao to acknowledge the results already
@@ -698,6 +712,7 @@ func (e *Engine) forgetUnacked() {
 		cancel()
 		delete(e.inflight, id)
 	}
+	clear(e.sentAt)
 }
 
 // closeClients ends every server session this engine opened and waits for
@@ -1064,6 +1079,11 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		return
 	}
 	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: res, Signature: &sig})
+	e.mu.Lock()
+	if _, ok := e.inflight[f.TaskID]; ok {
+		e.sentAt[f.TaskID] = time.Now()
+	}
+	e.mu.Unlock()
 	// After it went: a picture with see-through parts is only noted here.
 	notePicture(f.TaskID, t, call.Arguments, res)
 }
@@ -1102,6 +1122,7 @@ func (e *Engine) purge(taskID string, send func(protocol.Frame) error) {
 		cancel()
 		delete(e.inflight, taskID)
 	}
+	delete(e.sentAt, taskID)
 	e.mu.Unlock()
 	if send != nil {
 		_ = send(protocol.Frame{Type: protocol.FramePurged, TaskID: taskID, Time: time.Now().Unix()})

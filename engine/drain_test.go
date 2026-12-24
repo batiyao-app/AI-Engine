@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -137,5 +138,43 @@ func TestStopDeliversResultFirst(t *testing.T) {
 	r, a, c := strings.Index(got, "result"), strings.Index(got, "acked"), strings.Index(got, "closed")
 	if r < 0 || a < 0 || c < a || r > a {
 		t.Errorf("Batiyao saw %q; want the result, then its ack, then the close", got)
+	}
+}
+
+// An ack can be lost (or, before Batiyao's e1b0fbe, never sent for a
+// refusal or a rejected result): a result sent more than AckWait ago is
+// forgotten, so it doesn't hold up every later stop or update, while a
+// call still running counts until it ends.
+func TestUnackedResultIsForgotten(t *testing.T) {
+	old := AckWait
+	AckWait = 200 * time.Millisecond
+	t.Cleanup(func() { AckWait = old })
+	e, _ := engineWith(t, MCPServer{Name: "p", URL: "http://127.0.0.1:1/mcp"}, "")
+	var cancelled atomic.Bool
+	e.mu.Lock()
+	e.inflight["sent"] = func() { cancelled.Store(true) }
+	e.sentAt["sent"] = time.Now()
+	e.inflight["running"] = func() {}
+	e.mu.Unlock()
+	if n := e.unfinished(); n != 2 {
+		t.Fatalf("at once: %d unfinished, want 2", n)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := e.unfinished(); n != 1 || !cancelled.Load() {
+		t.Fatalf("after AckWait: %d unfinished (want the running one only), forgotten: %v", n, cancelled.Load())
+	}
+	e.purge("running", nil)
+	start := time.Now()
+	if !e.finishWork(make(chan struct{})) || time.Since(start) > 100*time.Millisecond {
+		t.Errorf("finishWork with nothing left took %v", time.Since(start))
+	}
+	// An ack that arrives in time still purges, as before.
+	e.mu.Lock()
+	e.inflight["t2"] = func() {}
+	e.sentAt["t2"] = time.Now()
+	e.mu.Unlock()
+	e.purge("t2", nil)
+	if n := e.unfinished(); n != 0 || len(e.sentAt) != 0 {
+		t.Errorf("after the ack: %d unfinished, %d sent", n, len(e.sentAt))
 	}
 }
