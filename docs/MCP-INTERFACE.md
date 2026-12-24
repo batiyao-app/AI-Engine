@@ -321,7 +321,8 @@ poster) as files your tool serves, never as URLs (Tool Spec 1.10 and
 them in `resources/list`, and answer `resources/read` with the bytes as a
 `blob`). Batiyao asks your engine for them when it reviews the template,
 and checks each against the card's `bytes` and `sha256`; selftest reads
-each one. The card may also carry an `overlay` (Tool Spec 1.9) saying
+each one. On a Streamable HTTP server, that needs engine 0.24.3 or later,
+which reads each file in a session of its own. The card may also carry an `overlay` (Tool Spec 1.9) saying
 where your tool draws the person's photo and words, so the phone places
 them on the preview. Since Tool Spec 1.12 it may carry a `layout`
 (batiyao-layout/1) and its `package`, served the same way, so the phone
