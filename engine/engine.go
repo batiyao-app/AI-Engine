@@ -531,16 +531,11 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		case <-sctx.Done():
 		case <-ctx.Done():
 			_ = send(protocol.Frame{Type: protocol.FrameDrain, Time: time.Now().Unix()})
-			if n := e.inFlight(); n > 0 {
+			if n := e.unfinished(); n > 0 {
 				log.Printf("stopping: finishing %d request(s) first (up to %s)", n, DrainFor)
 			}
-			deadline := time.Now().Add(DrainFor)
-			for e.inFlight() > 0 && time.Now().Before(deadline) {
-				select {
-				case <-sctx.Done():
-					return
-				case <-time.After(time.Second):
-				}
+			if !e.finishWork(sctx.Done()) {
+				return
 			}
 			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "stopping"), time.Now().Add(5*time.Second))
 			cancel()
@@ -650,9 +645,49 @@ var batiyaoRoots *x509.CertPool
 // the installers are set just above it.
 const DrainFor = 20 * time.Minute
 
-// inFlight is how many calls are running now. A result already sent and
-// waiting for Batiyao's ack isn't work in hand: a stop doesn't wait for it.
+// inFlight is how many calls are running now, their answers not yet sent.
 func (e *Engine) inFlight() int { return len(e.slots) }
+
+// unfinished is how many tasks this connection still has: running, or
+// their result sent and not yet acknowledged by Batiyao.
+func (e *Engine) unfinished() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.inflight)
+}
+
+// AckWait is how long a stopping engine waits, once nothing is running,
+// for Batiyao to acknowledge the results it already sent.
+const AckWait = time.Minute
+
+// finishWork waits for the running calls to end and their answers to go
+// out (up to DrainFor), then for Batiyao to acknowledge the results already
+// sent (up to AckWait): closing the connection while a result is still
+// arriving loses it, and Batiyao fails the task (DH0K23YKPM, 2026-12-24: a
+// finished 10 s video was lost to a self-update's restart). It returns
+// false if done closed first.
+func (e *Engine) finishWork(done <-chan struct{}) bool {
+	deadline := time.Now().Add(DrainFor)
+	var ackBy time.Time
+	for time.Now().Before(deadline) {
+		if e.inFlight() > 0 {
+			ackBy = time.Time{}
+		} else if n := e.unfinished(); n == 0 {
+			return true
+		} else if ackBy.IsZero() {
+			ackBy = time.Now().Add(AckWait)
+		} else if time.Now().After(ackBy) {
+			log.Printf("%d result(s) sent but not acknowledged by Batiyao; closing anyway", n)
+			return true
+		}
+		select {
+		case <-done:
+			return false
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	return true
+}
 
 // forgetUnacked drops what a lost connection leaves: results Batiyao never
 // acknowledged are gone with it (Batiyao fails and refunds those tasks).
@@ -972,8 +1007,11 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		e.purge(f.TaskID, nil)
 		return
 	}
+	// The slot is held until the answer has gone out: a stop or a hold
+	// waits for the result to be sent, not only made (a 12 MB video takes
+	// seconds to send, and closing under it loses it).
+	defer func() { <-e.slots }()
 	res, err := e.runTool(tctx, t, call.Arguments)
-	<-e.slots
 	if err == nil {
 		e.noteBuiltinFailure(t.Server, res)
 	}
@@ -1001,6 +1039,7 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 	sig, err := e.signer.Sign(protocol.PurposeResult, protocol.ResultMessage(f.TaskID, res, nil))
 	if err != nil {
 		fail("INTERNAL", "This instance could not sign its result.")
+		e.purge(f.TaskID, nil)
 		return
 	}
 	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: res, Signature: &sig})

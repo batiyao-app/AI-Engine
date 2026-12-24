@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"sync"
-	"time"
 )
 
 // A self-test holds the machine (engine 0.21.0): on consumer hardware the
@@ -47,7 +46,7 @@ func (e *Engine) Hold(ctx context.Context, say func(string)) (release func()) {
 	drain := e.drainConn
 	e.holdMu.Unlock()
 	if first {
-		if e.inFlight() > 0 {
+		if e.unfinished() > 0 {
 			say("Pausing Batiyao's requests to this machine; finishing what it is running first...")
 		} else {
 			say("Pausing Batiyao's requests to this machine while the self-test runs.")
@@ -97,14 +96,8 @@ func (e *Engine) waitUnheld(ctx context.Context) {
 	}
 }
 
-// drainFor finishes the running requests, up to DrainFor or ctx.
+// drainWait finishes the running requests and delivers their results
+// (finishWork), or stops waiting when ctx ends.
 func (e *Engine) drainWait(ctx context.Context) {
-	deadline := time.Now().Add(DrainFor)
-	for e.inFlight() > 0 && time.Now().Before(deadline) {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(time.Second):
-		}
-	}
+	e.finishWork(ctx.Done())
 }
