@@ -302,7 +302,7 @@ enrolled tool. While it runs the engine pauses Batiyao's requests (as
 - `line`: `{"text": "..."}`
 - `done`: `{"ok": true, "passed": 5, "total": 5, "tools": [...], "cases": [...], "notes": [...]}`;
   `tools` lists servers or tools that failed before any call (each with a
-  `problem`). `notes` (Tool Spec 1.15) are Batiyao's listing notes for this
+  `problem`). `notes` (from 0.25.0) are Batiyao's listing notes for this
   machine with the tools tested: `{"code", "level", "kind", "model",
   "tool", "about", "text"}`, advice only (see MCP-INTERFACE.md, section 7).
 - `error`: `{"message": "..."}`

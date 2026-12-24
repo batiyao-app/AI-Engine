@@ -1,0 +1,8 @@
+{
+  "base": "look-me-as",
+  "set": {
+    "/card/slots/properties/photo/x-batiyao-slot/default": "profile_photo",
+    "/card/made_from": null
+  },
+  "error": "made_from has no photo: its default is the person's own"
+}

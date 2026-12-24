@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -72,5 +73,43 @@ func TestOtherNamesOnlyOnOptionalInputs(t *testing.T) {
 	}
 	if !olderSpec("1.9", "1.15") || olderSpec("1.15", "1.15") || olderSpec("2.0", "1.15") || olderSpec("x", "1.15") {
 		t.Error("olderSpec")
+	}
+}
+
+// A supplier's look (a template tool whose card has a sentence) isn't
+// offered until §162.13, and its note says so.
+func TestSupplierLookIsNotListedYet(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := files.ReadFile("v1/samples/templates/valid/good-morning-top.card.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := func(card []byte) ListedTool {
+		var id struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(card, &id)
+		sch, err := s.TemplateInputSchema(card)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ListedTool{Name: "mine/good_morning", Kind: TemplateKind, Model: id.ID, InputSchema: sch, Template: card}
+	}
+	if notes := s.ListingNotes(Version, []ListedTool{tool(raw)}); len(notes) != 0 {
+		t.Fatalf("the template itself: %+v", notes)
+	}
+	var c map[string]any
+	_ = json.Unmarshal(raw, &c)
+	c["sentence"] = map[string]string{"en": "Good morning from {name}, with {photo}", "hi": "{name} की ओर से सुप्रभात, {photo} के साथ"}
+	look, _ := json.Marshal(c)
+	if err := s.CheckTemplate(look); err != nil {
+		t.Fatalf("the look's card: %v", err)
+	}
+	notes := s.ListingNotes(Version, []ListedTool{tool(look)})
+	if len(notes) != 1 || notes[0].Code != NoteToolNotListed || !strings.Contains(notes[0].About["problem"], "doesn't offer looks from suppliers yet") {
+		t.Errorf("%+v", notes)
 	}
 }

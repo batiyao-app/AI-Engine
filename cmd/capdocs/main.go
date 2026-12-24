@@ -108,7 +108,7 @@ func render(d *spec.KindDoc) string {
 		fmt.Fprintf(&b, " · **Since spec:** %s", d.Since)
 	}
 	fmt.Fprintf(&b, "\n\n## What good work is\n\n%s\n\n", notes[d.Kind])
-	fmt.Fprintf(&b, "## Your MCP tool\n\nTag it with `\"_meta\": {\"batiyao/kind\": \"%s\", \"batiyao/model\": \"<your model>\"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):\n\n```json\n", d.Kind)
+	fmt.Fprintf(&b, "## Your MCP tool\n\nTag it with `\"_meta\": {\"batiyao/kind\": \"%s\", \"batiyao/model\": \"<your model>\"}` and give it this `inputSchema`: these inputs, plus any optional ones of your own, which Batiyao never sends (files arrive inline as `{data, mime_type, name}`):\n\n```json\n", d.Kind)
 	var pretty any
 	_ = json.Unmarshal(d.InputSchema, &pretty)
 	ib, _ := json.MarshalIndent(pretty, "", "  ")

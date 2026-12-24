@@ -284,7 +284,7 @@
           "$ref": "#/$defs/FileName"
         }
       },
-      "description": "The layout (batiyao-layout/1) the phone draws the template from. A template Batiyao hosts: the layout file in its package. A supplier's template (since 1.12): a file listed in package, served by its tool; the phone then makes the result itself, and the tool stays for when it can't."
+      "description": "The layout (batiyao-layout/1) the phone draws the template from. A template Batiyao hosts: the layout's name among the files given with the card when it is published. A supplier's template (since 1.12): a file listed in package, served by its tool; the phone then makes the result itself, and the tool stays for when it can't."
     },
     "package": {
       "type": "array",

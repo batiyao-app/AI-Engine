@@ -10,7 +10,7 @@ Make a `duration_s` second video (5, 10 or 15) at `aspect_ratio` from the prompt
 
 ## Your MCP tool
 
-Tag it with `"_meta": {"batiyao/kind": "video.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+Tag it with `"_meta": {"batiyao/kind": "video.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema`: these inputs, plus any optional ones of your own, which Batiyao never sends (files arrive inline as `{data, mime_type, name}`):
 
 ```json
 {

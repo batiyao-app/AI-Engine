@@ -10,7 +10,7 @@ Draw `count` pictures (1 to 4) at `aspect_ratio`. Return them as PNG or JPEG, ab
 
 ## Your MCP tool
 
-Tag it with `"_meta": {"batiyao/kind": "image.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+Tag it with `"_meta": {"batiyao/kind": "image.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema`: these inputs, plus any optional ones of your own, which Batiyao never sends (files arrive inline as `{data, mime_type, name}`):
 
 ```json
 {

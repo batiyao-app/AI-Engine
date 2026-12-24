@@ -10,7 +10,7 @@ Write down what is said in `audio`, in its own language and script (`language` i
 
 ## Your MCP tool
 
-Tag it with `"_meta": {"batiyao/kind": "audio.transcribe", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+Tag it with `"_meta": {"batiyao/kind": "audio.transcribe", "batiyao/model": "<your model>"}` and give it this `inputSchema`: these inputs, plus any optional ones of your own, which Batiyao never sends (files arrive inline as `{data, mime_type, name}`):
 
 ```json
 {

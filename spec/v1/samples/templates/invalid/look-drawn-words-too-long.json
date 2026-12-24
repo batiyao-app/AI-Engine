@@ -1,0 +1,7 @@
+{
+  "base": "look-festival-greeting",
+  "set": {
+    "/card/slots/properties/greeting/maxLength": 301
+  },
+  "error": "draws slot greeting, so the slot's maxLength is at most 300"
+}

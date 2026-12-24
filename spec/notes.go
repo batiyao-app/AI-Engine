@@ -148,7 +148,17 @@ func (s *Spec) fits(t ListedTool) error {
 		if len(t.Template) == 0 {
 			return fmt.Errorf("a template tool carries its card in _meta batiyao/template")
 		}
-		return s.CheckTemplateTool(t.Template, t.Model, t.InputSchema)
+		if err := s.CheckTemplateTool(t.Template, t.Model, t.InputSchema); err != nil {
+			return err
+		}
+		// A supplier's look is offered from PLATFORM_REQUIREMENTS §162.13.
+		var look struct {
+			Sentence json.RawMessage `json:"sentence"`
+		}
+		if json.Unmarshal(t.Template, &look) == nil && look.Sentence != nil {
+			return fmt.Errorf("its card has a sentence, so it is a look, and Batiyao doesn't offer looks from suppliers yet; it is listed once Batiyao does")
+		}
+		return nil
 	}
 	return s.CheckToolSchema(t.Kind, t.InputSchema)
 }

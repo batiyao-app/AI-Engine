@@ -1,0 +1,7 @@
+{
+  "base": "look-short-scene",
+  "set": {
+    "/card/slots/properties/words/minLength": 100
+  },
+  "error": "made_from doesn't make a request, as Batiyao's test runs would: slot words:"
+}

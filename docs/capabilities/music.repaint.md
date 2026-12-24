@@ -10,7 +10,7 @@ Remake only the stretch from `start_s` to `end_s` (3 to 90 seconds) of the perso
 
 ## Your MCP tool
 
-Tag it with `"_meta": {"batiyao/kind": "music.repaint", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+Tag it with `"_meta": {"batiyao/kind": "music.repaint", "batiyao/model": "<your model>"}` and give it this `inputSchema`: these inputs, plus any optional ones of your own, which Batiyao never sends (files arrive inline as `{data, mime_type, name}`):
 
 ```json
 {

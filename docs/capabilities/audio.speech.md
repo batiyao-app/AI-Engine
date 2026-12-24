@@ -10,7 +10,7 @@ Read `text` aloud in `language` with the `voice` from Batiyao's voice list: `fem
 
 ## Your MCP tool
 
-Tag it with `"_meta": {"batiyao/kind": "audio.speech", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+Tag it with `"_meta": {"batiyao/kind": "audio.speech", "batiyao/model": "<your model>"}` and give it this `inputSchema`: these inputs, plus any optional ones of your own, which Batiyao never sends (files arrive inline as `{data, mime_type, name}`):
 
 ```json
 {

@@ -10,7 +10,7 @@ Write text from the prompt. Answer in the prompt's language unless `language` sa
 
 ## Your MCP tool
 
-Tag it with `"_meta": {"batiyao/kind": "text.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+Tag it with `"_meta": {"batiyao/kind": "text.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema`: these inputs, plus any optional ones of your own, which Batiyao never sends (files arrive inline as `{data, mime_type, name}`):
 
 ```json
 {

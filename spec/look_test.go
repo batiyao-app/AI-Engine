@@ -110,3 +110,39 @@ func mustJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+// A required Prompt slot with words of its own for a default may be left
+// out: the look uses those words (§162.2, and so its made_from may leave it
+// out too).
+func TestLookRequiredSlotWithItsOwnWords(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := files.ReadFile("v1/samples/templates/valid/look-short-scene.card.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]any
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	words := c["slots"].(map[string]any)["properties"].(map[string]any)["words"].(map[string]any)
+	words["x-batiyao-slot"].(map[string]any)["default"] = map[string]string{"en": "a quiet harbour at dawn"}
+	delete(c, "made_from")
+	card, _ := json.Marshal(c)
+	if err := s.CheckTemplate(card); err != nil {
+		t.Fatalf("a required slot with its own words needn't be in made_from: %v", err)
+	}
+	req, err := s.LookRequest(card, json.RawMessage(`{}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(req), `"prompt":"a quiet harbour at dawn.`) {
+		t.Errorf("the default words weren't used: %s", req)
+	}
+	// Without words of its own, it is still required.
+	if _, err := s.LookRequest(raw, json.RawMessage(`{}`), ""); err == nil || !strings.Contains(err.Error(), "slot words: is required") {
+		t.Errorf("a required slot without a default: %v", err)
+	}
+}

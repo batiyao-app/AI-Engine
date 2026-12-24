@@ -21,6 +21,9 @@ import (
 
 // Limits on a look's sentence.
 const (
+	// MaxDrawnChars is the most a Prompt slot a look's layout draws may
+	// hold: what a template.render tool takes.
+	MaxDrawnChars     = 300
 	MaxSentenceChars  = 120 // without the blanks, in Unicode code points
 	MaxSentenceBlanks = 4
 )
@@ -250,9 +253,13 @@ func (s *Spec) checkLook(c *card) error {
 	}
 	for _, r := range c.Slots.Required {
 		d := c.Slots.Properties[r]
-		if _, ok := c.MadeFrom[r]; !ok && d.Slot.Type != "Choice" && len(d.Slot.Default) == 0 {
-			return fmt.Errorf("made_from has no %s: Batiyao's test runs make the look from made_from, and the slot is required", r)
+		if _, ok := c.MadeFrom[r]; ok || d.Slot.Type == "Choice" || d.hasWordsDefault() {
+			continue
 		}
+		if len(d.Slot.Default) > 0 {
+			return fmt.Errorf("made_from has no %s: its default is the person's own (%s), which only the app knows, and Batiyao's test runs make the look from made_from", r, d.Slot.Default)
+		}
+		return fmt.Errorf("made_from has no %s: Batiyao's test runs make the look from made_from, and the slot is required", r)
 	}
 	for _, p := range c.lookPlates() {
 		switch {
@@ -417,6 +424,22 @@ func (s *Spec) checkLookLayout(c *card, l *layout) error {
 		if ly.Type == "video" {
 			videos = append(videos, i)
 		}
+		if ly.Type != "text" {
+			continue
+		}
+		text := ly.Text
+		if ly.Replacement != nil {
+			text += " " + ly.Replacement.Text
+		}
+		for _, k := range keysIn(text) {
+			d, ok := c.Slots.Properties[k]
+			if !ok || d.Slot.Type != "Prompt" {
+				continue
+			}
+			if d.MaxLength == nil || *d.MaxLength > MaxDrawnChars {
+				return fmt.Errorf("layer %d draws slot %s, so the slot's maxLength is at most %d: a renderer takes words up to that", i+1, k, MaxDrawnChars)
+			}
+		}
 	}
 	if len(videos) == 0 {
 		return nil
@@ -496,6 +519,42 @@ func (s *Spec) LookRequest(cardRaw []byte, slots json.RawMessage, words string) 
 	if err != nil {
 		return nil, err
 	}
+	return s.lookRequest(c, slots, words)
+}
+
+// checkMadeFromRequest makes a look's request from its made_from, as
+// Batiyao's test runs do, each file as its url and mime_type: a look that
+// passes the checker makes a valid request from its own example.
+func (s *Spec) checkMadeFromRequest(c *card) error {
+	if len(c.Steps) != 1 {
+		return nil
+	}
+	slots := map[string]any{}
+	for k, raw := range c.MadeFrom {
+		var one plate
+		var list []plate
+		var words string
+		switch {
+		case json.Unmarshal(raw, &list) == nil:
+			files := make([]map[string]string, len(list))
+			for i, p := range list {
+				files[i] = map[string]string{"url": p.URL, "mime_type": p.MimeType}
+			}
+			slots[k] = files
+		case json.Unmarshal(raw, &words) == nil:
+			slots[k] = words
+		case json.Unmarshal(raw, &one) == nil:
+			slots[k] = map[string]string{"url": one.URL, "mime_type": one.MimeType}
+		}
+	}
+	b, _ := json.Marshal(slots)
+	if _, err := s.lookRequest(c, b, ""); err != nil {
+		return fmt.Errorf("made_from doesn't make a request, as Batiyao's test runs would: %v", err)
+	}
+	return nil
+}
+
+func (s *Spec) lookRequest(c *card, slots json.RawMessage, words string) (json.RawMessage, error) {
 	var given map[string]json.RawMessage
 	if len(slots) > 0 {
 		if err := json.Unmarshal(slots, &given); err != nil {
@@ -507,21 +566,20 @@ func (s *Spec) LookRequest(cardRaw []byte, slots json.RawMessage, words string) 
 			return nil, &SlotError{k, "isn't one of the look's slots"}
 		}
 	}
-	keys := sortedSlotKeys(c)
-	for _, k := range keys {
+	sch, err := s.inputsSchema(c, c.raw, []string{})
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range sortedSlotKeys(c) {
 		raw, ok := given[k]
 		if !ok || string(raw) == "null" {
 			d := c.Slots.Properties[k]
-			if slices.Contains(c.Slots.Required, k) && d.Slot.Type != "Choice" {
+			if slices.Contains(c.Slots.Required, k) && d.Slot.Type != "Choice" && !d.hasWordsDefault() {
 				return nil, &SlotError{k, "is required"}
 			}
 			continue
 		}
 		one, _ := json.Marshal(map[string]json.RawMessage{k: raw})
-		sch, err := s.inputsSchema(c, cardRaw, []string{})
-		if err != nil {
-			return nil, err
-		}
 		if err := validate(sch, one); err != nil {
 			return nil, &SlotError{k, err.Error()}
 		}

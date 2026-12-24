@@ -238,7 +238,7 @@ its `_meta`:
 {
   "name": "make_picture",
   "description": "Pictures with my FLUX model",
-  "inputSchema": { ... exactly the capability's input schema ... },
+  "inputSchema": { ... the capability's input schema, plus any optional inputs of your own ... },
   "_meta": { "batiyao/kind": "image.generate", "batiyao/model": "my-flux-1" }
 }
 ```
@@ -287,7 +287,12 @@ its `_meta`:
   - nothing is required that the capability doesn't require;
   - a list is narrowed only by a lower `maxItems` on an optional list, and
     an input marked `"x-batiyao-narrowable": true` only by a shorter
-    `enum` (Tool Spec 1.8).
+    `enum` (Tool Spec 1.8);
+  - inputs of your own may be added, as long as none is required. Batiyao
+    never sends them.
+
+  A rule of the kind's about an optional input you leave out (video.animate's
+  `if`/`then` on `end_image`) may stay in your schema or go.
 
   Descriptions may be edited or translated. The schemas are also
   machine-readable at their own URLs,
@@ -345,8 +350,9 @@ and one AI step ("Turn {photo} into {style}"): the person picks a finished
 example, fills in its blanks and it is made by a tool like yours, at that
 tool's price. For now looks are Batiyao's own; a tool of yours needs nothing
 new to make one, only to take the kind's inputs. The format, with `Choice`
-slots and words with blanks, is in the spec's README (Looks); a supplier's
-look comes later.
+slots and words with blanks, is in the spec's README (Looks). A supplier's
+look (a template tool whose card has a `sentence`) comes later: until then
+it isn't listed, and its listing note says why.
 
 **Rendering templates** (Tool Spec 1.13). A tool of kind `template.render`
 draws any batiyao-layout/1 template for a person who asks Batiyao to make it
@@ -407,8 +413,8 @@ sees Batiyao's links or who the person is.
   same output where the model allows. It isn't checked.
 - **Test runs** (Tool Spec 1.15). Batiyao may make one of its own looks
   once on a machine whose owner said yes, to see that a model really makes
-  it. The call is an ordinary call, and this machine's log says "test run
-  by Batiyao". It is never a person's request, is never charged, and never
+  it. The call is an ordinary call, and the log of an engine 0.25.0 or
+  later says "test run by Batiyao". It is never a person's request, is never charged, and never
   counts against your machine. For now it is only the owner's home PC.
 - Batiyao doesn't fill in defaults. A missing input that has one (`frame`:
   `first`) means the default, and your tool applies it.
@@ -632,16 +638,20 @@ enrolled tools, `selftest <server>` one server's. It is your own early
 warning: Batiyao checks your tools again when the engine connects, and
 every result.
 
-**Listing notes** (Tool Spec 1.15). `add` and `selftest` end with what
+**Listing notes** (Tool Spec 1.15, engine 0.25.0 and later). `add` and `selftest` end with what
 Batiyao will tell you about how this machine's tools are listed, worked
 out with the same code Batiyao uses:
 - **act:** a tool isn't listed (with why), or two tools have the same kind
   and model (only the first is listed; give each its own model name if they
-  really differ);
+  really differ). A template tool whose card has a `sentence` is a look,
+  and isn't listed until Batiyao offers looks from suppliers;
 - **advice:** no tool of a kind takes an optional input, but one has an
   input under another name for it (`last_image` for `end_image`);
 - **info:** no tool of a kind takes an optional input. That is fine if your
   model can't do it.
+
+Batiyao also tells you when the machine's engine reads an older Tool Spec
+and a newer engine release exists (`batiyao-engine update`).
 
 They are advice only: Batiyao lists and chooses tools the same either way.
 `selftest --json` writes one `note` line for each (`code`, `level`, `kind`,

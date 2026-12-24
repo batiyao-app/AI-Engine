@@ -10,7 +10,7 @@ Make a `duration_s` second song. With `lyrics`, `prompt` is the style (genre, in
 
 ## Your MCP tool
 
-Tag it with `"_meta": {"batiyao/kind": "music.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema` exactly (files arrive inline as `{data, mime_type, name}`):
+Tag it with `"_meta": {"batiyao/kind": "music.generate", "batiyao/model": "<your model>"}` and give it this `inputSchema`: these inputs, plus any optional ones of your own, which Batiyao never sends (files arrive inline as `{data, mime_type, name}`):
 
 ```json
 {

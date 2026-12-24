@@ -47,6 +47,7 @@ const (
 const SampleName = "Asha"
 
 type card struct {
+	raw    []byte // the card as sent
 	ID     string `json:"id"`
 	Author struct {
 		Type     string `json:"type"`
@@ -349,6 +350,7 @@ func (s *Spec) parseCard(raw []byte) (*card, error) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, err
 	}
+	c.raw = raw
 	return &c, nil
 }
 
@@ -477,6 +479,11 @@ func (s *Spec) checkCard(c *card) error {
 		}
 		if !slices.ContainsFunc(d.Output.MimeTypes, func(m string) bool { return slices.Contains(c.Output.MimeTypes, m) }) {
 			return fmt.Errorf("without a layout the result is step %s's, which is %v, not %v", c.Steps[n-1].ID, d.Output.MimeTypes, c.Output.MimeTypes)
+		}
+	}
+	if c.look() && c.Author.Type == "batiyao" {
+		if err := s.checkMadeFromRequest(c); err != nil {
+			return err
 		}
 	}
 	return nil
