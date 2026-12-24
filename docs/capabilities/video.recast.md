@@ -123,16 +123,16 @@ The call (the sample request `batiyao-engine add` sends first; `batiyao-engine s
     "arguments": {
       "image": {
         "data": "\u003cbase64\u003e",
-        "mime_type": "image/png",
-        "name": "me.png"
+        "mime_type": "image/jpeg",
+        "name": "person.jpg"
       },
-      "prompt": "Keep everyone else as they are",
+      "prompt": "Keep the walk, the wave and the background as they are",
       "video": {
         "data": "\u003cbase64\u003e",
         "mime_type": "video/mp4",
-        "name": "wedding-dance.mp4"
+        "name": "walk.mp4"
       },
-      "who": "the person dancing"
+      "who": "the man walking toward the camera"
     },
     "name": "\u003cyour tool\u003e"
   }

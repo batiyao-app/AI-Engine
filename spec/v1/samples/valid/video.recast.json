@@ -4,15 +4,15 @@
   "inputs": {
     "image": {
       "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000001?exp=1&sig=x",
-      "mime_type": "image/png",
-      "name": "me.png"
+      "mime_type": "image/jpeg",
+      "name": "person.jpg"
     },
     "video": {
       "url": "https://api.batiyao.com/api/v1/supplier-tasks/inputs/00000000-0000-4000-8000-000000000002?exp=1&sig=x",
       "mime_type": "video/mp4",
-      "name": "wedding-dance.mp4"
+      "name": "walk.mp4"
     },
-    "prompt": "Keep everyone else as they are",
-    "who": "the person dancing"
+    "prompt": "Keep the walk, the wave and the background as they are",
+    "who": "the man walking toward the camera"
   }
 }

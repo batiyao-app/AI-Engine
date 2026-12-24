@@ -45,6 +45,20 @@ func TestRecast(t *testing.T) {
 		t.Errorf("who to a tool that lists it: %v", err)
 	}
 
+	// Its test calls send the invented sample person, not the test pattern.
+	cases, err := s.Cases("video.recast", "en", k.InputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first map[string]struct {
+		Name     string `json:"name"`
+		MimeType string `json:"mime_type"`
+	}
+	_ = json.Unmarshal(cases[0].Arguments, &first)
+	if first["image"].Name != "person.jpg" || first["image"].MimeType != "image/jpeg" || first["video"].Name != "walk.mp4" {
+		t.Errorf("sample files: %+v", first)
+	}
+
 	// selftest tries it with who and without.
 	for _, c := range []struct {
 		tool json.RawMessage
