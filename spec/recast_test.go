@@ -63,3 +63,25 @@ func TestRecast(t *testing.T) {
 		}
 	}
 }
+
+// A sample's file that names one of the sample media gets that file (the
+// recast sample's person); any other name gets a file of its type.
+func TestOwnSampleFile(t *testing.T) {
+	in := map[string]any{
+		"image": map[string]any{"url": "https://api.batiyao.com/x", "mime_type": "image/png", "name": "picture2.png"},
+		"video": map[string]any{"url": "https://api.batiyao.com/y", "mime_type": "video/mp4", "name": "wedding.mp4"},
+		"wrong": map[string]any{"url": "https://api.batiyao.com/z", "mime_type": "video/mp4", "name": "picture.png"},
+	}
+	raw, err := inlineArgs(in, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]struct {
+		Name     string `json:"name"`
+		MimeType string `json:"mime_type"`
+	}
+	_ = json.Unmarshal(raw, &got)
+	if got["image"].Name != "picture2.png" || got["video"].Name != "clip.mp4" || got["wrong"].Name != "clip.mp4" {
+		t.Errorf("files: %+v", got)
+	}
+}

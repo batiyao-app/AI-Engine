@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path"
 	"sort"
+	"strings"
 )
 
 // sampleMedia are small files the self-check sends in place of a person's.
@@ -100,6 +102,25 @@ func sampleInputs(kind string) (map[string]any, error) {
 // tool's frames can be told apart: image and end_image, two references.
 var samplePictures = []string{"picture.png", "picture2.png"}
 
+// ownSample is the media file a sample's file names, when it names one in
+// v1/samples/media of the same family as its mime_type (a picture for a
+// picture): video.recast's needs a person in it, which the test pattern
+// lacks. Other samples give names of their own, and get a file of their type.
+func ownSample(name, mime string) (file, fileMime string, ok bool) {
+	if name == "" || strings.ContainsAny(name, "/\\") {
+		return "", "", false
+	}
+	fileMime = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4"}[strings.ToLower(path.Ext(name))]
+	family := func(m string) string { f, _, _ := strings.Cut(m, "/"); return f }
+	if fileMime == "" || family(fileMime) != family(mime) {
+		return "", "", false
+	}
+	if _, err := files.ReadFile("v1/samples/media/" + name); err != nil {
+		return "", "", false
+	}
+	return name, fileMime, true
+}
+
 // inlineArgs turns sample inputs into the MCP arguments a tool receives:
 // each file inline, a small sample of its type; and, in lang, the language
 // input and the words where the sample says some.
@@ -111,6 +132,14 @@ func inlineArgs(inputs map[string]any, lang string) (json.RawMessage, error) {
 		case map[string]any:
 			if _, isFile := t["url"]; isFile {
 				mt, _ := t["mime_type"].(string)
+				given, _ := t["name"].(string)
+				if f, fm, ok := ownSample(given, mt); ok {
+					data, err := files.ReadFile("v1/samples/media/" + f)
+					if err != nil {
+						return nil, err
+					}
+					return map[string]any{"data": base64.StdEncoding.EncodeToString(data), "mime_type": fm, "name": f}, nil
+				}
 				name, ok := sampleMedia[mt]
 				if !ok {
 					name, mt = "picture.png", "image/png"
@@ -119,7 +148,6 @@ func inlineArgs(inputs map[string]any, lang string) (json.RawMessage, error) {
 					mt = "image/png"
 				}
 				if name == "picture.png" {
-					given, _ := t["name"].(string)
 					if p, seen := pictures[given]; seen {
 						name = p
 					} else {
