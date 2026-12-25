@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"github.com/batiyao-app/AI-Engine/spec"
 	"image"
+	"image/color"
 	"image/png"
 	"io"
 	"math/big"
@@ -512,7 +513,11 @@ func TestDeviceCode(t *testing.T) {
 					json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "invalid_request_error", "message": "The 'gpt-codex-test' model is not supported when using Codex with a ChatGPT account."}})
 					return
 				}
-				item, _ := json.Marshal(map[string]any{"type": "response.output_item.done", "item": map[string]any{"type": "image_generation_call", "result": base64.StdEncoding.EncodeToString(tinyPNG())}})
+				made := tinyPNG()
+				if tl[0].(map[string]any)["size"] != "auto" {
+					made = framedPNG(48, 32) // as a plan did: 1536 by 1024 whatever size was asked
+				}
+				item, _ := json.Marshal(map[string]any{"type": "response.output_item.done", "item": map[string]any{"type": "image_generation_call", "result": base64.StdEncoding.EncodeToString(made)}})
 				fmt.Fprintf(w, "data: %s\n\ndata: {\"type\":\"response.completed\"}\n\n", item)
 				return
 			}
@@ -584,6 +589,12 @@ func TestDeviceCode(t *testing.T) {
 			}
 		}
 	}
+	// The 16:9 pictures came back 3:2: each is cut to 16:9.
+	for _, c := range ri[1]["result"].(map[string]any)["content"].([]any) {
+		if w, h := pngSize(t, c.(map[string]any)["data"].(string)); w != 48 || h != 27 {
+			t.Errorf("a 16:9 picture is %d by %d", w, h)
+		}
+	}
 	if _, code := result(ri[3]); code != "INVALID_INPUT" {
 		t.Errorf("bad aspect ratio: %q", code)
 	}
@@ -627,6 +638,11 @@ func TestDeviceCode(t *testing.T) {
 		if tool["type"] != "image_generation" || tool["model"] != "gpt-image-2" {
 			t.Errorf("image tool: %v", tool)
 		}
+		// The shape is asked in words too, for a new picture only.
+		words := b["input"].([]any)[0].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+		if (tool["size"] != "auto") != strings.Contains(words, "\nShape: ") {
+			t.Errorf("size %v, prompt %q", tool["size"], words)
+		}
 	}
 	if imageCalls != 1+2+1+1+3+2 { // + the samples (generate asks for 2), each turned down once // one turned down, two pictures, the edit (on the second model)
 		t.Errorf("%d picture requests", imageCalls)
@@ -664,6 +680,73 @@ func TestNoPicturesOnSignInWithChatGPT(t *testing.T) {
 	}
 	if n := len(tools(&Credentials{Route: RouteDevice, Models: ms})); n != 4 {
 		t.Errorf("--device-code offers %d tools, want 4", n)
+	}
+}
+
+// framedPNG is a w by h picture whose middle is blue and whose sides (or
+// top and bottom) beyond the middle square are red.
+func framedPNG(w, h int) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	side := min(w, h)
+	for y := range h {
+		for x := range w {
+			c := color.RGBA{0, 0, 255, 255}
+			if x < (w-side)/2 || x >= (w+side)/2 || y < (h-side)/2 || y >= (h+side)/2 {
+				c = color.RGBA{255, 0, 0, 255}
+			}
+			img.Set(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	_ = png.Encode(&b, img)
+	return b.Bytes()
+}
+
+func pngSize(t *testing.T, data string) (int, int) {
+	t.Helper()
+	raw, _ := base64.StdEncoding.DecodeString(data)
+	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg.Width, cfg.Height
+}
+
+// A picture that came back another shape than asked keeps its middle, cut
+// to that shape; the right shape, or what isn't a PNG, goes back as it came.
+func TestFitShape(t *testing.T) {
+	wide := base64.StdEncoding.EncodeToString(framedPNG(48, 32))
+	for aspect, want := range map[string][2]int{"1:1": {32, 32}, "16:9": {48, 27}, "9:16": {18, 32}, "4:5": {26, 32}} {
+		got := fitShape(wide, aspect)
+		if w, h := pngSize(t, got); w != want[0] || h != want[1] {
+			t.Errorf("%s: %d by %d, want %v", aspect, w, h, want)
+		}
+	}
+	// The square cut is the middle: no red is left.
+	raw, _ := base64.StdEncoding.DecodeString(fitShape(wide, "1:1"))
+	img, _ := png.Decode(bytes.NewReader(raw))
+	for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+		for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+			if r, _, _, _ := img.At(x, y).RGBA(); r != 0 {
+				t.Fatalf("the cut kept an edge at %d,%d", x, y)
+			}
+		}
+	}
+	tall := base64.StdEncoding.EncodeToString(framedPNG(32, 48))
+	if w, h := pngSize(t, fitShape(tall, "1:1")); w != 32 || h != 32 {
+		t.Errorf("tall to square: %d by %d", w, h)
+	}
+	square := base64.StdEncoding.EncodeToString(framedPNG(32, 32))
+	for _, same := range []struct{ data, aspect string }{{square, "1:1"}, {"bm90IGEgcGljdHVyZQ==", "1:1"}, {wide, ""}, {"%%", "1:1"}} {
+		if fitShape(same.data, same.aspect) != same.data {
+			t.Errorf("changed %q for %q", same.data[:min(8, len(same.data))], same.aspect)
+		}
+	}
+	// The prompt asks for the shape in words.
+	body, _ := imageRequest(tool{Kind: "image.generate"}, args{Prompt: "a kite", AspectRatio: "9:16"}, "m")
+	words := body["input"].([]any)[0].(map[string]any)["content"].([]map[string]any)[0]["text"]
+	if words != "a kite\nShape: tall (9:16)." {
+		t.Errorf("prompt %q", words)
 	}
 }
 

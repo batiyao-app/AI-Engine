@@ -8,9 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -160,6 +164,55 @@ func (e errNotOffered) Error() string { return string(e) }
 
 var sizes = map[string]string{"1:1": "1024x1024", "4:5": "1024x1280", "9:16": "1152x2048", "16:9": "2048x1152"}
 
+// shapes says each aspect_ratio in words: on a ChatGPT plan the picture's
+// shape may not follow the size asked for (a 1:1 came back 1536 by 1024),
+// so the prompt asks for it too.
+var shapes = map[string]string{"1:1": "square (1:1)", "4:5": "upright (4:5)", "9:16": "tall (9:16)", "16:9": "wide (16:9)"}
+
+// fitShape makes a PNG picture the shape aspect_ratio asks for (MCP-INTERFACE.md:
+// an image.generate result follows it within 2%): one that came back
+// another shape keeps its middle, cut to that shape. One that can't be read
+// goes back as it came, and Batiyao's checks name it.
+func fitShape(data, aspect string) string {
+	w, h, _ := strings.Cut(aspect, ":")
+	a, _ := strconv.ParseFloat(w, 64)
+	b, _ := strconv.ParseFloat(h, 64)
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || a <= 0 || b <= 0 {
+		return data
+	}
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return data
+	}
+	r := img.Bounds()
+	want := a / b
+	if r.Dy() == 0 || math.Abs(float64(r.Dx())/float64(r.Dy())-want)/want <= 0.005 {
+		return data
+	}
+	cut := r
+	if float64(r.Dx())/float64(r.Dy()) > want { // too wide: keep the middle columns
+		nw := int(math.Round(float64(r.Dy()) * want))
+		cut.Min.X += (r.Dx() - nw) / 2
+		cut.Max.X = cut.Min.X + nw
+	} else { // too tall: keep the middle rows
+		nh := int(math.Round(float64(r.Dx()) / want))
+		cut.Min.Y += (r.Dy() - nh) / 2
+		cut.Max.Y = cut.Min.Y + nh
+	}
+	sub, ok := img.(interface {
+		SubImage(image.Rectangle) image.Image
+	})
+	if !ok || cut.Empty() {
+		return data
+	}
+	var out bytes.Buffer
+	if png.Encode(&out, sub.SubImage(cut)) != nil {
+		return data
+	}
+	return base64.StdEncoding.EncodeToString(out.Bytes())
+}
+
 func dataURL(f file) (string, error) {
 	switch f.MimeType {
 	case "image/png", "image/jpeg", "image/webp":
@@ -194,6 +247,7 @@ func imageRequest(t tool, a args, chatModel string) (map[string]any, error) {
 			return nil, errors.New("aspect_ratio must be 1:1, 4:5, 9:16 or 16:9")
 		}
 		img["size"] = size
+		prompt += "\nShape: " + shapes[a.AspectRatio] + "."
 	case "image.edit":
 		if len(a.Images) == 0 {
 			return nil, errors.New("no picture to edit")
@@ -401,6 +455,9 @@ func callImage(ctx context.Context, acct Account, t tool, a args, models []Model
 			return failure(perr)
 		}
 		for _, d := range imgs {
+			if t.Kind == "image.generate" {
+				d = fitShape(d, a.AspectRatio)
+			}
 			content = append(content, map[string]any{"type": "image", "data": d, "mimeType": "image/png"})
 		}
 	}
