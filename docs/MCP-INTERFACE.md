@@ -597,11 +597,10 @@ These rules are part of [Batiyao's Terms](https://batiyao.com/terms#ai-engine) (
 - **Your agreements are yours.** Using a provider or a hosted service is
   under your own account and terms with it. Only offer what those terms let
   you offer to other people.
-- **Official interfaces only.** Reach a provider only through its own
-  documented API and sign-in, never through another app's login or an
-  internal endpoint it tells developers not to use. The one exception is a
-  built-in adapter's sign-in that this standard names, with its warning:
-  ChatGPT's `--device-code`. Servers you write yourself have no exception.
+- **How you reach a provider is your decision.** Its documented API and
+  sign-in are the safe way. An unofficial one can stop working without
+  notice, and the provider may restrict or close your account. Batiyao
+  doesn't check this and isn't a party to it.
 - Every output carries a machine-readable AI-generated label, added by
   Batiyao. People's own voices and faces follow the rules on each capability
   page.

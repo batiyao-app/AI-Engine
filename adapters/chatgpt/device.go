@@ -14,11 +14,10 @@ import (
 	"time"
 )
 
-// The --device-code route (standard: "add chatgpt --device-code", the one
-// named exception to "Official interfaces only"). It is not Sign in with
-// ChatGPT: it uses the Codex CLI's sign-in and ChatGPT's own Codex endpoint,
-// as OpenClaw does. The engine prints DeviceWarning when a supplier
-// connects with it.
+// The --device-code route (standard: "add chatgpt --device-code"). It is not
+// Sign in with ChatGPT: it uses the Codex CLI's sign-in and ChatGPT's own
+// Codex endpoint, as OpenClaw does. The engine prints DeviceWarning when a
+// supplier connects with it.
 const (
 	RouteDevice = "device-code"
 
