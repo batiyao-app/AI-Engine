@@ -200,7 +200,7 @@ var (
 	// The headers the network connection owns.
 	owned = []string{"host", "content-length", "connection", "transfer-encoding", "upgrade", "keep-alive", "te", "trailer", "expect"}
 	// What a 1.0 plugin can't set either.
-	owned10 = []string{"cookie", "cookie2", "origin", "referer", "user-agent", "via", "forwarded"}
+	owned10 = []string{"cookie", "cookie2", "origin", "referer", "user-agent", "via", "forwarded", "accept-encoding", "date"}
 	methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
 )
 
@@ -575,6 +575,11 @@ type outMessage struct {
 	data []byte
 }
 
+type goodbye struct {
+	code   int
+	reason string
+}
+
 type socket struct {
 	id     int64
 	origin string
@@ -583,15 +588,18 @@ type socket struct {
 	cancel context.CancelFunc
 	conn   *websocket.Conn
 	out    chan outMessage
+	bye    chan goodbye // the plugin's close, after what it sent
 	idle   *time.Timer
 	over   sync.Once
 
 	waiting atomic.Int64 // bytes not sent yet
+	sending sync.Mutex   // held until the plugin is told a message has gone
 
 	mu     sync.Mutex
 	closed bool // by this side
 	code   int
 	reason string
+	asked  *goodbye // the plugin's own close, if it asked for one
 }
 
 func (w *web) socketEvent(id int64, e string, more map[string]any, buf []byte) {
@@ -629,7 +637,7 @@ func (w *web) connect(ctx context.Context, q socketRequest) {
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	s := &socket{id: q.ID, origin: origin, entry: e, list: w.list, cancel: cancel, out: make(chan outMessage, 1024)}
+	s := &socket{id: q.ID, origin: origin, entry: e, list: w.list, cancel: cancel, out: make(chan outMessage, 1024), bye: make(chan goodbye, 1)}
 	w.mu.Lock()
 	full := len(w.sockets) >= limits().Sockets || w.sockets[q.ID] != nil
 	if !full {
@@ -740,6 +748,10 @@ func (w *web) gone(s *socket, err error) {
 		mine := s.closed
 		s.closed = true
 		s.mu.Unlock()
+		// The last message that went out is counted before the close is told.
+		_ = s.conn.Close()
+		s.sending.Lock()
+		defer s.sending.Unlock()
 		var ce *websocket.CloseError
 		if !mine {
 			switch {
@@ -765,20 +777,54 @@ func (s *socket) write(ctx context.Context, w *web) {
 		case <-ctx.Done():
 			return
 		case m := <-s.out:
-			kind := websocket.BinaryMessage
-			if m.text {
-				kind = websocket.TextMessage
-			}
-			_ = s.conn.SetWriteDeadline(time.Now().Add(time.Minute))
-			if s.conn.WriteMessage(kind, m.data) != nil {
-				_ = s.conn.Close() // the reader notices
+			if !s.put(w, m) {
 				return
 			}
-			w.list.moved(s.entry, len(m.data), 0)
-			s.waiting.Add(-int64(len(m.data)))
-			s.idle.Reset(socketIdle())
-			w.socketEvent(s.id, "sent", map[string]any{"n": len(m.data)}, nil)
+		case b := <-s.bye:
+			// All it sent before is in s.out by now.
+			for len(s.out) > 0 && ctx.Err() == nil {
+				if !s.put(w, <-s.out) {
+					return
+				}
+			}
+			s.end(b.code, b.reason)
+			return
 		}
+	}
+}
+
+// put sends one message, and says whether the socket still works.
+func (s *socket) put(w *web, m outMessage) bool {
+	s.sending.Lock()
+	defer s.sending.Unlock()
+	kind := websocket.BinaryMessage
+	if m.text {
+		kind = websocket.TextMessage
+	}
+	_ = s.conn.SetWriteDeadline(time.Now().Add(time.Minute))
+	if s.conn.WriteMessage(kind, m.data) != nil {
+		_ = s.conn.Close() // the reader notices
+		return false
+	}
+	w.list.moved(s.entry, len(m.data), 0)
+	s.waiting.Add(-int64(len(m.data)))
+	s.idle.Reset(socketIdle())
+	w.socketEvent(s.id, "sent", map[string]any{"n": len(m.data)}, nil)
+	return true
+}
+
+// finish closes the socket as the plugin asked: once what it sent before has
+// gone out, as in browsers.
+func (s *socket) finish(code int, reason string) {
+	s.mu.Lock()
+	wait := s.conn != nil && !s.closed && s.asked == nil && s.waiting.Load() > 0
+	if wait {
+		s.asked = &goodbye{code, reason}
+		s.bye <- *s.asked
+	}
+	s.mu.Unlock()
+	if !wait {
+		s.end(code, reason)
 	}
 }
 
@@ -861,7 +907,7 @@ func (w *web) close(id int64, code int, reason string) {
 		if w.held(s, []byte(reason)) {
 			code, reason = 1008, "refused"
 		}
-		s.end(code, reason)
+		s.finish(code, reason)
 	}
 }
 
@@ -877,6 +923,12 @@ func (w *web) stop() {
 	}
 	w.mu.Unlock()
 	for _, s := range ss {
-		s.end(1001, "switched off")
+		b := goodbye{1001, "switched off"}
+		s.mu.Lock()
+		if s.asked != nil {
+			b = *s.asked // it was closing already
+		}
+		s.mu.Unlock()
+		s.end(b.code, b.reason)
 	}
 }

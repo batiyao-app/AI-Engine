@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -322,7 +323,7 @@ func TestOldSpecAndOwnFiles(t *testing.T) {
 	})
 	p := webPlugin(serving(`
 if (args.file) { const r = await fetch(args.file); return [r.status, await r.text()].join(' '); }
-const r = await fetch('https://example.com/', { headers: { Cookie: 'a=b', Referer: 'x', 'User-Agent': 'y', 'Sec-Fetch-Mode': 'z', 'X-Ok': '1' } });
+const r = await fetch('https://example.com/', { headers: { Cookie: 'a=b', Referer: 'x', 'User-Agent': 'y', 'Sec-Fetch-Mode': 'z', 'Accept-Encoding': 'br', Date: 'd', 'X-Ok': '1' } });
 return r.headers.getSetCookie().length;`))
 	p.Manifest.Spec = "1.0"
 	p.Manifest.Files = append(p.Manifest.Files, "dist/words.json")
@@ -333,7 +334,7 @@ return r.headers.getSetCookie().length;`))
 		t.Errorf("1.0 sees Set-Cookie: %s", got)
 	}
 	q, _ := s.last()
-	if q.Header.Get("Cookie")+q.Header.Get("Referer")+q.Header.Get("Sec-Fetch-Mode") != "" || !strings.HasPrefix(q.UserAgent(), "Batiyao-AI-plugin/1 ") || q.Header.Get("X-Ok") != "1" {
+	if q.Header.Get("Cookie")+q.Header.Get("Referer")+q.Header.Get("Sec-Fetch-Mode")+q.Header.Get("Date") != "" || q.Header.Get("Accept-Encoding") == "br" || !strings.HasPrefix(q.UserAgent(), "Batiyao-AI-plugin/1 ") || q.Header.Get("X-Ok") != "1" {
 		t.Errorf("1.0 sent %v", q.Header)
 	}
 	for f, want := range map[string]string{"dist/words.json": `200 {"a":1}`, "./dist/words.json": `200 {"a":1}`, "/dist/words.json": `200 {"a":1}`, "dist/w%6Frds.json?x#y": `200 {"a":1}`, "https://plugin.invalid/dist/words.json": `200 {"a":1}`, "secret.txt": "404 ", "../secret.txt": "404 ", "/etc/passwd": "404 "} {
@@ -472,5 +473,44 @@ return got.join('|') + w.readyState + w.bufferedAmount;`)))
 	want(m{"url": "wss://example.com/ok", "headers": m{"X-A": "1", "Sec-WebSocket-Key": "bad", "Cookie": "a=b"}, "send": []any{"bye"}}, "open 1|close,4001,done,true,30")
 	if q, _ := s.last(); q.Header.Get("X-A") != "1" || q.Header.Get("Sec-WebSocket-Key") == "bad" || q.Header.Get("Cookie") != "" || q.UserAgent() != "" {
 		t.Errorf("upgrade headers %v", q.Header)
+	}
+}
+
+// What a plugin sent before it closed still goes out first, as in browsers.
+func TestSocketSendsBeforeClosing(t *testing.T) {
+	up := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	heard := make(chan string, 100)
+	internet(t, func(w http.ResponseWriter, r *http.Request) {
+		c, err := up.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		n := 0
+		for {
+			_, _, err := c.ReadMessage()
+			if err != nil {
+				var ce *websocket.CloseError
+				if errors.As(err, &ce) {
+					heard <- fmt.Sprintf("%d, then %d %s", n, ce.Code, ce.Text)
+				} else {
+					heard <- fmt.Sprintf("%d, then %v", n, err)
+				}
+				return
+			}
+			n++
+		}
+	})
+	r := running(t, webPlugin(serving(`
+const w = new WebSocket('wss://example.com/ok');
+w.onopen = () => { for (let i = 0; i < 20; i++) w.send(new Uint8Array(200000)); w.close(4000, 'bye'); };
+return await new Promise((r) => { w.onclose = (e) => r([e.code, e.reason, e.wasClean, w.bufferedAmount].join()); });`)))
+	for range 5 {
+		if got := words(r.tool(t, map[string]any{})); got != "4000,bye,true,0" {
+			t.Errorf("the plugin heard %s", got)
+		}
+		if got := <-heard; got != "20, then 4000 bye" {
+			t.Errorf("the site heard %s", got)
+		}
 	}
 }
