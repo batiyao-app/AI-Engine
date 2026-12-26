@@ -151,6 +151,10 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 	for _, cs := range cs {
 		r := head
 		r.Case = cs.Name
+		if why := e.tooMany(srv, t.Name, cs.Arguments); why != "" {
+			say(fmt.Sprintf("Not trying %s (%s): %s, %s", t.Name, t.Kind, cs.Name, why))
+			continue
+		}
 		var without []string
 		if cs.Arguments, without = e.fitPlugin(srv, t.Name, cs.Arguments); len(without) > 0 {
 			r.Case += " (without " + strings.Join(without, ", ") + ": the plugin doesn't take that)"

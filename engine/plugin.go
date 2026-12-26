@@ -332,6 +332,17 @@ func lockPlugin(ctx context.Context, home, name string) (free func(), err error)
 	}
 }
 
+// tooMany says why a plugin's tool isn't asked for a sample request with more
+// files than it takes, or "".
+func (e *Engine) tooMany(srv MCPServer, tool string, args json.RawMessage) string {
+	if name, id, is := pluginVersion(srv); is {
+		if p, _, err := plugin.Load(e.home, name, id); err == nil && p.Manifest.Tool(tool) != nil {
+			return p.Manifest.Tool(tool).TooMany(args)
+		}
+	}
+	return ""
+}
+
 // fitPlugin is a sample request for a tool, when its server is a plugin
 // without the inputs the plugin doesn't take, and their names.
 func (e *Engine) fitPlugin(srv MCPServer, tool string, args json.RawMessage) (json.RawMessage, []string) {

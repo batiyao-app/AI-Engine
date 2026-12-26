@@ -218,6 +218,17 @@ func TestArguments(t *testing.T) {
 	}
 }
 
+func TestTooMany(t *testing.T) {
+	x := one(t, "image.edit", `{"prompt":{"type":"string"},"image":`+pic+`,"image_2":`+pic+`}`)
+	for in, want := range map[string]string{
+		`{"prompt":"a","images":[{},{}]}`: "", `{"prompt":"a","images":[{},{},{}]}`: "the plugin takes at most 2 of images", `{"prompt":"a"}`: "", `[]`: "",
+	} {
+		if got := x.TooMany([]byte(in)); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestFit(t *testing.T) {
 	x := one(t, "image.generate", picture)
 	got, out := x.Fit([]byte(`{"prompt":"a","aspect_ratio":"1:1","count":4,"seed":1,"style":"oil"}`))

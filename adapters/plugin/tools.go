@@ -596,6 +596,34 @@ func (t *Tool) take(args map[string]any, name string, raw json.RawMessage, maxFi
 	return words, nil
 }
 
+// TooMany says which files a request has more of than this tool takes, in
+// words, or "". The capability's own most is what Batiyao may send; this tool
+// refuses those, and Batiyao asks another.
+func (t *Tool) TooMany(raw json.RawMessage) string {
+	var in map[string]json.RawMessage
+	if t.kind == nil || json.Unmarshal(raw, &in) != nil {
+		return ""
+	}
+	for _, name := range slices.Sorted(maps.Keys(in)) {
+		var list []json.RawMessage
+		c := t.kind.inputs[name]
+		if !c.files || json.Unmarshal(in[name], &list) != nil {
+			continue
+		}
+		most := 0
+		for _, n := range c.names(name) {
+			if _, ok := t.props[n]; !ok {
+				break
+			}
+			most++
+		}
+		if most > 0 && len(list) > most {
+			return fmt.Sprintf("the plugin takes at most %d of %s", most, name)
+		}
+	}
+	return ""
+}
+
 // Fit is a sample request without the inputs this tool would refuse it for,
 // and their names: a test asks a tool only for what it offers.
 func (t *Tool) Fit(raw json.RawMessage) (json.RawMessage, []string) {
