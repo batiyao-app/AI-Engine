@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 )
 
 const maxHosts = 5
@@ -218,9 +219,9 @@ func ParseManifest(raw []byte, repo string) (*Manifest, error) {
 	switch {
 	case !nameRe.MatchString(m.Name):
 		return nil, broken("name is 3 to 40 lowercase letters, digits and -")
-	case m.DisplayName == "" || len([]rune(m.DisplayName)) > 40:
+	case m.DisplayName == "" || length(j.DisplayName) > 40:
 		return nil, broken("display_name is 1 to 40 characters")
-	case m.Description == "" || len([]rune(m.Description)) > 300:
+	case m.Description == "" || length(j.Description) > 300:
 		return nil, broken("description is 1 to 300 characters")
 	case !semverRe.MatchString(m.Version):
 		return nil, broken("version must be a semantic version, like 1.2.0")
@@ -294,12 +295,13 @@ func ParseManifest(raw []byte, repo string) (*Manifest, error) {
 		i := slices.IndexFunc(m.Hosts, func(h Host) bool { return h.Origin == o })
 		var why string
 		_ = json.Unmarshal(v, &why)
+		long := length(why) > 100
 		why = line(why)
 		switch {
 		case i < 0 && live:
 			return nil, broken("host_purposes names %q, which isn't in allowed_hosts", k)
 		case i < 0:
-		case why == "" || len([]rune(why)) > 100:
+		case why == "" || long:
 			if live {
 				return nil, broken("host_purposes for %s is one sentence of at most 100 characters", o)
 			}
@@ -436,4 +438,14 @@ func keysInOrder(raw json.RawMessage) []string {
 		}
 	}
 	return keys
+}
+
+// length counts characters as the plugin page has it, and so as phones do:
+// as JavaScript's length counts them, an emoji mostly as two, with the
+// spaces around the words.
+func length(s string) (n int) {
+	for _, r := range s {
+		n += max(1, utf16.RuneLen(r))
+	}
+	return n
 }

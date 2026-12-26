@@ -128,7 +128,7 @@ func (m *Manifest) readSignIns(raw json.RawMessage) error {
 			return errors.New("each sign_in id is 2 to 20 lowercase letters, digits and -")
 		case m.SignIn(s.ID) != nil:
 			return fmt.Errorf("the sign_in id %s is used twice", s.ID)
-		case s.Title == "" || len([]rune(s.Title)) > 40:
+		case s.Title == "" || length(j.Title) > 40:
 			return fmt.Errorf("sign_in %s needs a title of at most 40 characters", s.ID)
 		case s.Page == "":
 			return fmt.Errorf("sign_in %s: authorization_endpoint is an https address on the public internet", s.ID)

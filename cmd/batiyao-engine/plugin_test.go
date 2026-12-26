@@ -367,7 +367,7 @@ func TestPluginSignInCommands(t *testing.T) {
 	if reports, err := c.add(ctx, []string{plugintest.Address}); err != nil || len(reports) != 1 {
 		t.Fatalf("%v %v\n%s", reports, err, out)
 	}
-	for _, want := range []string{"It signs you in, in your own browser:\n  Sign in to Acme at accounts.example.net (completed by example.com); used only with api.acme.com\n", "chat_only            read-only", "You aren't signed in to accounts.example.net: batiyao-engine plugin sign-in echo acme"} {
+	for _, want := range []string{"It signs you in, in your own browser:\n  Sign in to Acme at accounts.example.net, completed by example.com; used only with api.acme.com\n", "chat_only            read-only", "You aren't signed in to accounts.example.net: batiyao-engine plugin sign-in echo acme"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("without %q:\n%s", want, out)
 		}

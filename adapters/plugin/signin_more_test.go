@@ -298,3 +298,21 @@ func TestTrialRenewed(t *testing.T) {
 	tr.Drop(nil)
 	has("")
 }
+
+// Characters are counted as phones count them.
+func TestLengths(t *testing.T) {
+	for v, ok := range map[string]bool{
+		strings.Repeat("é", 40): true, strings.Repeat("é", 41): false,
+		strings.Repeat("😀", 20): true, strings.Repeat("😀", 20) + "a": false,
+		"  a" + strings.Repeat(" ", 37): true, "  a" + strings.Repeat(" ", 38): false,
+	} {
+		_, name := ParseManifest(manifest(func(m map[string]any) { m["display_name"] = v }), "")
+		_, title := ParseManifest(manifest(func(m map[string]any) {
+			m["batiyao_plugin"] = "1.2"
+			m["sign_in"] = []any{signInEntry(func(s map[string]any) { s["title"] = v })}
+		}), "")
+		if (name == nil) != ok || (title == nil) != ok {
+			t.Errorf("%q: %v, %v", v, name, title)
+		}
+	}
+}

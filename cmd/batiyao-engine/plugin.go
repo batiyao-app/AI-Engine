@@ -272,7 +272,7 @@ func siteText(site, by string) string {
 	if by == "" {
 		return site
 	}
-	return site + " (completed by " + by + ")"
+	return site + ", completed by " + by
 }
 
 // signIn has the person sign in to a service in their own browser, here or

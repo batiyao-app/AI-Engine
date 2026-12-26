@@ -174,7 +174,7 @@ func (w *web) site(origin string) string {
 // mask puts a sign-in's mark back wherever a site gives its token back, for
 // tokens of at least so many characters: the plugin's code never reads one.
 func (w *web) mask(b []byte, least int, fold bool) []byte {
-	all := slices.DeleteFunc(w.signIns.secrets(), func(s secret) bool { return len(s.value) < least })
+	all := slices.DeleteFunc(w.signIns.secrets(), func(s secret) bool { return length(s.value) < least })
 	return hide(all, b, fold, func(s secret) string { return "{{sign_in:" + s.key + "}}" })
 }
 

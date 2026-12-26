@@ -4,6 +4,8 @@ package plugin
 
 import (
 	"bytes"
+	"fmt"
+	"os"
 	"runtime"
 	"strings"
 	"syscall"
@@ -48,6 +50,9 @@ batiyao.plugin.serve(async () => null);`,
 				alone = true
 			case <-time.After(5 * time.Second):
 			}
+			// Linux counts the test's own memory in what a program it starts
+			// has used at most; this is the program's own.
+			status, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", cmd.Process.Pid))
 			_ = in.Close()
 			<-ended
 			most := int64(300)
@@ -56,6 +61,10 @@ batiyao.plugin.serve(async () => null);`,
 			}
 			rss := cmd.ProcessState.SysUsage().(*syscall.Rusage).Maxrss
 			if runtime.GOOS == "linux" {
+				_, peak, _ := strings.Cut(string(status), "VmHWM:")
+				if _, err := fmt.Sscan(peak, &rss); err != nil && !alone {
+					t.Fatal(err)
+				}
 				rss <<= 10
 			}
 			// Each stack is about 80 MB; forty would be 3 GB.

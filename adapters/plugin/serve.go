@@ -890,7 +890,7 @@ func (r *runner) finish(id int64, a answer) any {
 	// It goes to whoever asked, who need not be the one whose settings
 	// these are. (A short one could be in any file's data by chance.)
 	for _, s := range r.web.hidden() {
-		if len(s.value) < 8 {
+		if length(s.value) < shortToken {
 			continue
 		}
 		held := s.in(raw)
