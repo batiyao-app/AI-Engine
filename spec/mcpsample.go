@@ -94,6 +94,11 @@ func sampleInputs(kind string) (map[string]any, error) {
 		return nil, err
 	}
 	delete(sample.Inputs, "model")
+	if kind == "video.speak" {
+		// At most the audio's length (Tool Spec 1.2), and the sound a
+		// self-test sends is 3 s long.
+		sample.Inputs["duration_s"] = 2
+	}
 	return sample.Inputs, nil
 }
 
