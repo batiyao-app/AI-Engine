@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/batiyao-app/AI-Engine/spec"
@@ -85,7 +86,7 @@ func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, 
 	}
 	var cases []CaseReport
 	for _, j := range jobs {
-		cases = append(cases, e.runCases(ctx, j.srv, j.tool, j.hosts, say, each)...)
+		cases = append(cases, e.runCases(ctx, sayLogs(j.srv, say), j.tool, j.hosts, say, each)...)
 	}
 	return reports, cases, e.ListingNotes(tried), nil
 }
@@ -150,7 +151,11 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 	for _, cs := range cs {
 		r := head
 		r.Case = cs.Name
-		say(fmt.Sprintf("Trying %s (%s): %s...", t.Name, t.Kind, cs.Name))
+		var without []string
+		if cs.Arguments, without = e.fitPlugin(srv, t.Name, cs.Arguments); len(without) > 0 {
+			r.Case += " (without " + strings.Join(without, ", ") + ": the plugin doesn't take that)"
+		}
+		say(fmt.Sprintf("Trying %s (%s): %s...", t.Name, t.Kind, r.Case))
 		each(r, false)
 		tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		start := time.Now()

@@ -45,6 +45,10 @@ type MCPServer struct {
 	// Paused (engine 0.24.0): the person took the server's tools out of
 	// what this machine offers, keeping its setup (batiyao-engine pause).
 	Paused bool `json:"paused,omitempty"`
+	// logs gets what the server prints, while it is being added; otherwise
+	// that is dropped: it could hold people's words.
+	logs   func(string)
+	locked bool // the caller holds this plugin (lockPlugin)
 }
 
 // searchPath is the PATH a Command server runs with: the one it was added
@@ -181,6 +185,8 @@ type mcpClient struct {
 	pmu     sync.Mutex
 	dead    chan struct{}
 	exited  chan struct{} // closed once the process has been reaped
+	logs    *lineWriter   // where what it prints goes, if anywhere
+	free    func()        // lets the plugin's next request start
 
 	// Streamable HTTP
 	http    *http.Client
@@ -226,12 +232,24 @@ func dialStarted(ctx context.Context, srv MCPServer) (*mcpClient, error) {
 			c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		}
 	} else if len(srv.Command) > 0 {
+		if name, _, is := pluginVersion(srv); is && !srv.locked {
+			free, err := lockPlugin(ctx, srv.Command[3], name)
+			if err != nil {
+				return nil, err
+			}
+			c.free = free
+		}
 		if err := c.startStdio(); err != nil {
+			if c.free != nil {
+				c.free()
+			}
 			return nil, err
 		}
 	} else {
 		return nil, errors.New("an MCP server needs a command or a URL")
 	}
+	ctx, cancel := startWithin(ctx, srv)
+	defer cancel()
 	var init struct {
 		ProtocolVersion string `json:"protocolVersion"`
 	}
@@ -256,6 +274,10 @@ func (c *mcpClient) startStdio() error {
 		return err
 	}
 	cmd.Stderr = io.Discard
+	if c.srv.logs != nil {
+		c.logs = &lineWriter{say: c.srv.logs}
+		cmd.Stderr = c.logs
+	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %s: %w", c.srv, err)
 	}
@@ -287,9 +309,44 @@ func (c *mcpClient) startStdio() error {
 		liveServers.Lock()
 		delete(liveServers.exited, c)
 		liveServers.Unlock()
+		if c.free != nil {
+			c.free()
+		}
 		close(c.exited)
 	}()
 	return nil
+}
+
+// lineWriter says each whole line written to it, until it is muted.
+type lineWriter struct {
+	mu   sync.Mutex
+	say  func(string)
+	rest []byte
+}
+
+func (l *lineWriter) mute() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.say = nil
+}
+
+func (l *lineWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.say == nil {
+		return len(p), nil
+	}
+	l.rest = append(l.rest, p...)
+	for {
+		i := bytes.IndexByte(l.rest, '\n')
+		if i < 0 {
+			return len(p), nil
+		}
+		if s := strings.TrimSpace(string(l.rest[:i])); s != "" {
+			l.say(s)
+		}
+		l.rest = l.rest[i+1:]
+	}
 }
 
 // stop ends the session like Close and, for a stdio server, returns once
@@ -358,6 +415,14 @@ func (c *mcpClient) Close() {
 				_ = p.Kill()
 			}
 		}(c.cmd.Process, c.dead)
+		if c.logs != nil {
+			// Its last words, then no more: whoever listens may be gone.
+			select {
+			case <-c.exited:
+			case <-time.After(stopGrace + time.Second):
+			}
+			c.logs.mute()
+		}
 	}
 	if c.http != nil && c.session != "" {
 		req, _ := http.NewRequest(http.MethodDelete, c.srv.URL, nil)
@@ -372,16 +437,36 @@ func (c *mcpClient) Close() {
 	}
 }
 
+// write sends a stdio server one message. When ctx ends and the server still
+// isn't reading after stopGrace, it is stopped: the write would never end,
+// and nothing else could be sent.
+func (c *mcpClient) write(ctx context.Context, msg []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	written := make(chan struct{})
+	defer close(written)
+	defer context.AfterFunc(ctx, func() {
+		select {
+		case <-written:
+		case <-time.After(stopGrace):
+			_ = c.cmd.Process.Kill()
+			_ = c.stdin.Close()
+		}
+	})()
+	_, err := c.stdin.Write(append(msg, '\n'))
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
+}
+
 func (c *mcpClient) notify(ctx context.Context, method string) error {
 	msg, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method})
 	if c.http != nil {
 		_, err := c.post(ctx, msg, -1)
 		return err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	_, err := c.stdin.Write(append(msg, '\n'))
-	return err
+	return c.write(ctx, msg)
 }
 
 // stopGrace is how long a stdio server has to exit once its stdin closes.
@@ -398,9 +483,7 @@ func (c *mcpClient) cancelled(id int, reason string) {
 		_, _ = c.post(ctx, msg, -1)
 		return
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	_, _ = c.stdin.Write(append(msg, '\n'))
+	_ = c.write(ctx, msg)
 }
 
 // call sends one request and decodes its result.
@@ -449,10 +532,10 @@ func (c *mcpClient) stdioCall(ctx context.Context, msg []byte, id int) ([]byte, 
 	c.pmu.Lock()
 	c.pending[id] = ch
 	c.pmu.Unlock()
-	c.mu.Lock()
-	_, err := c.stdin.Write(append(msg, '\n'))
-	c.mu.Unlock()
-	if err != nil {
+	if err := c.write(ctx, msg); err != nil {
+		c.pmu.Lock()
+		delete(c.pending, id)
+		c.pmu.Unlock()
 		return nil, err
 	}
 	select {

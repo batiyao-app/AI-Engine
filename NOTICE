@@ -2,3 +2,8 @@ Batiyao AI Engine
 Copyright 2026 Batiyao
 
 This product includes software developed at Batiyao (https://batiyao.com).
+
+It includes software by others: Go, circl, Gorilla WebSocket, jsonschema,
+wazero (Copyright 2020-2023 wazero authors) and QuickJS-NG. Their notices
+are in cmd/batiyao-engine/THIRD-PARTY-LICENSES.txt, which
+`batiyao-engine licences` prints.

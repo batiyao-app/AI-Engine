@@ -46,14 +46,12 @@ func (e *Engine) SetMaxCall(n int64) error {
 	if n < MinMaxCall || n > protocol.MaxTask {
 		return fmt.Errorf("--max-call must be between %s and %s", Size(MinMaxCall), Size(protocol.MaxTask))
 	}
-	e.cfg.MaxCallBytes = n
-	return e.save()
+	return e.change(func(c *Config) error { c.MaxCallBytes = n; return nil })
 }
 
 // ResetMaxCall goes back to the default (an eighth of memory).
 func (e *Engine) ResetMaxCall() error {
-	e.cfg.MaxCallBytes = 0
-	return e.save()
+	return e.change(func(c *Config) error { c.MaxCallBytes = 0; return nil })
 }
 
 // ParseSize reads "300MB", "1.2GB", "300M" or a number of bytes.

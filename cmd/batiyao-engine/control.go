@@ -46,6 +46,7 @@ type control struct {
 	testing sync.Mutex                    // one self-test at a time
 	ops     sync.Mutex                    // one change at a time, like one command at a time
 	logs    *logRing
+	flows   sync.Map // sign-ins going on, by a name only the app has
 }
 
 // controlToken reads the token, or makes one: 32 random bytes, readable
@@ -168,6 +169,17 @@ func (c *control) routes() http.Handler {
 	m.HandleFunc("POST /v1/adapters/chatgpt", c.signInChatGPT)
 	m.HandleFunc("POST /v1/adapters/comfyui", c.addComfyUI)
 	m.HandleFunc("GET /v1/adapters/comfyui/{server}", c.getComfyUI)
+	m.HandleFunc("GET /v1/plugins", c.plugins)
+	m.HandleFunc("POST /v1/plugins", c.addPlugin)
+	m.HandleFunc("POST /v1/plugins/look", c.lookAtPlugin)
+	m.HandleFunc("PATCH /v1/plugins/{name}", c.setPlugin)
+	m.HandleFunc("GET /v1/plugins/{name}/update", c.pluginUpdate)
+	m.HandleFunc("POST /v1/plugins/{name}/update", c.updatePlugin)
+	m.HandleFunc("GET /v1/plugins/{name}/activity", c.pluginActivity)
+	m.HandleFunc("POST /v1/plugins/{name}/sign-ins/{id}", c.signInPlugin)
+	m.HandleFunc("DELETE /v1/plugins/{name}/sign-ins/{id}", c.signOutPlugin)
+	m.HandleFunc("POST /v1/sign-ins/{flow}", c.finishSignIn)
+	m.HandleFunc("DELETE /v1/sign-ins/{flow}", c.skipSignIn)
 	m.HandleFunc("GET /v1/settings", c.getSettings)
 	m.HandleFunc("PATCH /v1/settings", c.setSettings)
 	m.HandleFunc("GET /v1/update", c.checkUpdate)
@@ -341,6 +353,8 @@ func (c *control) listTools(w http.ResponseWriter, r *http.Request) {
 			j.Adapter = "chatgpt" // its command carries the engine's own paths
 		} else if comfyui.IsServerName(s.Name) {
 			j.Adapter = "comfyui"
+		} else if e.IsPlugin(s.Name) {
+			j.Adapter = "plugin" // more: GET /v1/plugins
 		} else {
 			j.Command = s.Command
 		}
@@ -639,6 +653,14 @@ func (c *control) removeTools(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]any{"removed": name, "mapping_deleted": true})
+		return
+	}
+	if e.IsPlugin(name) {
+		if err := e.RemovePlugin(name); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"removed": name, "files_deleted": true})
 		return
 	}
 	if err := e.Remove(name); err != nil {

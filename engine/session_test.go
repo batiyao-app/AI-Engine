@@ -17,6 +17,7 @@ import (
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
 	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
+	"github.com/batiyao-app/AI-Engine/adapters/plugin"
 )
 
 // With BATIYAO_TEST_STDIO_MCP set, the test binary is a tiny stdio MCP
@@ -24,6 +25,13 @@ import (
 func TestMain(m *testing.M) {
 	if os.Getenv("BATIYAO_TEST_STDIO_MCP") != "" {
 		serveStdioPID()
+		return
+	}
+	if len(os.Args) > 3 && os.Args[1] == "adapter" && os.Args[2] == "plugin" {
+		if err := plugin.Command(context.Background(), os.Args[3:], os.Stdin, os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		return
 	}
 	if len(os.Args) == 5 && os.Args[1] == "adapter" && os.Args[2] == "comfyui" {

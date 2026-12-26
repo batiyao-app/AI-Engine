@@ -1,0 +1,462 @@
+[
+ [
+  "(() => { try { const u = new URL(\"https://Example.COM\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://example.com/ | https://example.com | https: |  |  | example.com | example.com |  | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://example.com:443/a/../b/./c?x=1#h\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://example.com/b/c?x=1#h | https://example.com | https: |  |  | example.com | example.com |  | /b/c | ?x=1 | #h"
+ ],
+ [
+  "(() => { try { const u = new URL(\"http://user:p%40ss@host.com:8080/p\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "http://user:p%40ss@host.com:8080/p | http://host.com:8080 | http: | user | p%40ss | host.com:8080 | host.com | 8080 | /p |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com/%7Efoo/ü?q=ü&r=a b#ü \\\"\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/%7Efoo/%C3%BC?q=%C3%BC&r=a%20b#%C3%BC%20%22 | https://a.com | https: |  |  | a.com | a.com |  | /%7Efoo/%C3%BC | ?q=%C3%BC&r=a%20b | #%C3%BC%20%22"
+ ],
+ [
+  "(() => { try { const u = new URL(\"wss://hatch.example.net/live\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "wss://hatch.example.net/live | wss://hatch.example.net | wss: |  |  | hatch.example.net | hatch.example.net |  | /live |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https:\\\\\\\\a.com\\\\b\\\\c\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/b/c | https://a.com | https: |  |  | a.com | a.com |  | /b/c |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"  https://a.com/x\\n y \"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/x%20y | https://a.com | https: |  |  | a.com | a.com |  | /x%20y |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com/a%2e%2e/b\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/a%2e%2e/b | https://a.com | https: |  |  | a.com | a.com |  | /a%2e%2e/b |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com/x/%2e%2e/b\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/b | https://a.com | https: |  |  | a.com | a.com |  | /b |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com//x//y\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com//x//y | https://a.com | https: |  |  | a.com | a.com |  | //x//y |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"data:text/plain,hi there\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "data:text/plain,hi there | null | data: |  |  |  |  |  | text/plain,hi there |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"mailto:a@b.c\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "mailto:a@b.c | null | mailto: |  |  |  |  |  | a@b.c |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://1.2.3.4:99/\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://1.2.3.4:99/ | https://1.2.3.4:99 | https: |  |  | 1.2.3.4:99 | 1.2.3.4 | 99 | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://[2001:DB8::1]:443/\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://[2001:db8::1]/ | https://[2001:db8::1] | https: |  |  | [2001:db8::1] | [2001:db8::1] |  | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"file:///a/b\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "file:///a/b | null | file: |  |  |  |  |  | /a/b |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com?x\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/?x | https://a.com | https: |  |  | a.com | a.com |  | / | ?x | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com/#\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/# | https://a.com | https: |  |  | a.com | a.com |  | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com/?\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/? | https://a.com | https: |  |  | a.com | a.com |  | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https:a.com/x\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/x | https://a.com | https: |  |  | a.com | a.com |  | /x |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"blob:x\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "blob:x | null | blob: |  |  |  |  |  | x |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"custom://h/p?q#f\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "custom://h/p?q#f | null | custom: |  |  | h | h |  | /p | ?q | #f"
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com/?a='b'\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/?a=%27b%27 | https://a.com | https: |  |  | a.com | a.com |  | / | ?a=%27b%27 | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com/{x}|y^z`\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/%7Bx%7D|y%5Ez%60 | https://a.com | https: |  |  | a.com | a.com |  | /%7Bx%7D|y%5Ez%60 |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.b.c.d.example.org./x\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.b.c.d.example.org./x | https://a.b.c.d.example.org. | https: |  |  | a.b.c.d.example.org. | a.b.c.d.example.org. |  | /x |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com:0443/\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/ | https://a.com | https: |  |  | a.com | a.com |  | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com:80/\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com:80/ | https://a.com:80 | https: |  |  | a.com:80 | a.com | 80 | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"http://a.com:80/\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "http://a.com/ | http://a.com | http: |  |  | a.com | a.com |  | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"nope\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"//x.com/a\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"/a\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a b.com\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com:99999\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com:x\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://exa%6dple.com/\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://example.com/ | https://example.com | https: |  |  | example.com | example.com |  | / |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a.com/a%zz\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "https://a.com/a%zz | https://a.com | https: |  |  | a.com | a.com |  | /a%zz |  | "
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://a<b.com\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"http://256.1.1.1/\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"https://[::1\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { const u = new URL(\"\"); return [u.href, u.origin, u.protocol, u.username, u.password, u.host, u.hostname, u.port, u.pathname, u.search, u.hash].join(' | '); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { return new URL(\"a\", \"https://x.com/b/c\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/a"
+ ],
+ [
+  "(() => { try { return new URL(\"../a\", \"https://x.com/b/c/d\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/a"
+ ],
+ [
+  "(() => { try { return new URL(\"/a\", \"https://x.com/b/c?q\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/a"
+ ],
+ [
+  "(() => { try { return new URL(\"?z\", \"https://x.com/b/c?q#h\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/c?z"
+ ],
+ [
+  "(() => { try { return new URL(\"#z\", \"https://x.com/b/c?q#h\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/c?q#z"
+ ],
+ [
+  "(() => { try { return new URL(\"\", \"https://x.com/b/c?q#h\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/c?q"
+ ],
+ [
+  "(() => { try { return new URL(\"//y.com/z\", \"https://x.com/b\").href; } catch (e) { return e.name; } })()",
+  "https://y.com/z"
+ ],
+ [
+  "(() => { try { return new URL(\"https:z\", \"https://x.com/b/c\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/z"
+ ],
+ [
+  "(() => { try { return new URL(\"http:z\", \"https://x.com/b/c\").href; } catch (e) { return e.name; } })()",
+  "http://z/"
+ ],
+ [
+  "(() => { try { return new URL(\"./\", \"https://x.com/b/c\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/"
+ ],
+ [
+  "(() => { try { return new URL(\"..\", \"https://x.com/b/c/d\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/"
+ ],
+ [
+  "(() => { try { return new URL(\"a\", \"data:x\").href; } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { return new URL(\"a\", \"nope\").href; } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { try { return new URL(\"\\\\a\", \"https://x.com/b\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/a"
+ ],
+ [
+  "(() => { try { return new URL(\"a:b\", \"https://x.com/\").href; } catch (e) { return e.name; } })()",
+  "a:b"
+ ],
+ [
+  "(() => { try { return new URL(\"..//..//a\", \"https://x.com/b/c/d/e\").href; } catch (e) { return e.name; } })()",
+  "https://x.com/b/c//a"
+ ],
+ [
+  "(() => { const u = new URL('https://a.com/p?x=1'); u.searchParams.append('y', 'a b&c'); u.searchParams.set('x', 'ü'); u.hash = 'z'; u.pathname = 'q r?s'; u.port = '8443'; u.host = 'B.com'; return u.href; })()",
+  "https://b.com:8443/q%20r%3Fs?x=%C3%BC&y=a+b%26c#z"
+ ],
+ [
+  "(() => { const u = new URL('https://a.com:99/p?x=1#h'); u.search = ''; u.hash = ''; u.port = ''; u.protocol = 'wss'; u.username = 'a:b'; u.password = 'c@d'; return u.href + ' ' + JSON.stringify(u) + String(u); })()",
+  "wss://a%3Ab:c%40d@a.com/p \"wss://a%3Ab:c%40d@a.com/p\"wss://a%3Ab:c%40d@a.com/p"
+ ],
+ [
+  "new URLSearchParams('?a=1&b=%20x+y&a=2&c&=z&%zz=%E2%82%AC').toString()",
+  "a=1&b=+x+y&a=2&c=&=z&%25zz=%E2%82%AC"
+ ],
+ [
+  "JSON.stringify([...new URLSearchParams({ q: \"it's (ok)! ~*-._\", 'ü': '€ +&=' })]) + new URLSearchParams({ q: \"it's (ok)! ~*-._\", 'ü': '€ +&=' })",
+  "[[\"q\",\"it's (ok)! ~*-._\"],[\"ü\",\"€ +&=\"]]q=it%27s+%28ok%29%21+%7E*-._&%C3%BC=%E2%82%AC+%2B%26%3D"
+ ],
+ [
+  "(() => { const p = new URLSearchParams([['b', '2'], ['a', '1'], ['b', '3']]); p.sort(); const s = p + ''; p.set('b', 9); p.delete('a'); return [s, p, p.get('zz'), p.has('b'), p.size, p.getAll('b')].join(' '); })()",
+  "a=1&b=2&b=3 b=9  true 1 9"
+ ],
+ [
+  "[...new TextEncoder().encode('aé€😀\\u0000z')].join()",
+  "97,195,169,226,130,172,240,159,152,128,0,122"
+ ],
+ [
+  "[...new TextEncoder().encode('x\\ud800y\\udc00\\ud83d')].join()",
+  "120,239,191,189,121,239,191,189,239,191,189"
+ ],
+ [
+  "JSON.stringify(new TextEncoder().encodeInto('a€b😀', new Uint8Array(6)))",
+  "{\"read\":3,\"written\":5}"
+ ],
+ [
+  "new TextDecoder().decode(new Uint8Array([0xef, 0xbb, 0xbf, 97, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80]))",
+  "a€😀"
+ ],
+ [
+  "JSON.stringify(new TextDecoder().decode(new Uint8Array([97, 0xff, 98, 0xe2, 0x82, 99, 0xf0, 0x9f, 0x98, 0xc0, 0x80, 0xed, 0xa0, 0x80, 0xf4, 0x90, 0x80, 0x80, 0xe2])))",
+  "\"a�b�c�����������\""
+ ],
+ [
+  "(() => { try { return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array([0xff])); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(() => { const d = new TextDecoder(); let s = ''; for (const b of new TextEncoder().encode('a€😀é')) s += d.decode(new Uint8Array([b]), { stream: true }); return s + d.decode(); })()",
+  "a€😀é"
+ ],
+ [
+  "(() => { const d = new TextDecoder(); return JSON.stringify(d.decode(new Uint8Array([97, 0xe2, 0x82]), { stream: true }) + '|' + d.decode()); })()",
+  "\"a|�\""
+ ],
+ [
+  "new TextDecoder('utf-16le').decode(new Uint8Array([0xff, 0xfe, 97, 0, 0x3d, 0xd8, 0, 0xde]))",
+  "a😀"
+ ],
+ [
+  "new TextDecoder('latin1').decode(new Uint8Array([0xe9, 0x41])) + new TextDecoder('latin1').encoding",
+  "éAwindows-1252"
+ ],
+ [
+  "new TextDecoder().decode(new DataView(new Uint8Array([1, 97, 98, 99, 1]).buffer, 1, 3))",
+  "abc"
+ ],
+ [
+  "btoa('hello') + atob('aGVsbG8=') + atob(' aGVs bG8 ')",
+  "aGVsbG8=hellohello"
+ ],
+ [
+  "(() => { try { atob('*'); } catch (e) { return e.name; } })()",
+  "InvalidCharacterError"
+ ],
+ [
+  "Uint8Array.from(atob('AP8Q'), (c) => c.charCodeAt(0)).join() + '|' + Uint8Array.from('123').join() + '|' + Uint8Array.from('a😀b', (c, i) => c.length * 10 + i).join() + '|' + Uint8Array.from([1, 2], (x) => x * 2).join() + '|' + Uint8Array.from(new Set([5])).join() + Uint16Array.from('12', (c) => +c).join()",
+  "0,255,16|1,2,3|10,21,12|2,4|51,2"
+ ],
+ [
+  "JSON.stringify([...new Headers([['B', '1'], ['a', ' 2 '], ['b', '3'], ['Set-Cookie', 'x=1'], ['set-cookie', 'y=2']])]) + new Headers({ A: 'z' }).get('a') + new Headers().get('q')",
+  "[[\"a\",\"2\"],[\"b\",\"1, 3\"],[\"set-cookie\",\"x=1\"],[\"set-cookie\",\"y=2\"]]znull"
+ ],
+ [
+  "(() => { try { new Headers({ 'a b': '1' }); } catch (e) { return e.name; } })() + (() => { try { new Headers({ a: 'x\\ny' }); } catch (e) { return e.name; } })()",
+  "TypeErrorTypeError"
+ ],
+ [
+  "(async () => { const r = new Response('{\"a\":[1]}', { status: 201, statusText: 'Made', headers: { 'x-a': '1' } }); return [r.ok, r.status, r.statusText, r.headers.get('content-type'), JSON.stringify(await r.json()), r.bodyUsed, await r.text().catch((e) => e.name)].join(); })()",
+  "true,201,Made,text/plain;charset=UTF-8,{\"a\":[1]},true,TypeError"
+ ],
+ [
+  "(async () => { const r = Response.json({ a: 1 }); const c = r.clone(); return [r.headers.get('content-type'), await r.text(), await c.text(), r.url === '', r.redirected].join(); })()",
+  "application/json,{\"a\":1},{\"a\":1},true,false"
+ ],
+ [
+  "(async () => { let s = ''; const d = new TextDecoder(); for await (const c of new Response('streamed body').body) s += d.decode(c, { stream: true }); return s; })()",
+  "streamed body"
+ ],
+ [
+  "(async () => { const rd = new Response(new Uint8Array(3)).body.getReader(); const a = await rd.read(); const b = await rd.read(); return a.value.length + ',' + a.done + ',' + b.done; })()",
+  "3,false,true"
+ ],
+ [
+  "(async () => { const b = new Blob(['ab', new Uint8Array([99]), new Blob(['d'])], { type: 'Text/Plain' }); const s = b.slice(1, 3, 'x/y'); return [b.size, b.type, await b.text(), await s.text(), s.type, (await b.arrayBuffer()).byteLength, await b.slice(-1).text()].join(); })()",
+  "4,text/plain,abcd,bc,x/y,4,d"
+ ],
+ [
+  "(async () => { const f = new File(['x'], 'a.txt', { type: 'text/plain' }); return [f.name, f.size, f instanceof Blob, await new Response(f).text()].join(); })()",
+  "a.txt,1,true,x"
+ ],
+ [
+  "(() => { const r = new Request('https://a.com/x', { method: 'post', body: 'hi' }); return [r.method, r.url, r.headers.get('content-type')].join(); })()",
+  "POST,https://a.com/x,text/plain;charset=UTF-8"
+ ],
+ [
+  "(() => { try { new Request('https://a.com', { body: 'x' }); } catch (e) { return e.name; } })()",
+  "TypeError"
+ ],
+ [
+  "(async () => (await new Request('https://a.com', { method: 'POST', body: new URLSearchParams({ a: 'b c' }) }).text()))()",
+  "a=b+c"
+ ],
+ [
+  "(async () => { const f = new FormData(); f.append('a', '1'); f.append('f', new Blob(['zz'], { type: 'text/plain' }), 'n\"m.txt'); const r = new Request('https://a.com', { method: 'POST', body: f }); const edge = r.headers.get('content-type').split('boundary=')[1]; return JSON.stringify((await r.text()).replaceAll(edge, 'EDGE').trimEnd()); })()",
+  "\"--EDGE\\r\\nContent-Disposition: form-data; name=\\\"a\\\"\\r\\n\\r\\n1\\r\\n--EDGE\\r\\nContent-Disposition: form-data; name=\\\"f\\\"; filename=\\\"n%22m.txt\\\"\\r\\nContent-Type: text/plain\\r\\n\\r\\nzz\\r\\n--EDGE--\""
+ ],
+ [
+  "(async () => { const f = await new Response(new URLSearchParams('a=1&b=2')).formData(); return f.get('a') + f.get('b') + f.has('c') + [...f.keys()]; })()",
+  "12falsea,b"
+ ],
+ [
+  "(async () => { const s = new ReadableStream({ start(c) { c.enqueue(1); c.enqueue(2); c.close(); } }); const out = []; for await (const x of s) out.push(x); return out.join(); })()",
+  "1,2"
+ ],
+ [
+  "(async () => { let n = 0; const s = new ReadableStream({ async pull(c) { await null; if (n === 3) c.close(); else c.enqueue(n++); } }); const out = []; for await (const x of s) out.push(x); return out.join(); })()",
+  "0,1,2"
+ ],
+ [
+  "(async () => { const s = new ReadableStream({ start(c) { c.error(new RangeError('no')); } }); try { await s.getReader().read(); } catch (e) { return e.name + e.message; } })()",
+  "RangeErrorno"
+ ],
+ [
+  "(async () => { const o = []; setTimeout(() => o.push('b'), 20); setTimeout((x) => o.push(x), 1, 'a'); const c = setTimeout(() => o.push('never'), 5); clearTimeout(c); queueMicrotask(() => o.push('m')); await new Promise((r) => setTimeout(r, 60)); return o.join(); })()",
+  "m,a,b"
+ ],
+ [
+  "(async () => { let n = 0; await new Promise((r) => { const i = setInterval(() => { if (++n === 3) { clearInterval(i); r(); } }, 2); }); return n; })()",
+  "3"
+ ],
+ [
+  "(() => { const c = new AbortController(); const o = []; c.signal.addEventListener('abort', (e) => o.push(e.type + c.signal.reason.name)); c.signal.onabort = () => o.push('on'); c.abort(); c.abort(); return o.sort().join() + c.signal.aborted; })()",
+  "abortAbortError,ontrue"
+ ],
+ [
+  "(() => { try { AbortSignal.abort('why').throwIfAborted(); } catch (e) { return e; } })() + AbortSignal.any([AbortSignal.abort(7)]).reason",
+  "why7"
+ ],
+ [
+  "(async () => { const s = AbortSignal.timeout(3); await new Promise((r) => s.addEventListener('abort', r)); return s.reason.name; })()",
+  "TimeoutError"
+ ],
+ [
+  "(() => { const t = new EventTarget(); const o = []; const f = () => o.push(1); t.addEventListener('x', f); t.addEventListener('x', f); t.addEventListener('x', () => o.push(2), { once: true }); t.addEventListener('x', { handleEvent: () => o.push(3) }); t.dispatchEvent(new Event('x')); t.removeEventListener('x', f); t.dispatchEvent(new Event('x')); return o.join(); })()",
+  "1,2,3,3"
+ ],
+ [
+  "(() => { const a = { d: new Date(5), m: new Map([[1, { x: new Set([2]) }]]), u: new Uint8Array([1, 2]), n: null, z: undefined, r: /a/gi, b: 10n }; a.self = a; const c = structuredClone(a); return [c !== a, c.self === c, c.d.getTime(), c.m.get(1).x.has(2), c.u.join(), 'z' in c, String(c.r), c.b].join(); })()",
+  "true,true,5,true,1,2,true,/a/gi,10"
+ ],
+ [
+  "(() => { try { structuredClone(() => 1); } catch (e) { return e.name; } })()",
+  "DataCloneError"
+ ],
+ [
+  "(async () => hex(await crypto.subtle.digest('SHA-1', new TextEncoder().encode('abc'))))()",
+  "a9993e364706816aba3e25717850c26c9cd0d89d"
+ ],
+ [
+  "(async () => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('abc'))))()",
+  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+ ],
+ [
+  "(async () => hex(await crypto.subtle.digest('SHA-384', new TextEncoder().encode('abc'))))()",
+  "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"
+ ],
+ [
+  "(async () => hex(await crypto.subtle.digest('SHA-512', new TextEncoder().encode('abc'))))()",
+  "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+ ],
+ [
+  "(async () => { const k = await crypto.subtle.importKey('raw', new Uint8Array(20).fill(11), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']); const s = await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('Hi There')); return hex(s) + await crypto.subtle.verify('HMAC', k, s, new TextEncoder().encode('Hi There')) + await crypto.subtle.verify('HMAC', k, s, new TextEncoder().encode('Hi there')) + k.algorithm.name + k.algorithm.length + k.algorithm.hash.name + k.type; })()",
+  "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7truefalseHMAC160SHA-256secret"
+ ],
+ [
+  "(async () => { const k = await crypto.subtle.importKey('raw', new Uint8Array(32).fill(1), 'AES-GCM', true, ['encrypt', 'decrypt']); const a = { name: 'AES-GCM', iv: new Uint8Array(12).fill(2), additionalData: new Uint8Array([9]) }; const c = await crypto.subtle.encrypt(a, k, new TextEncoder().encode('secret')); const p = await crypto.subtle.decrypt(a, k, c); let bad; try { await crypto.subtle.decrypt({ ...a, iv: new Uint8Array(12) }, k, c); } catch (e) { bad = e.name; } return hex(c) + new TextDecoder().decode(p) + bad + JSON.stringify(await crypto.subtle.exportKey('jwk', k)).length; })()",
+  "74b3aa3b2f23ad9fe9013703e595f963f2749f04b15esecretOperationError122"
+ ],
+ [
+  "(async () => { const k = await crypto.subtle.importKey('raw', new Uint8Array(16).fill(1), 'AES-GCM', false, ['encrypt']); return hex(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: new Uint8Array(16).fill(3) }, k, new Uint8Array(0))) + await crypto.subtle.exportKey('raw', k).catch(() => 'refused') + await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(16) }, k, new Uint8Array(16)).catch((e) => e.name); })()",
+  "41e894843cb94ee90f2f75d31e002bd0refusedInvalidAccessError"
+ ],
+ [
+  "(async () => { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('pw'), 'PBKDF2', false, ['deriveBits', 'deriveKey']); const a = { name: 'PBKDF2', hash: 'SHA-256', salt: new Uint8Array([1, 2]), iterations: 1000 }; const d = await crypto.subtle.deriveKey(a, k, { name: 'AES-GCM', length: 256 }, true, ['encrypt']); return hex(await crypto.subtle.deriveBits(a, k, 256)) + hex(await crypto.subtle.exportKey('raw', d)); })()",
+  "94be4888dc0372ee2efd29138f009632313a32873ed3efc88dca4edb0a13ee6794be4888dc0372ee2efd29138f009632313a32873ed3efc88dca4edb0a13ee67"
+ ],
+ [
+  "(async () => { const k = await crypto.subtle.importKey('raw', new Uint8Array(22).fill(11), 'HKDF', false, ['deriveBits']); return hex(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array([0, 1, 2]), info: new Uint8Array([240, 241]) }, k, 336)); })()",
+  "afef5c5a5788561e4222a5fee2dd5eeeb4dd4045e7482d41ea918a225e5531c7f7f2c6071c22c2e1ddf6"
+ ],
+ [
+  "(async () => { const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']); const d = new Uint8Array([1, 2, 3]); const s = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k.privateKey, d); const raw = await crypto.subtle.exportKey('raw', k.publicKey); const p = await crypto.subtle.importKey('raw', raw, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']); return [s.byteLength, raw.byteLength, await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, p, s, d), await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, p, s, new Uint8Array(3)), k.privateKey.usages, k.publicKey.usages, k.privateKey.type].join(); })()",
+  "64,65,true,false,sign,verify,private"
+ ],
+ [
+  "(async () => { const g = () => crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']); const a = await g(), b = await g(); const x = await crypto.subtle.deriveBits({ name: 'ECDH', public: b.publicKey }, a.privateKey, 256), y = await crypto.subtle.deriveBits({ name: 'ECDH', public: a.publicKey }, b.privateKey, 256); return (hex(x) === hex(y)) + ',' + x.byteLength; })()",
+  "true,32"
+ ],
+ [
+  "(async () => { const g = () => crypto.subtle.generateKey({ name: 'X25519', namedCurve: 'P-256' }, true, ['deriveBits']); const a = await g(), b = await g(); const x = await crypto.subtle.deriveBits({ name: 'X25519', public: b.publicKey }, a.privateKey, 256), y = await crypto.subtle.deriveBits({ name: 'X25519', public: a.publicKey }, b.privateKey, 256); return (hex(x) === hex(y)) + ',' + x.byteLength; })()",
+  "true,32"
+ ],
+ [
+  "(async () => { const j = { kty: 'EC', crv: 'P-256', x: 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU', y: 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0', d: 'jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI', ext: true }; const k = await crypto.subtle.importKey('jwk', j, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']); const p = await crypto.subtle.importKey('jwk', { kty: j.kty, crv: j.crv, x: j.x, y: j.y }, { name: 'ECDH', namedCurve: 'P-256' }, true, []); const o = await crypto.subtle.exportKey('jwk', k); return hex(await crypto.subtle.deriveBits({ name: 'ECDH', public: p }, k, 256)) + o.d + o.x + o.crv + hex(await crypto.subtle.exportKey('spki', p)) + (await crypto.subtle.exportKey('pkcs8', k)).byteLength; })()",
+  "09b43c4932a799d8cc38947c67d90e46c9e87f63d3190c6ad0170fbfe63f9e44jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LIf83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEUP-2563059301306072a8648ce3d020106082a8648ce3d030107034200047fcdce2770f6c45d4183cbee6fdb4b7b580733357be9ef13bacf6e3c7bd15445c7f144cd1bbd9b7e872cdfedb9eeb9f4b3695d6ea90b24ad8a4623288588e5ad138"
+ ],
+ [
+  "(async () => { const k = await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'Ed25519', d: 'nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }, 'Ed25519', true, ['sign']); const s = await crypto.subtle.sign('Ed25519', k, new Uint8Array(0)); return hex(s) + hex(await crypto.subtle.exportKey('pkcs8', k)); })()",
+  "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+ ],
+ [
+  "(() => { const a = crypto.getRandomValues(new Uint32Array(1000)); return [a.length, new Set(a).size > 990, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(crypto.randomUUID())].join(); })()",
+  "1000,true,true"
+ ],
+ [
+  "(() => { try { crypto.getRandomValues(new Uint8Array(65537)); } catch (e) { return e.name; } })()",
+  "QuotaExceededError"
+ ]
+]

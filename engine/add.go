@@ -47,6 +47,9 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 			return nil, fmt.Errorf("%s is already added as %q; to replace it, add it again with --name %s (or remove %s first)", srv, old, old, old)
 		}
 	}
+	if e.IsPlugin(srv.Name) {
+		return nil, fmt.Errorf("%s is a plugin: remove it first, or give this server another name", srv.Name)
+	}
 	if srv.WhileHeld {
 		if len(srv.Command) > 0 {
 			return nil, errors.New("while_held is for a server an app runs, reached at http://127.0.0.1:<port>/<path>")
@@ -64,14 +67,6 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 		// enrolling what passed so far would drop the rest.
 		return reports, fmt.Errorf("stopped before every tool was tried; what was enrolled from %s stays as it was", srv.Name)
 	}
-	srv.Paused = false
-	for _, old := range e.cfg.Servers {
-		if old.Name == srv.Name {
-			// A pause the person made outlasts adding the server again (an
-			// app adds its server again whenever a design changes).
-			srv.Paused = old.Paused
-		}
-	}
 	return reports, e.replaceServer(srv, enrolled)
 }
 
@@ -80,38 +75,48 @@ func (e *Engine) Add(ctx context.Context, srv MCPServer, live bool, say func(str
 // app holding it open changes nothing while it is paused. The running
 // engine finishes what it is running and says hello again.
 func (e *Engine) Pause(name string, paused bool) error {
-	for i, s := range e.cfg.Servers {
-		if s.Name == name {
-			if s.Paused == paused {
+	return e.change(func(c *Config) error {
+		for i, s := range c.Servers {
+			if s.Name == name {
+				if s.Paused == paused {
+					return errUnchanged
+				}
+				c.Servers[i].Paused = paused
 				return nil
 			}
-			e.cfg.Servers[i].Paused = paused
-			return e.save()
 		}
-	}
-	return fmt.Errorf("%w named %q", ErrNoServer, name)
+		return fmt.Errorf("%w named %q", ErrNoServer, name)
+	})
 }
 
 // replaceServer puts a server and the tools enrolled from it in the
-// config, in place of what it had (none: the server goes).
+// config, in place of what it had (none: the server goes, unless it is a
+// plugin, which may be here for what else it does).
 func (e *Engine) replaceServer(srv MCPServer, enrolled []EnrolledTool) error {
-	var servers []MCPServer
-	for _, s := range e.cfg.Servers {
-		if s.Name != srv.Name {
-			servers = append(servers, s)
+	return e.change(func(c *Config) error {
+		// A pause the person made outlasts adding the server again (an app
+		// adds its server again whenever a design changes).
+		srv.Paused = false
+		var servers []MCPServer
+		for _, s := range c.Servers {
+			if s.Name != srv.Name {
+				servers = append(servers, s)
+			} else {
+				srv.Paused = s.Paused
+			}
 		}
-	}
-	var kept []EnrolledTool
-	for _, t := range e.cfg.Tools {
-		if t.Server != srv.Name {
-			kept = append(kept, t)
+		var kept []EnrolledTool
+		for _, t := range c.Tools {
+			if t.Server != srv.Name {
+				kept = append(kept, t)
+			}
 		}
-	}
-	if len(enrolled) > 0 {
-		servers = append(servers, srv)
-	}
-	e.cfg.Servers, e.cfg.Tools = servers, append(kept, enrolled...)
-	return e.save()
+		if _, _, is := pluginVersion(srv); is || len(enrolled) > 0 {
+			servers = append(servers, srv)
+		}
+		c.Servers, c.Tools = servers, append(kept, enrolled...)
+		return nil
+	})
 }
 
 // inspect connects to a supplier's MCP server and checks every tool tagged
@@ -137,7 +142,9 @@ func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func
 			c.Close()
 		}
 	}()
-	tools, err := c.listTools(ctx)
+	lctx, cancel := startWithin(ctx, srv)
+	tools, err := c.listTools(lctx)
+	cancel()
 	if err != nil {
 		return srv, nil, nil, fmt.Errorf("tools/list: %w", err)
 	}
@@ -234,6 +241,7 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 			r.Problem = "the app that runs it isn't open"
 		} else {
 			say(fmt.Sprintf("Trying %s (%s with %s)...", t.ID(), t.Kind, t.Model))
+			srv = sayLogs(srv, say)
 			var c *mcpClient // nil: a new session for the call
 			var err error
 			if !sessionPerCall(srv, e.hostsOf(t.Server)) {
@@ -296,6 +304,7 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name,
 	if err != nil {
 		return 0, err.Error()
 	}
+	args, _ = e.fitPlugin(srv, name, args)
 	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	start := time.Now()
@@ -335,26 +344,28 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name,
 
 // Remove forgets a server and its tools.
 func (e *Engine) Remove(name string) error {
-	found := false
-	var servers []MCPServer
-	for _, s := range e.cfg.Servers {
-		if s.Name == name {
-			found = true
-			continue
+	return e.change(func(c *Config) error {
+		found := false
+		var servers []MCPServer
+		for _, s := range c.Servers {
+			if s.Name == name {
+				found = true
+				continue
+			}
+			servers = append(servers, s)
 		}
-		servers = append(servers, s)
-	}
-	if !found {
-		return fmt.Errorf("no server named %q", name)
-	}
-	var tools []EnrolledTool
-	for _, t := range e.cfg.Tools {
-		if t.Server != name {
-			tools = append(tools, t)
+		if !found {
+			return fmt.Errorf("no server named %q", name)
 		}
-	}
-	e.cfg.Servers, e.cfg.Tools = servers, tools
-	return e.save()
+		var tools []EnrolledTool
+		for _, t := range c.Tools {
+			if t.Server != name {
+				tools = append(tools, t)
+			}
+		}
+		c.Servers, c.Tools = servers, tools
+		return nil
+	})
 }
 
 // Config is the engine's current config.
@@ -367,6 +378,44 @@ func (e *Engine) knownKind(kind string) bool {
 		}
 	}
 	return false
+}
+
+var errUnchanged = errors.New("nothing to change")
+
+// change changes the config as it is saved now, not as this program read it
+// when it started: an add can wait minutes for the person or for sample
+// requests, and another command may have saved a change meanwhile.
+func (e *Engine) change(f func(*Config) error) error {
+	cfg := e.cfg
+	for try := 0; ; try++ {
+		raw, err := os.ReadFile(filepath.Join(e.home, "config.json"))
+		if os.IsNotExist(err) {
+			break
+		}
+		if err == nil {
+			var now Config
+			if err = json.Unmarshal(raw, &now); err == nil {
+				if now.Server == "" {
+					now.Server = cfg.Server
+				}
+				cfg = now
+				break
+			}
+			err = fmt.Errorf("config.json: %w", err)
+		}
+		if try >= 20 { // another command may have been half way through saving
+			return err
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	err := f(&cfg)
+	if err != nil && !errors.Is(err, errUnchanged) {
+		return err
+	}
+	if e.cfg = cfg; err != nil {
+		return nil
+	}
+	return e.save()
 }
 
 func (e *Engine) save() error {

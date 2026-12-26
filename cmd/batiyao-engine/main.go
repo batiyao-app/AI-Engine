@@ -6,6 +6,7 @@
 //	batiyao-engine add -- <command...>   ... or one the engine starts (stdio)
 //	batiyao-engine add chatgpt          connect your ChatGPT plan (built-in adapter)
 //	batiyao-engine add comfyui ...      offer a ComfyUI workflow of yours (built-in adapter)
+//	batiyao-engine add plugin <address>  add an AI plugin from its GitHub repository (built-in adapter)
 //	batiyao-engine check                 try every enrolled tool with a sample request
 //	batiyao-engine selftest [server]     try tools with every combination of inputs they claim
 //	batiyao-engine list                  the servers and tools enrolled
@@ -15,6 +16,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -32,6 +34,7 @@ import (
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
 	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
+	"github.com/batiyao-app/AI-Engine/adapters/plugin"
 	"github.com/batiyao-app/AI-Engine/engine"
 	"github.com/batiyao-app/AI-Engine/protocol"
 	"github.com/batiyao-app/AI-Engine/spec"
@@ -58,6 +61,14 @@ const usage = `usage:
                                                           (built-in adapter; needs ffmpeg): video.animate or video.generate;
                                                           VALUE is prompt, seed, frames, width, height, first_image,
                                                           last_image or reference_images[N]; --takes only what it really takes
+  batiyao-engine add plugin [--no-try] <https://github.com/owner/name>
+                                                          add an AI plugin (developer.batiyao.com/ai-plugins): shows
+                                                          what it is and contacts, and asks you first;
+                                                          more ways: batiyao-engine plugin
+  batiyao-engine plugin settings <name>  change a plugin's settings
+  batiyao-engine plugin update <name>    look at a newer version of it, and take it if you agree
+  batiyao-engine plugin sign-in|sign-out <name>  sign in to a service it uses, or out of it
+  batiyao-engine plugin activity <name>  what it tried to reach, the newest first
   batiyao-engine check                  try every enrolled tool with a sample request
   batiyao-engine selftest [--json] [<server> | [--header "K: V"]... <url> | -- <command>]
                                         try each tool with every combination of inputs it claims
@@ -70,7 +81,8 @@ const usage = `usage:
   batiyao-engine pause <server>         stop offering a server's tools, keeping its setup (0.24.0)
   batiyao-engine resume <server>        offer them again (no new check)
   batiyao-engine remove <server>        forget a server and its tools (remove chatgpt[-LABEL] also revokes and deletes its sign-in;
-                                        remove comfyui[-LABEL] also deletes its workflow mapping)
+                                        remove comfyui[-LABEL] also deletes its workflow mapping;
+                                        remove plugin-<name> also deletes its files, settings and what it kept)
   batiyao-engine run [--max-call SIZE] [--no-auto-update]
                                         stay connected and pass Batiyao's calls to the tools
                                         (one per machine; it waits for an identity and tools,
@@ -81,6 +93,7 @@ const usage = `usage:
                                         --no-auto-update: not this run (to pin: update --auto off)
   batiyao-engine update [--check]       install the latest release now; the running engine restarts into it
   batiyao-engine update --auto on|off   whether the running engine installs new releases by itself (on by default)
+  batiyao-engine licences               the licences of what the engine is built with
   batiyao-engine version`
 
 func main() {
@@ -94,10 +107,21 @@ func main() {
 		fmt.Println("batiyao-engine", engine.Version, engine.ReleaseHash())
 		return
 	}
+	if os.Args[1] == "licences" || os.Args[1] == "licenses" {
+		fmt.Print(thirdParty)
+		return
+	}
 	if os.Args[1] == "adapter" {
 		// A built-in adapter as a stdio MCP server; the engine starts it.
 		if len(os.Args) == 5 && os.Args[2] == "comfyui" {
 			if err := comfyui.Serve(ctx, os.Args[3], os.Args[4], os.Stdin, os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
+		}
+		if len(os.Args) > 2 && os.Args[2] == "plugin" {
+			if err := plugin.Command(ctx, os.Args[3:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
@@ -125,6 +149,23 @@ func main() {
 		log.Fatal(err)
 	}
 	say := func(s string) { fmt.Println(s) }
+	in := bufio.NewReader(os.Stdin)
+	cli := &pluginCLI{e: e, in: in, out: os.Stdout, hidden: func() (string, error) { return readHidden(in) }, asks: terminal(os.Stdin), open: openBrowser}
+	addedPlugin := func(reports []engine.ToolReport, err error) {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if reports == nil { // it has nothing to offer, and has said so
+			return
+		}
+		if printReports(reports) == 0 {
+			fmt.Println("Nothing was added.")
+			os.Exit(1)
+		}
+		printNotes(e.ListingNotes(nil))
+		fmt.Println(applied)
+	}
 	switch os.Args[1] {
 	case "enrol":
 		if name, ok := e.Enrolled(); ok && !(len(os.Args) > 2 && os.Args[2] == "--again") {
@@ -170,6 +211,10 @@ func main() {
 			fmt.Println(applied)
 			return
 		}
+		if len(os.Args) > 2 && os.Args[2] == "plugin" {
+			addedPlugin(cli.add(ctx, os.Args[3:]))
+			return
+		}
 		srv, live, err := parseAdd(os.Args[2:])
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err, "\n\n"+usage)
@@ -184,6 +229,22 @@ func main() {
 		}
 		printNotes(e.ListingNotes(nil))
 		fmt.Println(applied)
+	case "plugin":
+		switch {
+		case len(os.Args) > 2 && os.Args[2] == "settings":
+			told(cli.settings(os.Args[3:]))
+		case len(os.Args) > 2 && os.Args[2] == "update":
+			addedPlugin(cli.update(ctx, os.Args[3:]))
+		case len(os.Args) > 2 && os.Args[2] == "sign-in":
+			told(cli.signInAgain(ctx, os.Args[3:]))
+		case len(os.Args) > 2 && os.Args[2] == "sign-out":
+			told(cli.signOut(os.Args[3:]))
+		case len(os.Args) > 2 && os.Args[2] == "activity":
+			told(cli.activity(os.Args[3:]))
+		default:
+			fmt.Fprintln(os.Stderr, pluginUsage)
+			os.Exit(2)
+		}
 	case "selftest":
 		selftest(ctx, e, os.Args[2:])
 	case "notes":
@@ -203,8 +264,13 @@ func main() {
 		} else {
 			fmt.Println("Not enrolled yet (batiyao-engine enrol)")
 		}
+		plugins := pluginNotes(e)
 		for _, s := range cfg.Servers {
-			fmt.Printf("\n%s  %s%s\n", s.Name, s, serverNote(s))
+			what := s.String()
+			if p := plugins[s.Name]; p != "" {
+				what = p
+			}
+			fmt.Printf("\n%s  %s%s\n", s.Name, what, serverNote(s))
 			for _, t := range cfg.Tools {
 				if t.Server == s.Name {
 					fmt.Printf("  %-18s %-28s %-24s %s\n", t.Kind, t.Model, t.Name, hostLabel(t.Host))
@@ -241,6 +307,14 @@ func main() {
 				log.Fatal(err)
 			}
 			fmt.Println("Removed", os.Args[2], "and its workflow mapping")
+			fmt.Println(applied)
+			return
+		}
+		if e.IsPlugin(os.Args[2]) {
+			if err := e.RemovePlugin(os.Args[2]); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("Removed", os.Args[2], "and deleted its files, its settings and what it kept")
 			fmt.Println(applied)
 			return
 		}
@@ -310,6 +384,7 @@ func run(ctx context.Context, e *engine.Engine, auto bool) {
 		x.OnLock = func(x *engine.Engine) {
 			// Only the engine that runs looks for updates, once per process.
 			updater.Do(func() {
+				go tendPlugins(ctx, engine.Home())
 				if !auto {
 					log.Printf("updating by itself is off for this run (--no-auto-update)")
 					return
@@ -377,8 +452,10 @@ func run(ctx context.Context, e *engine.Engine, auto bool) {
 
 // interactive says whether run was started in a Terminal rather than by a
 // background service (whose output goes to a file or the journal).
-func interactive() bool {
-	fi, err := os.Stdout.Stat()
+func interactive() bool { return terminal(os.Stdout) }
+
+func terminal(f *os.File) bool {
+	fi, err := f.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
@@ -596,7 +673,7 @@ func printReports(reports []engine.ToolReport) int {
 		}
 		fmt.Println(line)
 		if r.Problem != "" {
-			fmt.Println("    " + r.Problem)
+			fmt.Println("    " + plugin.Clean(r.Problem))
 		}
 	}
 	fmt.Printf("\n%d of %d tool(s) passed.\n", ok, len(reports))
@@ -606,6 +683,14 @@ func printReports(reports []engine.ToolReport) int {
 // addChatGPT signs in to ChatGPT (OpenAI registers the engine for the
 // supplier, or with their own registered app) or takes a sign-in made on
 // another machine, and enrols the adapter's tools for that account.
+// told ends a command that went wrong.
+func told(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
 // addChatGPT signs a ChatGPT account in (or renews it) and enrols its
 // tools. out gets what the person reads (the terminal, or a control API
 // stream); pasted, when not nil, is read for a redirect address.

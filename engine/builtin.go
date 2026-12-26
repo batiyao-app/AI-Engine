@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/batiyao-app/AI-Engine/adapters/chatgpt"
 	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
+	"github.com/batiyao-app/AI-Engine/adapters/plugin"
 )
 
 // ChatGPTServer is the name of the first ChatGPT account's server; another
@@ -147,7 +150,8 @@ func (e *Engine) withdrawn(server string) bool {
 // message names no person and carries none of their content.
 func (e *Engine) noteBuiltinFailure(server string, res json.RawMessage) {
 	for _, s := range e.cfg.Servers {
-		if _, ok := e.chatgptAccount(s); (!ok && !e.comfyuiServer(s)) || s.Name != server {
+		_, _, isPlugin := pluginVersion(s)
+		if _, ok := e.chatgptAccount(s); (!ok && !e.comfyuiServer(s) && !isPlugin) || s.Name != server {
 			continue
 		}
 		var r struct {
@@ -157,7 +161,14 @@ func (e *Engine) noteBuiltinFailure(server string, res json.RawMessage) {
 			} `json:"structuredContent"`
 		}
 		if json.Unmarshal(res, &r) == nil && r.IsError {
-			log.Printf("%s: %s %s", server, r.SC.Code, r.SC.Message)
+			if isPlugin {
+				// Its own words could hold the person's: only the standard's
+				// codes are written down.
+				if r.SC.Message = ""; !slices.Contains(plugin.ErrorCodes, r.SC.Code) {
+					r.SC.Code = "INTERNAL"
+				}
+			}
+			log.Println(strings.TrimSpace(fmt.Sprintf("%s: %s %s", server, r.SC.Code, r.SC.Message)))
 		}
 	}
 }

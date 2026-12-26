@@ -103,8 +103,7 @@ func UpdateSettings(home string) (server string, on bool) {
 
 // SetAutoUpdate keeps the owner's choice in config.json.
 func (e *Engine) SetAutoUpdate(on bool) error {
-	e.cfg.NoAutoUpdate = !on
-	return e.save()
+	return e.change(func(c *Config) error { c.NoAutoUpdate = !on; return nil })
 }
 
 // AutoUpdate looks for a newer release until ctx ends or one is installed

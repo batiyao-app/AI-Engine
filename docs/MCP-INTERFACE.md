@@ -229,6 +229,105 @@ the engine's home, readable only by you. `batiyao-engine remove comfyui`
 deletes it. The control API's `POST /v1/adapters/comfyui` does the same as
 the command.
 
+#### AI plugins (engine 0.28.0 and later)
+
+`batiyao-engine add plugin https://github.com/<owner>/<name>` adds an
+[AI plugin](https://developer.batiyao.com/ai-plugins) and offers its tools
+that serve a Batiyao capability. It is the same plugin as on a phone: the
+same manifest, the same tools, the same sandbox, sign-in and limits. Nothing
+is for the engine only. Whether to add one is yours. The engine names,
+recommends and blocks none.
+
+**What it asks you.** The engine reads the plugin's newest release (or the
+tag, branch or commit in the address), runs none of its code, and shows its
+name, version, author, repository and commit, licence, age rating, what it
+can make, its other tools, every address it may contact and why, the settings
+it asks for, where it signs you in, and whether it keeps data of its own.
+Then it says, word for word:
+
+> Batiyao hasn't checked this plugin. It uses your own account at the services listed. If this isn't a service's official way in, that service could restrict or close your account. If you share its tools, other people's requests go through your account too. It's your decision, and keeping to that service's terms is up to you.
+
+If you agree, it asks for the settings (secrets aren't shown as you type),
+has you sign in, tries each tool with one sample request on your own account
+(`--no-try` skips that) and offers the ones that pass, as the server
+`plugin-<name>`. An add that is refused, fails or is stopped leaves nothing
+behind. A plugin without a tool for Batiyao can be added too; nothing uses it
+on a computer yet.
+
+**Signing in.** A plugin can have you sign in to a service (its `sign_in`).
+You do that on the service's own page, in your own browser, and the page after
+it, on batiyao.com, hands the answer to the engine. If that browser is on
+another computer, choose "Copy the address" there and paste it to the engine.
+If another site completes the sign-in, you are told which. The engine keeps
+the sign-in on this machine, readable only by you. It goes only to the
+addresses you were shown, and the plugin's code never sees it: if a service
+sends it back in an answer, the engine takes it out.
+You can go on without one and sign in later: `batiyao-engine plugin sign-in
+<name>`, and `plugin sign-out <name>`.
+
+**For a plugin's developer.** Everything is on
+[the plugin page](https://developer.batiyao.com/ai-plugins). A tool is offered
+here when its entry in the manifest's `tools` says in `_meta` which kind of
+work it does:
+
+```js
+{ "name": "write", "description": "...", "inputSchema": { ... }, "annotations": { ... },
+  "_meta": { "batiyao/kind": "text.generate", "batiyao/model": "acme/one", "batiyao/host": "external:acme" } }
+```
+
+- It is called with its own inputs, by its own names. The engine turns a
+  Batiyao request into them, and its answer into the capability's.
+- A request may have an input your tool doesn't list. The engine leaves out
+  `seed`, `max_tokens`, a value that is the capability's default, the
+  language of a recording and an operation of `restyle`. It adds `language`,
+  `style`, `negative_prompt`, `instrumental`, `bpm`, `key` and
+  `time_signature` to the end of your prompt or instruction in words ("Answer
+  in Hindi."). Anything else fails as `UNSUPPORTED`, so list what you can do.
+- A plugin that contacts any address can't say `local`.
+- One call may take 60 seconds, and again as long after each
+  `notifications/progress`, up to 300 in all. These numbers and the others are
+  [Batiyao's](https://api.batiyao.com/api/v1/ai/limits/plugins), the same on
+  phones.
+- WebAssembly works: version 1, with mutable globals, sign extension, safe
+  conversions, many results, bulk memory and reference types. Not SIMD,
+  threads, exceptions, tail calls or GC. Code made from text (`eval`, `new
+  Function`) never runs, here or on phones.
+- Try a folder of yours with `batiyao-engine add plugin --dir <folder>`,
+  then `batiyao-engine selftest plugin-<name>`. What `console` prints is
+  shown for these sample requests only.
+- Batiyao's [self-check plugin](https://github.com/batiyao-app/plugin-sample/tree/self-check-1.0.0)
+  tries everything a plugin is promised.
+- Templates (`template`, `template.render`) don't come from plugins.
+
+**What the engine holds it to:**
+
+- Its code runs in a sandbox (QuickJS in WebAssembly) in a process of its
+  own, started for each request and ended after it, with at most 1 GB of
+  memory, and as much again for what the engine holds for it. It can't read
+  your files, see other programs or run any. One plugin answers one request
+  at a time.
+- It reaches only the addresses it listed, over `https` or `wss`, and never
+  your own network. Every redirect is checked the same way.
+- What it tried to reach is kept, allowed or refused, with sizes and never the
+  contents: `batiyao-engine plugin activity <name>` shows the last 500.
+- A secret setting goes only to the addresses it says it is sent to, however
+  the plugin writes it. Your settings are kept on this machine, readable only
+  by you, and the engine never prints them or sends them to Batiyao. The
+  plugin can read them. An answer that holds one is refused.
+- What you agreed to is what runs: the engine keeps the files of that commit
+  and checks them at every start. A tool you didn't see can't be called. A
+  new version waits for you: `batiyao-engine plugin update <name>` shows
+  what changes and asks again.
+- What it prints while answering people is dropped.
+- A plugin with `"storage": true` can keep up to 64 KB between requests. What
+  it puts there is up to the plugin; you see that it can before you add it.
+
+`batiyao-engine plugin settings <name>` changes its settings, and
+`batiyao-engine remove plugin-<name>` deletes its files, its settings, its
+sign-ins and what it kept. While it runs, the engine asks GitHub a few times a day
+whether a plugin you added has a newer version. The control API's
+`/v1/plugins` does the same as the commands.
+
 ## 2. One tool per capability and model
 
 Each tool says which Batiyao capability it serves, and with which model, in
@@ -867,13 +966,14 @@ same functions, so anything one can do, the other can.
   there just answers its name); tools (list, add, check, remove, and from
   0.24.0 pause and resume, and holding an app's own server open: below);
   sign-ins for the built-in adapters (add, with the code and link streamed
-  so an app can show them; refresh; remove); settings such as `--max-call`;
+  so an app can show them; refresh; remove); AI plugins (from engine 0.28.0:
+  look, add, settings, update, remove); settings such as `--max-call`;
   updates (check and install, with the same signature checks as
   `batiyao-engine update`); and the log, streamed. Streams are Server-Sent Events. The routes and their JSON are in
   [CONTROL-API.md](CONTROL-API.md) in the engine's repository (engine 0.19.0).
 - **What it never gives out:** the machine's private keys, sign-in tokens,
-  `--header` values or anything a Batiyao call carries. A call from Batiyao
-  can't be seen, changed or answered through it.
+  `--header` values, a plugin's secret settings or anything a Batiyao call
+  carries. A call from Batiyao can't be seen, changed or answered through it.
 
 ### A server an app runs (engine 0.24.0 and later)
 

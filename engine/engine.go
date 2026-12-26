@@ -876,6 +876,9 @@ func sessionPerCall(srv MCPServer, hosts []string) bool {
 	if srv.URL != "" {
 		return true
 	}
+	if _, _, ok := pluginVersion(srv); ok {
+		return true // someone else's code: nothing of one request reaches the next
+	}
 	for _, h := range hosts {
 		if h != "" && h != "local" {
 			return true
@@ -1123,7 +1126,13 @@ func (e *Engine) runTool(ctx context.Context, t EnrolledTool, args json.RawMessa
 		return nil, fmt.Errorf("no MCP server %q", t.Server)
 	}
 	if sessionPerCall(srv, e.hostsOf(t.Server)) {
-		return callOnce(ctx, srv, t.Name, args)
+		res, err := callOnce(ctx, srv, t.Name, args)
+		if _, _, is := pluginVersion(srv); is && err != nil && ctx.Err() == nil {
+			// Not in the plugin's words, which end up in the log: they could
+			// hold what the person asked.
+			err = fmt.Errorf("the plugin stopped or didn't start (batiyao-engine selftest %s shows more)", srv.Name)
+		}
+		return res, err
 	}
 	for attempt := 0; ; attempt++ {
 		c, err := e.client(ctx, t.Server)
