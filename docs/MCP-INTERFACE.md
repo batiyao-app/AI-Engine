@@ -468,21 +468,30 @@ they ask:
   characters of a text, an item of a list. Each capability's page lists the
   inputs you may name. The tool above takes about 46 seconds for a song of 80
   seconds, and 108 for one of 360.
+- **Name what makes your tool slower, once.** For a talking video that is
+  usually `duration_s`: left out, it counts as long as what is said, two
+  speakers in turn added up. Name `audio` as well only if hearing the
+  recording takes time of its own, or the same seconds count twice.
 - **Measure it:** time a small and a large request, with nothing else
   running. The difference divided by the units between them is the `per`
   number; what is left of the small one is `fixed_s`. Give the usual time,
   not the worst. If your model is often not loaded yet, count the usual
   loading time into `fixed_s`.
-- **Batiyao measures too** and corrects your numbers by what it sees, so a
-  number that is too low or too high helps nobody.
-- **It also sets when a job is stopped:** 5 minutes after its expected time,
-  yours or the corrected one, whichever is longer. Without `batiyao/time`
-  every job is stopped at 15 minutes, so a tool that can take longer must
-  state it.
-- `"batiyao/longest_s": {"audio": 30}` says the longest sound or video your
-  tool takes, in seconds, 5 or more. Batiyao sends nothing longer (a cut may
-  come out up to half a second over: take it), and people choose the part to
-  use before they ask.
+- **Batiyao measures too.** From your tool's 5th finished job on, it makes
+  all your numbers larger or smaller by how much longer or shorter jobs
+  really take there, and people see the corrected time. A number that is too
+  low or too high helps nobody.
+- **It also sets when a job is stopped:** 5 minutes after its expected time
+  in whole seconds, rounded up; yours or the corrected one, whichever is
+  longer. It counts from the moment your tool gets the call, and a short
+  break in the connection doesn't add to it. Without `batiyao/time` every
+  job is stopped at 15 minutes, so a tool that can take longer must state it.
+- `"batiyao/longest_s": {"audio": 30, "second_audio": 30}` says the longest
+  sound or video your tool takes, in seconds, 5 or more, by the input's name.
+  An input you don't name is taken as any length. Each number is for that
+  one file, not for two together or for the finished video. Batiyao sends
+  nothing longer, except that every file up to half a second over counts as
+  fitting: take it. People choose the part to use before they ask.
 - One that can't be read is left out and your tool is offered without it;
   `add`, `selftest` and Batiyao's notes say why (`META_NOT_READ`).
 
@@ -817,7 +826,8 @@ once more for each of these it claims:
   0.21.0 and later), so a tool that claims 15 seconds shows it makes them
   in time;
 - how long the calls took against its `batiyao/time` (Tool Spec 1.19, engine
-  0.29.0 and later): a warning when the middle one is off by more than half.
+  0.29.0 and later), with the seconds read from it: a warning when the
+  middle one is off by more than half.
   Each call is stopped when Batiyao would stop it. A sound or video of the
   length in `batiyao/longest_s` isn't tried: the samples are 2 and 3 seconds
   long, so try a long one yourself;

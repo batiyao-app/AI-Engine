@@ -214,9 +214,12 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			break
 		}
 	}
-	if w := timeWarning(says, took); w != "" {
+	if len(says) > 0 {
+		// Also when it is right: the owner sees what was read.
 		r := head
-		r.Case, r.OK, r.Warning = "how long it takes", true, w
+		mid := middleCall(says, took)
+		r.Case, r.OK, r.Warning = fmt.Sprintf("how long it takes (it says %.0f s)", says[mid]), true, timeWarning(says, took)
+		r.Seconds = took[mid]
 		each(r, false)
 		each(r, true)
 		out = append(out, r)
@@ -239,27 +242,36 @@ func (e *Engine) expects(t EnrolledTool, args json.RawMessage) (float64, time.Du
 	return n, time.Duration(spec.LimitSeconds(n, n)) * time.Second
 }
 
-// timeWarning compares what a tool says its calls take with what they
-// took: a warning when the middle one is off by more than half, and by
-// more than 5 seconds. The middle one, because the first often loads the
-// model.
-func timeWarning(says, took []float64) string {
-	if len(says) == 0 {
-		return ""
-	}
+// overStated is how many times as long as stated a call took.
+func overStated(says, took float64) float64 { return took / max(says, 1) }
+
+// middleCall is the call that took the middle time for what the tool says:
+// the first often loads the model.
+func middleCall(says, took []float64) int {
 	at := make([]int, len(says))
 	for i := range at {
 		at[i] = i
 	}
-	off := func(i int) float64 { return took[i] / max(says[i], 1) }
-	sort.Slice(at, func(a, b int) bool { return off(at[a]) < off(at[b]) })
-	mid := at[(len(at)-1)/2]
-	if r := off(mid); (r >= 0.5 && r <= 1.5) || math.Abs(took[mid]-says[mid]) <= 5 {
+	sort.Slice(at, func(a, b int) bool {
+		return overStated(says[at[a]], took[at[a]]) < overStated(says[at[b]], took[at[b]])
+	})
+	return at[(len(at)-1)/2]
+}
+
+// timeWarning compares what a tool says its calls take with what they
+// took: a warning when the middle one is off by more than half, and by
+// more than 5 seconds.
+func timeWarning(says, took []float64) string {
+	if len(says) == 0 {
+		return ""
+	}
+	mid := middleCall(says, took)
+	if r := overStated(says[mid], took[mid]); (r >= 0.5 && r <= 1.5) || math.Abs(took[mid]-says[mid]) <= 5 {
 		return ""
 	}
 	which := "the only call, which may have loaded the model first"
-	if len(at) > 1 {
-		which = fmt.Sprintf("the middle one of %d", len(at))
+	if len(says) > 1 {
+		which = fmt.Sprintf("the middle one of %d", len(says))
 	}
 	return fmt.Sprintf("its batiyao/time says %.0f s for a request that took %.0f s here (%s). People see that time before they ask, and a job is stopped 5 minutes after it: state what it usually takes", says[mid], took[mid], which)
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -200,9 +201,19 @@ func render(s *spec.Spec, d *spec.KindDoc) string {
 	}
 	if may := s.TimeInputs(d.Kind); len(may) > 0 {
 		quoted := func(names []string) string { return "`" + strings.Join(names, "`, `") + "`" }
-		fmt.Fprintf(&b, "**Say how long it takes** (Tool Spec 1.19): `\"batiyao/time\": {\"fixed_s\": <seconds>, \"per\": {\"%s\": <seconds>}}` in the tool's `_meta`. `per` may name %s. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.", may[0], quoted(may))
+		first := may[0]
+		if slices.Contains(may, "duration_s") {
+			first = "duration_s"
+		}
+		fmt.Fprintf(&b, "**Say how long it takes** (Tool Spec 1.19): `\"batiyao/time\": {\"fixed_s\": <seconds>, \"per\": {\"%s\": <seconds>}}` in the tool's `_meta`. `per` may name %s. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.", first, quoted(may))
+		switch d.Kind {
+		case "video.speak":
+			b.WriteString(" Name `duration_s` for the seconds each second of finished video takes: left out, it counts as long as what is said (two speakers in turn: both added up; together: the longer one).")
+		case "video.motion":
+			b.WriteString(" Name `duration_s` for the seconds each second of finished video takes: left out, it counts as long as the video, at most 15.")
+		}
 		if files := s.LengthInputs(d.Kind); len(files) > 0 {
-			fmt.Fprintf(&b, " If it takes only so long a sound or video (`%s`), say the most in seconds: `\"batiyao/longest_s\": {\"%s\": 30}`. Batiyao sends nothing longer.", strings.Join(files, "`, `"), files[0])
+			fmt.Fprintf(&b, " If it takes only so long a sound or video (`%s`), say the most in seconds, by the input's name: `\"batiyao/longest_s\": {\"%s\": 30}`. Batiyao sends nothing longer.", strings.Join(files, "`, `"), strings.Join(files, "\": 30, \""))
 		}
 		b.WriteString(" How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).\n\n")
 	} else {
