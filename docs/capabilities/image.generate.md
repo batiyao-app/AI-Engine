@@ -65,6 +65,8 @@ Tag it with `"_meta": {"batiyao/kind": "image.generate", "batiyao/model": "<your
 
 **Text you may take more or less of** (Tool Spec 1.18): `prompt` (usually 2000, at most 5000). Give the input your own `maxLength`, a whole number, 100 or more, written on the input itself (not inside an `anyOf` or a `$ref`): the most characters (Unicode code points) your model reads in the script it reads best, usually English. Batiyao sends you no more than that, and `selftest` tries a number above the usual one. A text within your number that you still can't read whole, such as one in Hindi script, which takes more tokens, is `INVALID_INPUT` with about how much you take. Never cut a text silently. A request has one price whatever its length: state only a number your price covers.
 
+**Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"count": <seconds>}}` in the tool's `_meta`. `per` may name `count`, `prompt`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
+
 ## What to return
 
 As many as `count` asks (1 to 4) `image` content item(s), of type image/png or image/jpeg. Batiyao checks the file's actual bytes against its type.

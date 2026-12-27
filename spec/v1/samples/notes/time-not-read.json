@@ -1,0 +1,90 @@
+{
+  "about": "A time that names an input that says nothing about how much is made: the tool is listed as if it stated none, and the note says why. The other tool's is fine.",
+  "notes": [
+    {
+      "about": {
+        "meta": "batiyao/time",
+        "problem": "…"
+      },
+      "code": "META_NOT_READ",
+      "kind": "text.generate",
+      "level": "advice",
+      "model": "qwen3",
+      "tool": "o/write"
+    }
+  ],
+  "tools": [
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "description": "A BCP 47 language tag, such as en, hi or pt-BR.",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+            "type": "string"
+          },
+          "max_tokens": {
+            "default": 1024,
+            "maximum": 8192,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "prompt": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "kind": "text.generate",
+      "model": "qwen3",
+      "name": "o/write",
+      "time": {
+        "fixed_s": 2,
+        "per": {
+          "max_tokens": 0.01
+        }
+      }
+    },
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "description": "A BCP 47 language tag, such as en, hi or pt-BR.",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+            "type": "string"
+          },
+          "max_tokens": {
+            "default": 1024,
+            "maximum": 8192,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "prompt": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "kind": "text.generate",
+      "model": "qwen4",
+      "name": "o/other",
+      "time": {
+        "fixed_s": 2,
+        "per": {
+          "prompt": 0.5
+        }
+      }
+    }
+  ]
+}

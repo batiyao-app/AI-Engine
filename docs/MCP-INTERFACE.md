@@ -190,9 +190,14 @@ batiyao-engine add comfyui --dir ~/ComfyUI --workflow wan-flf2v-api.json \
 Adding runs the workflow once for real (skip it with `--no-try`). The tool
 is enrolled only if that answer passes; if it fails, whatever was enrolled
 under that name stays as it was. Then run `batiyao-engine selftest comfyui`
-to try every combination. A run must finish within the engine's 15 minutes,
-and you should aim for under 10. The adapter answers `TIMEOUT` at 14½
-minutes.
+to try every combination.
+
+Say how long the workflow usually takes (engine 0.29.0 and later):
+`--time 60` is the seconds every request takes, and `--time duration_s=12`
+the seconds to add for each second of video (section 2, "How long it
+takes"). People see that time before they ask, and a run has 5 minutes more
+than it. Without `--time`, a run must finish within 15 minutes. The adapter
+answers `TIMEOUT` half a minute before the limit.
 
 Each call:
 
@@ -420,9 +425,9 @@ its `_meta`:
   Batiyao's links; the capability pages show the inline form a tool takes),
   and `https://batiyao.com/spec/ai-engine/v1/index.json` names Batiyao's
   current Tool Spec version. There
-  are five ways for your tool to accept less: leave out an optional input,
-  a lower `maxItems`, a shorter `enum`, a lower `maxLength`, and for all
-  else an answer: `UNSUPPORTED` for what your tool doesn't do (a voice, a
+  are six ways for your tool to accept less: leave out an optional input,
+  a lower `maxItems`, a shorter `enum`, a lower `maxLength`, a longest sound
+  or video (`batiyao/longest_s`, below), and for all else an answer: `UNSUPPORTED` for what your tool doesn't do (a voice, a
   song longer than it makes), `INVALID_INPUT` for a text it can't read
   whole. An optional input is one marked `"x-batiyao-optional": true`, such
   as video.animate's `end_image`: Batiyao sends it only
@@ -447,6 +452,39 @@ its `_meta`:
   `last_frame`, `image_tail`, …). Batiyao never sends an optional input
   under another name: if your tool's `last_image` is the video's last
   frame, call it `end_image`, and people can use it.
+
+**How long it takes** (Tool Spec 1.19, engine 0.29.0 and later). Say in the
+tool's `_meta` how long it usually takes, and people see the time before
+they ask:
+
+```json
+"_meta": { "batiyao/kind": "music.generate", "batiyao/model": "my-song-1",
+  "batiyao/time": { "fixed_s": 28, "per": { "duration_s": 0.22 } } }
+```
+
+- `fixed_s` (0 to 3600) is the seconds every request takes. `per` (at most 4
+  inputs) is the seconds to add for each unit of an input: a second of
+  `duration_s`, one of `count`, a second of a sound or video, 1,000
+  characters of a text, an item of a list. Each capability's page lists the
+  inputs you may name. The tool above takes about 46 seconds for a song of 80
+  seconds, and 108 for one of 360.
+- **Measure it:** time a small and a large request, with nothing else
+  running. The difference divided by the units between them is the `per`
+  number; what is left of the small one is `fixed_s`. Give the usual time,
+  not the worst. If your model is often not loaded yet, count the usual
+  loading time into `fixed_s`.
+- **Batiyao measures too** and corrects your numbers by what it sees, so a
+  number that is too low or too high helps nobody.
+- **It also sets when a job is stopped:** 5 minutes after its expected time,
+  yours or the corrected one, whichever is longer. Without `batiyao/time`
+  every job is stopped at 15 minutes, so a tool that can take longer must
+  state it.
+- `"batiyao/longest_s": {"audio": 30}` says the longest sound or video your
+  tool takes, in seconds, 5 or more. Batiyao sends nothing longer (a cut may
+  come out up to half a second over: take it), and people choose the part to
+  use before they ask.
+- One that can't be read is left out and your tool is offered without it;
+  `add`, `selftest` and Batiyao's notes say why (`META_NOT_READ`).
 
 **Templates** (Tool Spec 1.7). A template is one tool of kind `template`
 that makes a finished greeting, card or video from the person's photo,
@@ -577,7 +615,14 @@ sees Batiyao's links or who the person is.
 - Never send requests of your own to the engine (sampling, elicitation,
   roots): it won't answer them.
 
-A call may take as long as the work takes; Batiyao waits up to 15 minutes.
+A call may take as long as the work takes, up to its limit: 5 minutes after
+the time your tool states for it (`batiyao/time`, section 2), or 15 minutes
+when it states none. Engines before 0.29.0 always stop at 15 minutes.
+
+**A short break in the connection to Batiyao** (engine 0.29.0 and later)
+doesn't end a call: your tool works on, and the engine delivers the answer
+once it is connected again, within 2 minutes. After that, the call is
+cancelled.
 
 **How the engine runs your server.**
 - **Streamable HTTP:** every call is its own MCP session (since engine
@@ -595,9 +640,10 @@ A call may take as long as the work takes; Batiyao waits up to 15 minutes.
   engine closes its stdin and, if it hasn't exited 3 seconds later, stops
   it. Exit when stdin closes.
 - **Cancelling** (engine 0.21.0 and later): when the person cancels, or the
-  15 minutes run out, the engine sends
+  call reaches its limit, the engine sends
   `{"method": "notifications/cancelled", "params": {"requestId": <the call's id>, "reason": "..."}}`
-  and stops waiting. Stop the work and keep nothing. Its answer, if any, is
+  and stops waiting. Stop the work at once, so that the next request doesn't
+  wait for it, and keep nothing. Its answer, if any, is
   dropped.
 
 ## 4. Results
@@ -691,8 +737,8 @@ show people their own words, chosen by the code, but may show an
 `INVALID_INPUT` message as you wrote it, so that they can change what they
 sent. Write one plain English sentence with no personal data in it.
 
-The engine's 15 minutes are the only limit, and a call dropped at the end
-of them is `TIMEOUT`. Answer `TIMEOUT` as soon as you know you won't finish:
+A call's limit (section 3) is the only one, and a call dropped at its end is
+`TIMEOUT`. Answer `TIMEOUT` as soon as you know you won't finish:
 it scores the same, and the person learns sooner.
 
 A provider's own usage or plan limit (for example OpenAI's
@@ -770,6 +816,11 @@ once more for each of these it claims:
 - each value it takes of `duration_s` and `aspect_ratio`, once (engine
   0.21.0 and later), so a tool that claims 15 seconds shows it makes them
   in time;
+- how long the calls took against its `batiyao/time` (Tool Spec 1.19, engine
+  0.29.0 and later): a warning when the middle one is off by more than half.
+  Each call is stopped when Batiyao would stop it. A sound or video of the
+  length in `batiyao/longest_s` isn't tried: the samples are 2 and 3 seconds
+  long, so try a long one yourself;
 - each text it says it takes more of than usual, once at exactly that
   length, in English (Tool Spec 1.18, engine 0.29.0 and later). It must
   make the result, not refuse. A number at or under the usual one isn't

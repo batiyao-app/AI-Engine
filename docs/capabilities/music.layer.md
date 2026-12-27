@@ -91,6 +91,8 @@ Tag it with `"_meta": {"batiyao/kind": "music.layer", "batiyao/model": "<your mo
 
 **Text you may take more or less of** (Tool Spec 1.18): `lyrics` (usually 3000, at most 5000), `prompt` (usually 2000, at most 5000). Give the input your own `maxLength`, a whole number, 100 or more, written on the input itself (not inside an `anyOf` or a `$ref`): the most characters (Unicode code points) your model reads in the script it reads best, usually English. Batiyao sends you no more than that, and `selftest` tries a number above the usual one. A text within your number that you still can't read whole, such as one in Hindi script, which takes more tokens, is `INVALID_INPUT` with about how much you take. Never cut a text silently. A request has one price whatever its length: state only a number your price covers.
 
+**Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"lyrics": <seconds>}}` in the tool's `_meta`. `per` may name `lyrics`, `prompt`, `track`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. If it takes only so long a sound or video (`track`), say the most in seconds: `"batiyao/longest_s": {"track": 30}`. Batiyao sends nothing longer. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
+
 ## What to return
 
 1 `audio` content item(s), of type audio/mpeg. Batiyao checks the file's actual bytes against its type.

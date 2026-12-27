@@ -50,6 +50,7 @@ type adapter struct {
 	m     *Mapping
 	c     *client
 	tools tools
+	spec  *spec.Spec
 }
 
 // Serve runs one of the owner's ComfyUI workflows as a stdio MCP server
@@ -75,12 +76,15 @@ func Serve(ctx context.Context, home, name string, in io.Reader, out io.Writer) 
 	if err != nil {
 		return err
 	}
-	a := &adapter{m: m, c: newClient(m), tools: t}
+	a := &adapter{m: m, c: newClient(m), tools: t, spec: s}
 	list := []map[string]any{{
 		"name": m.ToolName(), "description": desc + " (ComfyUI, " + m.Model + ")",
 		"inputSchema": schema,
 		"_meta":       map[string]any{"batiyao/kind": m.Kind, "batiyao/model": m.Model},
 	}}
+	if m.Time != nil {
+		list[0]["_meta"].(map[string]any)[spec.TimeMeta] = m.Time
+	}
 
 	ctx, stopAll := context.WithCancel(ctx)
 	defer stopAll()
@@ -210,16 +214,30 @@ func shape(aspect string) float64 {
 	return w / h
 }
 
+// limit is how long a call may take: half a minute less than the engine
+// gives it, so that the answer still goes out and the files are deleted.
+func (a *adapter) limit(raw json.RawMessage) time.Duration {
+	if a.m.Time == nil {
+		return CallLimit
+	}
+	n, err := a.spec.Expected(a.m.Kind, *a.m.Time, raw, nil)
+	if err != nil {
+		return CallLimit
+	}
+	return time.Duration(spec.LimitSeconds(n, n))*time.Second - 30*time.Second
+}
+
 // call runs one request. nil means it was cancelled.
 func (a *adapter) call(ctx context.Context, raw json.RawMessage) any {
-	ctx, cancel := context.WithTimeout(ctx, CallLimit)
+	limit := a.limit(raw)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	res, err := a.run(ctx, raw)
 	switch {
 	case err == nil:
 		return res
 	case errors.Is(err, context.DeadlineExceeded):
-		return fail("TIMEOUT", "ComfyUI didn't finish the video within 14 minutes.")
+		return fail("TIMEOUT", fmt.Sprintf("ComfyUI didn't finish the video within %d minutes.", int(limit.Minutes())))
 	case errors.Is(err, context.Canceled):
 		return nil
 	}

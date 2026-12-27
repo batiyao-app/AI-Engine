@@ -1,0 +1,428 @@
+{
+  "about": "How long a job takes (Tool Spec 1.19): the seconds expected for a request, rounded up, from what the tool states (time) or, with corrected, from what Batiyao corrects it to; and when the job is stopped. lengths are the seconds of each sound and video in the request.",
+  "cases": [
+    {
+      "name": "a song of 80 seconds",
+      "kind": "music.generate",
+      "time": {
+        "fixed_s": 28,
+        "per": {
+          "duration_s": 0.22
+        }
+      },
+      "inputs": {
+        "prompt": "a slow song",
+        "duration_s": 80
+      },
+      "expected_s": 46,
+      "limit_s": 346
+    },
+    {
+      "name": "a song of 360 seconds",
+      "kind": "music.generate",
+      "time": {
+        "fixed_s": 28,
+        "per": {
+          "duration_s": 0.22
+        }
+      },
+      "inputs": {
+        "prompt": "a slow song",
+        "duration_s": 360
+      },
+      "expected_s": 108,
+      "limit_s": 408
+    },
+    {
+      "name": "only a fixed time",
+      "kind": "image.edit",
+      "time": {
+        "fixed_s": 12.5
+      },
+      "inputs": {
+        "images": [
+          {
+            "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+            "mime_type": "image/png"
+          }
+        ],
+        "prompt": "make it night"
+      },
+      "expected_s": 13,
+      "limit_s": 313
+    },
+    {
+      "name": "four pictures",
+      "kind": "image.generate",
+      "time": {
+        "fixed_s": 4,
+        "per": {
+          "count": 9
+        }
+      },
+      "inputs": {
+        "prompt": "a lamp",
+        "aspect_ratio": "1:1",
+        "count": 4
+      },
+      "expected_s": 40,
+      "limit_s": 340
+    },
+    {
+      "name": "count left out is its default, 1",
+      "kind": "image.generate",
+      "time": {
+        "fixed_s": 4,
+        "per": {
+          "count": 9
+        }
+      },
+      "inputs": {
+        "prompt": "a lamp",
+        "aspect_ratio": "1:1"
+      },
+      "expected_s": 13,
+      "limit_s": 313
+    },
+    {
+      "name": "900 characters are 0.9 of a unit",
+      "kind": "audio.speech",
+      "time": {
+        "fixed_s": 2,
+        "per": {
+          "text": 30
+        }
+      },
+      "inputs": {
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "voice": "amy",
+        "language": "en"
+      },
+      "expected_s": 29,
+      "limit_s": 329
+    },
+    {
+      "name": "characters are counted, not bytes",
+      "kind": "audio.speech",
+      "time": {
+        "fixed_s": 0,
+        "per": {
+          "text": 100
+        }
+      },
+      "inputs": {
+        "text": "नननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननननन",
+        "voice": "amy",
+        "language": "hi"
+      },
+      "expected_s": 10,
+      "limit_s": 310
+    },
+    {
+      "name": "each picture given counts",
+      "kind": "image.edit",
+      "time": {
+        "fixed_s": 10,
+        "per": {
+          "images": 2.5
+        }
+      },
+      "inputs": {
+        "images": [
+          {
+            "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+            "mime_type": "image/png"
+          },
+          {
+            "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+            "mime_type": "image/png"
+          },
+          {
+            "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+            "mime_type": "image/png"
+          }
+        ],
+        "prompt": "put them together"
+      },
+      "expected_s": 18,
+      "limit_s": 318
+    },
+    {
+      "name": "an input left out counts as nothing",
+      "kind": "video.generate",
+      "time": {
+        "fixed_s": 30,
+        "per": {
+          "duration_s": 12,
+          "reference_images": 20
+        }
+      },
+      "inputs": {
+        "prompt": "a kite",
+        "duration_s": 5,
+        "aspect_ratio": "16:9"
+      },
+      "expected_s": 90,
+      "limit_s": 390
+    },
+    {
+      "name": "a recording by its length",
+      "kind": "audio.transcribe",
+      "time": {
+        "fixed_s": 3,
+        "per": {
+          "audio": 0.1
+        }
+      },
+      "inputs": {
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        }
+      },
+      "lengths": {
+        "audio": 600
+      },
+      "expected_s": 63,
+      "limit_s": 363
+    },
+    {
+      "name": "a talking video as long as what is said",
+      "kind": "video.speak",
+      "time": {
+        "fixed_s": 40,
+        "per": {
+          "duration_s": 15
+        }
+      },
+      "inputs": {
+        "image": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+          "mime_type": "image/png"
+        },
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        },
+        "prompt": "she talks"
+      },
+      "lengths": {
+        "audio": 60
+      },
+      "expected_s": 940,
+      "limit_s": 1240
+    },
+    {
+      "name": "two speakers in turn: both recordings",
+      "kind": "video.speak",
+      "time": {
+        "fixed_s": 40,
+        "per": {
+          "duration_s": 15
+        }
+      },
+      "inputs": {
+        "image": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+          "mime_type": "image/png"
+        },
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        },
+        "second_audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        },
+        "prompt": "they talk"
+      },
+      "lengths": {
+        "audio": 10,
+        "second_audio": 12
+      },
+      "expected_s": 370,
+      "limit_s": 670
+    },
+    {
+      "name": "two speakers at once: the longer recording",
+      "kind": "video.speak",
+      "time": {
+        "fixed_s": 40,
+        "per": {
+          "duration_s": 15
+        }
+      },
+      "inputs": {
+        "image": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+          "mime_type": "image/png"
+        },
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        },
+        "second_audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        },
+        "speakers": "together",
+        "prompt": "they talk"
+      },
+      "lengths": {
+        "audio": 10,
+        "second_audio": 12
+      },
+      "expected_s": 220,
+      "limit_s": 520
+    },
+    {
+      "name": "a talking video with its length given",
+      "kind": "video.speak",
+      "time": {
+        "fixed_s": 40,
+        "per": {
+          "duration_s": 15
+        }
+      },
+      "inputs": {
+        "image": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+          "mime_type": "image/png"
+        },
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        },
+        "prompt": "she talks",
+        "duration_s": 8
+      },
+      "lengths": {
+        "audio": 60
+      },
+      "expected_s": 160,
+      "limit_s": 460
+    },
+    {
+      "name": "a copied movement, as long as the video",
+      "kind": "video.motion",
+      "time": {
+        "fixed_s": 20,
+        "per": {
+          "duration_s": 10
+        }
+      },
+      "inputs": {
+        "image": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+          "mime_type": "image/png"
+        },
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        },
+        "prompt": "she dances"
+      },
+      "lengths": {
+        "video": 8
+      },
+      "expected_s": 100,
+      "limit_s": 400
+    },
+    {
+      "name": "a copied movement uses the video's first 15 seconds",
+      "kind": "video.motion",
+      "time": {
+        "fixed_s": 20,
+        "per": {
+          "duration_s": 10
+        }
+      },
+      "inputs": {
+        "image": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+          "mime_type": "image/png"
+        },
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        },
+        "prompt": "she dances"
+      },
+      "lengths": {
+        "video": 95
+      },
+      "expected_s": 170,
+      "limit_s": 470
+    },
+    {
+      "name": "a new person in a video: its first 30 seconds",
+      "kind": "video.recast",
+      "time": {
+        "fixed_s": 60,
+        "per": {
+          "video": 20
+        }
+      },
+      "inputs": {
+        "image": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/p.png",
+          "mime_type": "image/png"
+        },
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        },
+        "prompt": "keep the hat"
+      },
+      "lengths": {
+        "video": 300
+      },
+      "expected_s": 660,
+      "limit_s": 960
+    },
+    {
+      "name": "Batiyao measured more: the longer time counts",
+      "kind": "music.generate",
+      "time": {
+        "fixed_s": 28,
+        "per": {
+          "duration_s": 0.22
+        }
+      },
+      "corrected": {
+        "fixed_s": 56,
+        "per": {
+          "duration_s": 0.44
+        }
+      },
+      "inputs": {
+        "prompt": "a slow song",
+        "duration_s": 360
+      },
+      "expected_s": 215,
+      "limit_s": 515
+    },
+    {
+      "name": "Batiyao measured less: the limit stays",
+      "kind": "music.generate",
+      "time": {
+        "fixed_s": 28,
+        "per": {
+          "duration_s": 0.22
+        }
+      },
+      "corrected": {
+        "fixed_s": 14,
+        "per": {
+          "duration_s": 0.11
+        }
+      },
+      "inputs": {
+        "prompt": "a slow song",
+        "duration_s": 360
+      },
+      "expected_s": 54,
+      "limit_s": 408
+    }
+  ]
+}

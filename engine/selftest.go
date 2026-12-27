@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -151,6 +153,7 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			each(r, true)
 		}
 	}
+	var says, took []float64 // for each answered call: how long the tool says it takes, and how long it took
 	for _, cs := range cs {
 		r := head
 		r.Case = cs.Name
@@ -164,7 +167,8 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 		}
 		say(fmt.Sprintf("Trying %s (%s): %s...", t.Name, t.Kind, r.Case))
 		each(r, false)
-		tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+		expected, limit := e.expects(t, cs.Arguments)
+		tctx, cancel := context.WithTimeout(ctx, limit)
 		start := time.Now()
 		var raw []byte
 		if c != nil {
@@ -201,13 +205,63 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			r.Warning = frameWarning(ctx, t.Kind, cs.Arguments, files)
 		}
 		r.OK = r.Problem == ""
+		if r.OK && expected >= 0 {
+			says, took = append(says, expected), append(took, r.Seconds)
+		}
 		each(r, true)
 		out = append(out, r)
 		if ctx.Err() != nil {
 			break
 		}
 	}
+	if w := timeWarning(says, took); w != "" {
+		r := head
+		r.Case, r.OK, r.Warning = "how long it takes", true, w
+		each(r, false)
+		each(r, true)
+		out = append(out, r)
+	}
 	return out
+}
+
+// expects is how many seconds a tool says a call takes (Tool Spec 1.19;
+// below 0 when it says nothing that can be read), and when the call is
+// stopped, as Batiyao would.
+func (e *Engine) expects(t EnrolledTool, args json.RawMessage) (float64, time.Duration) {
+	says, err := e.spec.ToolTime(t.Kind, t.Time)
+	if err != nil || says == nil {
+		return -1, spec.NoTimeLimit * time.Second
+	}
+	n, err := e.spec.Expected(t.Kind, *says, args, e.spec.SampleLengths(t.Kind, args))
+	if err != nil {
+		return -1, spec.NoTimeLimit * time.Second
+	}
+	return n, time.Duration(spec.LimitSeconds(n, n)) * time.Second
+}
+
+// timeWarning compares what a tool says its calls take with what they
+// took: a warning when the middle one is off by more than half, and by
+// more than 5 seconds. The middle one, because the first often loads the
+// model.
+func timeWarning(says, took []float64) string {
+	if len(says) == 0 {
+		return ""
+	}
+	at := make([]int, len(says))
+	for i := range at {
+		at[i] = i
+	}
+	off := func(i int) float64 { return took[i] / max(says[i], 1) }
+	sort.Slice(at, func(a, b int) bool { return off(at[a]) < off(at[b]) })
+	mid := at[(len(at)-1)/2]
+	if r := off(mid); (r >= 0.5 && r <= 1.5) || math.Abs(took[mid]-says[mid]) <= 5 {
+		return ""
+	}
+	which := "the only call, which may have loaded the model first"
+	if len(at) > 1 {
+		which = fmt.Sprintf("the middle one of %d", len(at))
+	}
+	return fmt.Sprintf("its batiyao/time says %.0f s for a request that took %.0f s here (%s). People see that time before they ask, and a job is stopped 5 minutes after it: state what it usually takes", says[mid], took[mid], which)
 }
 
 // modelNameProblem: a result that names its model in _meta names the

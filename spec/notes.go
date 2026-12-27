@@ -22,6 +22,7 @@ const (
 	NoteInputOtherName = "INPUT_OTHER_NAME"
 	NoteInputNotTaken  = "INPUT_NOT_TAKEN"
 	NoteEngineBehind   = "ENGINE_BEHIND"
+	NoteMetaNotRead    = "META_NOT_READ" // since 1.19
 
 	LevelAct    = "act"    // people aren't getting this tool
 	LevelAdvice = "advice" // probably worth a change
@@ -35,6 +36,10 @@ type ListedTool struct {
 	Model       string          `json:"model"`
 	InputSchema json.RawMessage `json:"input_schema,omitempty"`
 	Template    json.RawMessage `json:"template,omitempty"` // a template tool's card
+	// Time and LongestS are its _meta batiyao/time and batiyao/longest_s,
+	// as written (1.19).
+	Time     json.RawMessage `json:"time,omitempty"`
+	LongestS json.RawMessage `json:"longest_s,omitempty"`
 }
 
 // ListingNote is one note about a machine's listing, in the shape of a
@@ -58,6 +63,8 @@ type ListingNote struct {
 //   - TOOL_NOT_LISTED: a tool that doesn't fit its kind, with why.
 //   - SAME_MODEL_TWICE: a later tool with the kind and model of an earlier
 //     one; only the first is listed.
+//   - META_NOT_READ: a listed tool's batiyao/time or batiyao/longest_s
+//     can't be read, with why; the tool is offered without it.
 //   - INPUT_OTHER_NAME: no listed tool of a kind takes one of its optional
 //     inputs, and a tool of that kind has an input under one of the
 //     input's other names. One note per such tool.
@@ -90,6 +97,18 @@ func (s *Spec) ListingNotes(engineSpec string, tools []ListedTool) []ListingNote
 		}
 		first[k] = t.Name
 		byKind[t.Kind] = append(byKind[t.Kind], t)
+		_, terr := s.ToolTime(t.Kind, t.Time)
+		_, lerr := s.ToolLongest(t.Kind, t.LongestS)
+		for _, m := range []struct {
+			name, without string
+			err           error
+		}{{TimeMeta, "how long it takes", terr}, {LongestMeta, "the longest sound or video it takes", lerr}} {
+			if m.err != nil {
+				out = append(out, ListingNote{Code: NoteMetaNotRead, Level: LevelAdvice, Kind: t.Kind, Model: t.Model, Tool: t.Name,
+					About: map[string]string{"meta": m.name, "problem": m.err.Error()},
+					Text:  fmt.Sprintf("%s's %s can't be read: %s. The tool is offered as if it didn't say %s.", t.Name, m.name, m.err, m.without)})
+			}
+		}
 	}
 	kinds := make([]string, 0, len(byKind))
 	for k := range byKind {

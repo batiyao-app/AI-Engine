@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -69,6 +70,10 @@ type EnrolledTool struct {
 	Host string `json:"host,omitempty"`
 	// Template is a template tool's card (_meta batiyao/template).
 	Template json.RawMessage `json:"template,omitempty"`
+	// Time and LongestS are its _meta batiyao/time and batiyao/longest_s, as
+	// written (Tool Spec 1.19): Batiyao says when one can't be read.
+	Time     json.RawMessage `json:"time,omitempty"`
+	LongestS json.RawMessage `json:"longest_s,omitempty"`
 }
 
 // ID is how Batiyao names the tool in a task.
@@ -100,10 +105,13 @@ type Engine struct {
 	http      *http.Client
 	mu        sync.Mutex
 	inflight  map[string]context.CancelFunc
-	sentAt    map[string]time.Time // when each task's result went out, until its ack
-	slots     chan struct{}        // one per request it may run at once
-	state     atomic.Value         // State: what the running engine is doing now
-	welcomed  atomic.Uint64        // the offer generation of the last hello Batiyao welcomed
+	sentAt    map[string]time.Time      // when each task's result went out, until its ack
+	answers   map[string]protocol.Frame // each finished task's result (until its ack) or failure (until it is sent)
+	breakEnds *time.Timer               // since the connection broke with tasks unfinished: forgets them
+	workEnds  time.Time                 // when the last of the calls so far reaches its limit
+	slots     chan struct{}             // one per request it may run at once
+	state     atomic.Value              // State: what the running engine is doing now
+	welcomed  atomic.Uint64             // the offer generation of the last hello Batiyao welcomed
 	// OnLock, if set, runs once Run holds the machine's run lock: this is
 	// the engine that serves (the control API starts here).
 	OnLock func(*Engine)
@@ -167,14 +175,14 @@ func Open(home string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{home: home, cfg: cfg, spec: sp, byID: map[string]EnrolledTool{}, clients: map[string]*mcpClient{}, starting: map[string]*clientStart{}, inflight: map[string]context.CancelFunc{}, sentAt: map[string]time.Time{}}
+	e := &Engine{home: home, cfg: cfg, spec: sp, byID: map[string]EnrolledTool{}, clients: map[string]*mcpClient{}, starting: map[string]*clientStart{}, inflight: map[string]context.CancelFunc{}, sentAt: map[string]time.Time{}, answers: map[string]protocol.Frame{}}
 	e.startCtx, e.startStop = context.WithCancel(context.Background())
 	if e.signer, err = loadSigner(home); err != nil {
 		return nil, err
 	}
 	for _, t := range cfg.Tools {
 		e.byID[t.ID()] = t
-		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages, Host: t.Host, Template: t.Template})
+		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages, Host: t.Host, Template: t.Template, Time: t.Time, LongestS: t.LongestS})
 	}
 	e.slots = make(chan struct{}, e.Capacity())
 	host := strings.TrimPrefix(strings.Split(strings.TrimPrefix(cfg.Server, "https://"), "/")[0], "")
@@ -414,6 +422,11 @@ func (e *Engine) run(ctx context.Context) error {
 		return nil
 	}
 	defer keepAwake()()
+	// Tasks run on work, not on one connection: they go on through a short
+	// break (Tool Spec 1.19). It ends with this run.
+	work, stopWork := context.WithCancel(context.Background())
+	defer stopWork()
+	defer e.forgetTasks()
 	backoff := time.Second
 	for ctx.Err() == nil {
 		e.waitUnheld(ctx)
@@ -422,7 +435,7 @@ func (e *Engine) run(ctx context.Context) error {
 		}
 		start := time.Now()
 		e.state.Store(StateConnecting)
-		err := e.session(ctx, cert)
+		err := e.session(ctx, work, cert)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -438,6 +451,8 @@ func (e *Engine) run(ctx context.Context) error {
 		var rf *Refused
 		if errors.As(err, &rf) && rf.Code == CodeUnsignedBuild {
 			wait = UnsignedRetry // until `update` replaces the program (the watch restarts it at once)
+		} else if wait > breakRetry && e.unfinished() > 0 {
+			wait = breakRetry // what is being made is kept for BreakWait only
 		}
 		select {
 		case <-ctx.Done():
@@ -450,7 +465,9 @@ func (e *Engine) run(ctx context.Context) error {
 	return nil
 }
 
-func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) error {
+// session is one connection to Batiyao, until it ends. ctx ends it with a
+// drain; the tasks it brings run on work.
+func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollReply) error {
 	u, _ := url.Parse(e.cfg.Server)
 	u.Scheme = "wss"
 	u.Path = "/api/v1/engine/connect"
@@ -484,7 +501,7 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return err
 	}
 	gen := OfferGen() // before the tools are read: a later change reconnects
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash(), MaxCallBytes: maxCall, Notes: json.RawMessage("1")}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash(), MaxCallBytes: maxCall, Notes: json.RawMessage("1"), Running: e.running()}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame
@@ -495,13 +512,14 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		return refusal(welcome)
 	}
 	log.Printf("connected to Batiyao as %s", welcome.Name)
-	e.mu.Lock()
-	e.sendFrame = send
-	e.mu.Unlock()
-	defer func() {
-		e.mu.Lock()
-		e.sendFrame = nil
-		e.mu.Unlock()
+	drained := false // a stop or a hold ended this connection, not a break
+	resend := e.connected(send)
+	defer func() { e.disconnected(drained) }()
+	go func() { // a large result takes a while, and pings need their answers
+		for _, f := range resend {
+			log.Printf("task %s: sending its answer again after a break in the connection", f.TaskID)
+			e.sendAnswer(f, send)
+		}
 	}()
 	e.welcomed.Store(gen)
 	e.state.Store(StateConnected)
@@ -531,19 +549,18 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		go pause(ctx) // held while this connection was being made
 	}
 	// Tasks don't stop with the process's stop signal: on it the instance
-	// tells Batiyao it is draining, finishes what it has (up to DrainFor),
+	// tells Batiyao it is draining, finishes what it has (up to drainLimit),
 	// and only then closes. Batiyao sends a draining instance nothing new
 	// and doesn't count the close as a failure.
 	sctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	defer e.forgetUnacked()
 	go func() {
 		select {
 		case <-sctx.Done():
 		case <-ctx.Done():
 			_ = send(protocol.Frame{Type: protocol.FrameDrain, Time: time.Now().Unix()})
 			if n := e.unfinished(); n > 0 {
-				log.Printf("stopping: finishing %d request(s) first (up to %s)", n, DrainFor)
+				log.Printf("stopping: finishing %d request(s) first (up to %s)", n, time.Until(e.drainLimit()).Round(time.Minute))
 			}
 			if !e.finishWork(sctx.Done()) {
 				return
@@ -559,16 +576,19 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		if err := conn.ReadJSON(&f); err != nil {
 			select {
 			case <-paused:
+				drained = true
 				return errPaused
 			default:
 			}
+			drained = ctx.Err() != nil
 			return err
 		}
 		switch f.Type {
 		case protocol.FramePing:
 			_ = send(protocol.Frame{Type: protocol.FramePong, Time: time.Now().Unix()})
+			e.unfinished() // forgets a result whose ack was lost, its content too
 		case protocol.FrameTask:
-			go e.task(sctx, f, send)
+			go e.task(work, f)
 		case protocol.FrameFile:
 			go e.file(sctx, f, send)
 		case protocol.FrameAck:
@@ -585,13 +605,18 @@ func (e *Engine) session(ctx context.Context, cert *protocol.EnrolPollReply) err
 		case protocol.FrameNotes:
 			e.receiveNotes(f.Notes)
 		case protocol.FrameCancel:
-			// The person cancelled it: stop the call (Batiyao has already
-			// ended the task, so its answer is not sent).
+			// The person cancelled it, or Batiyao didn't take it back after
+			// a break: stop the call, or drop the answer it already has
+			// (Batiyao has ended the task and ignores one that still comes).
 			e.mu.Lock()
-			if cancel, ok := e.inflight[f.TaskID]; ok {
+			_, done := e.answers[f.TaskID]
+			if cancel, ok := e.inflight[f.TaskID]; ok && !done {
 				cancel()
 			}
 			e.mu.Unlock()
+			if done {
+				e.purge(f.TaskID, nil)
+			}
 		}
 	}
 }
@@ -664,8 +689,22 @@ var batiyaoRoots *x509.CertPool
 
 // DrainFor is how long a stopping instance keeps working on what it has.
 // A video can take several minutes; the service managers' stop timeouts in
-// the installers are set just above it.
+// the installers are set just above it. A job with a later limit (Tool Spec
+// 1.19) is waited for until then (drainLimit): an update or a change of
+// tools restarts the engine itself, so nothing cuts that short.
 const DrainFor = 20 * time.Minute
+
+// drainLimit is until when a stop or a hold beginning now waits for the
+// running calls.
+func (e *Engine) drainLimit() time.Time {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	end := time.Now().Add(DrainFor)
+	if len(e.slots) > 0 && e.workEnds.After(end) {
+		end = e.workEnds
+	}
+	return end
+}
 
 // inFlight is how many calls are running now, their answers not yet sent.
 func (e *Engine) inFlight() int { return len(e.slots) }
@@ -685,6 +724,7 @@ func (e *Engine) unfinished() int {
 				delete(e.inflight, id)
 			}
 			delete(e.sentAt, id)
+			delete(e.answers, id)
 		}
 	}
 	return len(e.inflight)
@@ -696,13 +736,13 @@ func (e *Engine) unfinished() int {
 var AckWait = time.Minute
 
 // finishWork waits for the running calls to end and their answers to go
-// out (up to DrainFor), then for Batiyao to acknowledge the results already
+// out (up to drainLimit), then for Batiyao to acknowledge the results already
 // sent (up to AckWait): closing the connection while a result is still
 // arriving loses it, and Batiyao fails the task (DH0K23YKPM, 2026-12-24: a
 // finished 10 s video was lost to a self-update's restart). It returns
 // false if done closed first.
 func (e *Engine) finishWork(done <-chan struct{}) bool {
-	deadline := time.Now().Add(DrainFor)
+	deadline := e.drainLimit()
 	var ackBy time.Time
 	for time.Now().Before(deadline) {
 		if e.inFlight() > 0 {
@@ -724,16 +764,129 @@ func (e *Engine) finishWork(done <-chan struct{}) bool {
 	return true
 }
 
-// forgetUnacked drops what a lost connection leaves: results Batiyao never
-// acknowledged are gone with it (Batiyao fails and refunds those tasks).
-func (e *Engine) forgetUnacked() {
+// BreakWait is how long tasks go on, and their answers are kept, after the
+// connection breaks (Tool Spec 1.19): as long as Batiyao keeps them for the
+// engine's return.
+var BreakWait = 2 * time.Minute
+
+// breakRetry is the longest wait between two tries to reconnect while
+// tasks from before a break are kept.
+const breakRetry = 10 * time.Second
+
+// forgetTasks stops every task and drops what is left of them (Batiyao
+// fails and refunds those it still has).
+func (e *Engine) forgetTasks() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.forgetLocked()
+}
+
+func (e *Engine) forgetLocked() {
+	if e.breakEnds != nil {
+		e.breakEnds.Stop()
+		e.breakEnds = nil
+	}
 	for id, cancel := range e.inflight {
 		cancel()
 		delete(e.inflight, id)
 	}
 	clear(e.sentAt)
+	clear(e.answers)
+}
+
+// running names, for a hello, the tasks kept from a connection that broke:
+// still being made, or finished and not acknowledged.
+func (e *Engine) running() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ids := make([]string, 0, len(e.inflight))
+	for id := range e.inflight {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// connected starts sending on a welcomed connection, and gives the answers
+// that wait for one: made during a break, or sent before it and never
+// acknowledged (Batiyao acknowledges a second copy and counts it once).
+func (e *Engine) connected(send func(protocol.Frame) error) []protocol.Frame {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.breakEnds != nil {
+		e.breakEnds.Stop()
+		e.breakEnds = nil
+	}
+	e.sendFrame = send
+	out := make([]protocol.Frame, 0, len(e.answers))
+	for _, f := range e.answers {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].TaskID < out[j].TaskID })
+	return out
+}
+
+// disconnected ends sending. After a stop or a hold (drained) nothing of
+// the connection is left. After a break its tasks go on for BreakWait: the
+// engine reconnects and names them in its hello.
+func (e *Engine) disconnected(drained bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.sendFrame = nil
+	if drained {
+		e.forgetLocked()
+		return
+	}
+	if len(e.inflight) == 0 {
+		return
+	}
+	clear(e.sentAt) // to be sent again, so not waiting for an ack
+	log.Printf("the connection broke with %d request(s) unfinished: going on with them for up to %s", len(e.inflight), BreakWait)
+	var t *time.Timer
+	t = time.AfterFunc(BreakWait, func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.breakEnds != t {
+			return // reconnected
+		}
+		log.Printf("no connection for %s: %d unfinished request(s) dropped", BreakWait, len(e.inflight))
+		e.forgetLocked()
+	})
+	e.breakEnds = t
+}
+
+// answer keeps a task's result or failure and sends it: now, or once the
+// engine is connected again. Nothing is kept or sent of a task forgotten
+// meanwhile (cancelled, or a break that lasted too long).
+func (e *Engine) answer(f protocol.Frame) {
+	e.mu.Lock()
+	if _, ok := e.inflight[f.TaskID]; !ok {
+		e.mu.Unlock()
+		return
+	}
+	e.answers[f.TaskID] = f
+	send := e.sendFrame
+	e.mu.Unlock()
+	if send != nil {
+		e.sendAnswer(f, send)
+	}
+}
+
+// sendAnswer sends a kept answer. A result then waits for its ack; a
+// failure gets none, so it is forgotten once it went out.
+func (e *Engine) sendAnswer(f protocol.Frame, send func(protocol.Frame) error) {
+	if send(f) != nil {
+		return // the connection broke: it goes out on the next one
+	}
+	if f.Type == protocol.FrameFailed {
+		e.purge(f.TaskID, nil)
+		return
+	}
+	e.mu.Lock()
+	if _, ok := e.inflight[f.TaskID]; ok && e.sendFrame != nil {
+		e.sentAt[f.TaskID] = time.Now()
+	}
+	e.mu.Unlock()
 }
 
 // closeClients ends every server session this engine opened and waits for
@@ -1031,13 +1184,29 @@ func readNamedFile(ctx context.Context, c *mcpClient, srv MCPServer, tool string
 	return data, spec.CheckNamedFile(f, data)
 }
 
+// taskLimit is when a task is stopped: what Batiyao says (Tool Spec 1.19:
+// 5 minutes after the job's expected time), or 15 minutes when it says
+// nothing.
+func taskLimit(seconds int) time.Duration {
+	if seconds <= 0 {
+		seconds = spec.NoTimeLimit
+	}
+	return time.Duration(seconds) * time.Second
+}
+
 // task passes one call to the supplier's MCP tool and signs its answer. The
-// content lives only in memory here, and is dropped on the ack.
-func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.Frame) error) {
+// content lives only in memory here, and is dropped on the ack. The call
+// goes on when the connection breaks (answer).
+func (e *Engine) task(ctx context.Context, f protocol.Frame) {
 	fail := func(code, msg string) {
 		b, _ := json.Marshal(map[string]string{"code": code, "message": msg})
-		_ = send(protocol.Frame{Type: protocol.FrameFailed, TaskID: f.TaskID, Error: b})
+		e.answer(protocol.Frame{Type: protocol.FrameFailed, TaskID: f.TaskID, Error: b})
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	e.mu.Lock()
+	e.inflight[f.TaskID] = cancel
+	e.mu.Unlock()
 	var call struct {
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`
@@ -1058,19 +1227,29 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 	if f.Proof {
 		log.Printf("task %s: test run by Batiyao (%s, %s): not a person's request, never charged", f.TaskID, t.ID(), t.Kind)
 	}
-	start := time.Now()
-	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
-	e.mu.Lock()
-	e.inflight[f.TaskID] = cancel
-	e.mu.Unlock()
+	limit := taskLimit(f.LimitS)
 	// Batiyao sends no more than the capacity; if one arrives anyway it waits.
+	waited := time.NewTimer(limit)
+	defer waited.Stop()
 	select {
 	case e.slots <- struct{}{}:
-	case <-tctx.Done():
+	case <-waited.C:
 		fail("TIMEOUT", "The request waited too long on this instance.")
-		e.purge(f.TaskID, nil)
+		return
+	case <-ctx.Done():
+		fail("INTERNAL", "The request was cancelled.")
 		return
 	}
+	// The limit counts from handing the call to the tool, and goes on
+	// through a break.
+	start := time.Now()
+	tctx, stop := context.WithTimeout(ctx, limit)
+	defer stop()
+	e.mu.Lock()
+	if end := start.Add(limit); end.After(e.workEnds) {
+		e.workEnds = end
+	}
+	e.mu.Unlock()
 	// The slot is held until the answer has gone out: a stop or a hold
 	// waits for the result to be sent, not only made (a 12 MB video takes
 	// seconds to send, and closing under it loses it).
@@ -1086,7 +1265,11 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 		defer e.reconnect()
 	}
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
+		if ctx.Err() != nil {
+			log.Printf("task %s: cancelled after %.1f s", f.TaskID, time.Since(start).Seconds())
+			fail("INTERNAL", "The request was cancelled.")
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			log.Printf("task %s: %s on %s stopped at its limit, %s", f.TaskID, t.Kind, t.ID(), limit)
 			fail("TIMEOUT", "The request took too long on this instance.")
 		} else if e.closedApp(t.Server, 2*time.Second) {
 			// The app serving it closed during the call: not the machine's
@@ -1097,22 +1280,22 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame, send func(protocol.
 			log.Printf("task %s: %v", f.TaskID, err)
 			fail("INTERNAL", "The supplier's MCP server could not be reached.")
 		}
-		e.purge(f.TaskID, nil)
 		return
 	}
 	sig, err := e.signer.Sign(protocol.PurposeResult, protocol.ResultMessage(f.TaskID, res, nil))
 	if err != nil {
 		fail("INTERNAL", "This instance could not sign its result.")
-		e.purge(f.TaskID, nil)
 		return
 	}
-	_ = send(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: res, Signature: &sig})
-	log.Printf("task %s: %s on %s answered after %.1f s; result sent", f.TaskID, t.Kind, t.ID(), time.Since(start).Seconds())
+	took := time.Since(start).Seconds()
+	e.answer(protocol.Frame{Type: protocol.FrameResult, TaskID: f.TaskID, Result: res, Signature: &sig})
+	how := "result sent"
 	e.mu.Lock()
-	if _, ok := e.inflight[f.TaskID]; ok {
-		e.sentAt[f.TaskID] = time.Now()
+	if _, sent := e.sentAt[f.TaskID]; !sent && e.sendFrame == nil {
+		how = "its result waits for the connection to come back"
 	}
 	e.mu.Unlock()
+	log.Printf("task %s: %s on %s answered after %.1f s; %s", f.TaskID, t.Kind, t.ID(), took, how)
 	// After it went: a picture with see-through parts is only noted here.
 	notePicture(f.TaskID, t, call.Arguments, res)
 }
@@ -1158,6 +1341,7 @@ func (e *Engine) purge(taskID string, send func(protocol.Frame) error) {
 		delete(e.inflight, taskID)
 	}
 	delete(e.sentAt, taskID)
+	delete(e.answers, taskID)
 	e.mu.Unlock()
 	if send != nil {
 		_ = send(protocol.Frame{Type: protocol.FramePurged, TaskID: taskID, Time: time.Now().Unix()})

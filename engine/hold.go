@@ -31,7 +31,7 @@ var machineHolds struct {
 }
 
 // Hold pauses Batiyao's requests to this engine until release is called,
-// after the requests it is running finish (up to DrainFor, or until ctx
+// after the requests it is running finish (up to drainLimit, or until ctx
 // ends). say tells the person what is happening. The hold outlasts the
 // engine reopening: the next one waits for it too.
 func (e *Engine) Hold(ctx context.Context, say func(string)) (release func()) {

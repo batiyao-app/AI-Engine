@@ -21,6 +21,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/batiyao-app/AI-Engine/spec"
 )
 
 // DefaultName is the first ComfyUI workflow's server; another is
@@ -60,6 +62,9 @@ type Mapping struct {
 	LongSide int `json:"long_side,omitempty"`
 	// Takes are the optional inputs the owner ticked.
 	Takes []string `json:"takes,omitempty"`
+	// Time is how long the workflow usually takes, as the owner says it
+	// (batiyao/time, Tool Spec 1.19); nil: a call ends at CallLimit.
+	Time *spec.Time `json:"time,omitempty"`
 }
 
 // Bind puts a request's value in a node's input. From is prompt, seed,

@@ -42,8 +42,10 @@ import (
 // adds video.recast, a person in a video replaced by the person in a
 // picture, with an optional who; 1.18 lets a tool state how many
 // characters it takes (maxLength) in a text input a kind marks
-// x-batiyao-longest: TextLimits.
-const Version = "1.18"
+// x-batiyao-longest: TextLimits; 1.19 lets a tool say in its _meta how
+// long it usually takes and the longest sound or video it takes
+// (batiyao/time, batiyao/longest_s): ToolTime, Expected, ToolLongest.
+const Version = "1.19"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
@@ -74,12 +76,13 @@ type Kind struct {
 type Spec struct {
 	Version  string
 	kinds    map[string]Kind
-	optional map[string][]string            // kind: its optional inputs, sorted
-	others   map[string]map[string][]string // kind: an optional input's other names
-	lists    map[string]map[string]list     // kind: its list inputs and bounds
-	texts    map[string]map[string]text     // kind: its text inputs whose length a tool states
-	choices  map[string]map[string][]any    // kind: its narrowable inputs and their values
-	defaults map[string]map[string]any      // kind: the default of each narrowable input that has one
+	optional map[string][]string             // kind: its optional inputs, sorted
+	others   map[string]map[string][]string  // kind: an optional input's other names
+	lists    map[string]map[string]list      // kind: its list inputs and bounds
+	texts    map[string]map[string]text      // kind: its text inputs whose length a tool states
+	times    map[string]map[string]timeInput // kind: the inputs a tool's time may name
+	choices  map[string]map[string][]any     // kind: its narrowable inputs and their values
+	defaults map[string]map[string]any       // kind: the default of each narrowable input that has one
 	request  map[string]*jsonschema.Schema
 	result   *jsonschema.Schema
 	offer    *jsonschema.Schema
@@ -125,7 +128,7 @@ func Load() (*Spec, error) {
 	if err := json.Unmarshal(raw, &index); err != nil {
 		return nil, err
 	}
-	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, lists: map[string]map[string]list{}, texts: map[string]map[string]text{}, choices: map[string]map[string][]any{}, defaults: map[string]map[string]any{}, request: map[string]*jsonschema.Schema{}}
+	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, lists: map[string]map[string]list{}, texts: map[string]map[string]text{}, times: map[string]map[string]timeInput{}, choices: map[string]map[string][]any{}, defaults: map[string]map[string]any{}, request: map[string]*jsonschema.Schema{}}
 	for _, k := range index.Kinds {
 		sch, err := c.Compile(Base + k.Schema)
 		if err != nil {
@@ -139,6 +142,9 @@ func Load() (*Spec, error) {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 		if s.texts[k.Kind], err = textInputs(k.Schema); err != nil {
+			return nil, fmt.Errorf("%s: %w", k.Kind, err)
+		}
+		if s.times[k.Kind], err = timeInputs(k.Schema, s.texts[k.Kind]); err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 		if s.choices[k.Kind], s.defaults[k.Kind], err = choiceInputs(k.Schema); err != nil {

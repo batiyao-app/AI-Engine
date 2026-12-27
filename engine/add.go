@@ -209,11 +209,11 @@ func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func
 		}
 		if r.Problem == "" && live {
 			say(fmt.Sprintf("Trying %s (%s with %s) with a sample request...", t.Name, kind, model))
-			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, kind, model, first(langs), t.InputSchema, card)
+			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, EnrolledTool{Name: t.Name, Kind: kind, Model: model, Languages: langs, InputSchema: t.InputSchema, Template: card, Time: t.Meta[spec.TimeMeta]})
 		}
 		r.OK = r.Problem == ""
 		if r.OK {
-			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs, Host: host, Template: card})
+			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs, Host: host, Template: card, Time: t.Meta[spec.TimeMeta], LongestS: t.Meta[spec.LongestMeta]})
 		}
 		reports = append(reports, r)
 	}
@@ -250,7 +250,7 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 			if err != nil {
 				r.Problem = err.Error()
 			} else {
-				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t.Name, t.Kind, t.Model, first(t.Languages), t.InputSchema, t.Template)
+				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t)
 			}
 		}
 		r.OK = r.Problem == ""
@@ -271,7 +271,8 @@ func first(l []string) string {
 // inputSchema lists, cut to its limits: on c, a local stdio server kept
 // running, or when c is nil in a new session of its own on srv. A template
 // tool gets its card's first case: no optional slot.
-func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name, kind, model, lang string, schema, card json.RawMessage) (float64, string) {
+func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, t EnrolledTool) (float64, string) {
+	name, kind, model, lang, schema, card := t.Name, t.Kind, t.Model, first(t.Languages), t.InputSchema, t.Template
 	args, err := e.spec.SampleArgumentsForTool(kind, lang, schema)
 	caseName := ""
 	if kind == spec.RenderKind {
@@ -305,7 +306,8 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, name,
 		return 0, err.Error()
 	}
 	args, _ = e.fitPlugin(srv, name, args)
-	tctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	_, limit := e.expects(t, args)
+	tctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	start := time.Now()
 	var raw json.RawMessage

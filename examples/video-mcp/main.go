@@ -64,7 +64,7 @@ const (
 	animateLong  = 720              // video.animate: the output's long side, in pixels
 	maxFileBytes = 100 << 20        // the standard: at most 100 MB per file
 	maxSide      = 16384            // our own limit on a picture's side (TOO_LARGE above it)
-	callTimeout  = 14 * time.Minute // Batiyao waits up to 15 minutes
+	callTimeout  = 14 * time.Minute // Batiyao stops a call at 15 minutes: this tool states no batiyao/time
 )
 
 // The capability input schemas, copied from docs/capabilities/video.animate.md

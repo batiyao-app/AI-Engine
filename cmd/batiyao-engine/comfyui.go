@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/batiyao-app/AI-Engine/adapters/comfyui"
+	"github.com/batiyao-app/AI-Engine/spec"
 )
 
 // parseComfyUI reads `add comfyui`'s flags into a mapping (checked when
@@ -79,6 +80,26 @@ func parseComfyUI(args []string) (*comfyui.Mapping, bool, error) {
 				m.Sizes = map[string][2]int{}
 			}
 			m.Sizes[shape] = [2]int{wi, hi}
+		case "--time":
+			input, n, per := strings.Cut(v, "=")
+			if !per {
+				input, n = "", v
+			}
+			secs, err := strconv.ParseFloat(n, 64)
+			if err != nil {
+				return nil, false, fmt.Errorf("--time %q: give SECONDS, and INPUT=SECONDS for what grows with an input: --time 60 --time duration_s=12", v)
+			}
+			if m.Time == nil {
+				m.Time = &spec.Time{}
+			}
+			if !per {
+				m.Time.FixedS = secs
+			} else {
+				if m.Time.Per == nil {
+					m.Time.Per = map[string]float64{}
+				}
+				m.Time.Per[input] = secs
+			}
 		case "--long-side":
 			n, err := strconv.Atoi(v)
 			if err != nil {

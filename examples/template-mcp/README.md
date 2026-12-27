@@ -143,7 +143,7 @@ Each flag can also be set through the environment variable shown.
 | `-font-family` | `TPLREF_FONT_FAMILY` | picked with `fc-list ':lang=hi'` | the font for all text; it must draw Devanagari |
 | `-fonts-dir` | `TPLREF_FONTS_DIR` | none | a folder of font files for libass (e.g. bundled Noto) |
 | `-workdir` | `TPLREF_WORKDIR` | system temp folder | where each call's temporary folder goes |
-| `-timeout` | | `10m` | a call still running after this answers `TIMEOUT` (Batiyao waits up to 15 minutes) |
+| `-timeout` | | `10m` | a call still running after this answers `TIMEOUT` (Batiyao stops a call at 15 minutes when the tool states no `batiyao/time`) |
 | `-parallel` | | `1` | calls rendered at once (Batiyao sends a consumer machine one at a time) |
 | `-max-message` | | 1.3 GB | the largest JSON-RPC line read |
 | `-author` | `TPLREF_AUTHOR` | `Reference supplier (test tool)` | the card's `author.name` |

@@ -1,0 +1,130 @@
+{
+  "about": "The longest sound or video a tool takes (Tool Spec 1.19): too_long is the input that doesn't fit, or empty. Half a second over still fits.",
+  "cases": [
+    {
+      "name": "as long as the tool takes",
+      "kind": "video.speak",
+      "longest_s": {
+        "audio": 30
+      },
+      "inputs": {
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        }
+      },
+      "lengths": {
+        "audio": 30
+      },
+      "too_long": ""
+    },
+    {
+      "name": "a cut that ends a little late still fits",
+      "kind": "video.speak",
+      "longest_s": {
+        "audio": 30
+      },
+      "inputs": {
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        }
+      },
+      "lengths": {
+        "audio": 30.5
+      },
+      "too_long": ""
+    },
+    {
+      "name": "too long",
+      "kind": "video.speak",
+      "longest_s": {
+        "audio": 30
+      },
+      "inputs": {
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        }
+      },
+      "lengths": {
+        "audio": 48
+      },
+      "too_long": "audio"
+    },
+    {
+      "name": "only the inputs it names",
+      "kind": "video.speak",
+      "longest_s": {
+        "audio": 30
+      },
+      "inputs": {
+        "audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        },
+        "second_audio": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.mp3",
+          "mime_type": "audio/mpeg"
+        }
+      },
+      "lengths": {
+        "audio": 10,
+        "second_audio": 48
+      },
+      "too_long": ""
+    },
+    {
+      "name": "video.recast uses the first 30 seconds of a longer video",
+      "kind": "video.recast",
+      "longest_s": {
+        "video": 30
+      },
+      "inputs": {
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        }
+      },
+      "lengths": {
+        "video": 300
+      },
+      "too_long": ""
+    },
+    {
+      "name": "a tool that takes less of it",
+      "kind": "video.recast",
+      "longest_s": {
+        "video": 10
+      },
+      "inputs": {
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        }
+      },
+      "lengths": {
+        "video": 300
+      },
+      "too_long": "video"
+    },
+    {
+      "name": "video.motion uses the first duration_s",
+      "kind": "video.motion",
+      "longest_s": {
+        "video": 10
+      },
+      "inputs": {
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        },
+        "duration_s": 8
+      },
+      "lengths": {
+        "video": 95
+      },
+      "too_long": ""
+    }
+  ]
+}

@@ -56,11 +56,14 @@ const usage = `usage:
                                                           --refresh: enrol the account's tools again from its saved sign-in
   batiyao-engine add comfyui --dir DIR --workflow FILE --kind KIND --model TAG --output NODE
                              --bind NODE.INPUT=VALUE... --frames SECONDS=COUNT... [--unlink NODE.INPUT:VALUE]...
-                             [--long-side N | --size SHAPE=WxH...] [--takes INPUT]... [--url U] [--label L] [--no-try]
+                             [--long-side N | --size SHAPE=WxH...] [--takes INPUT]... [--time SECONDS] [--time INPUT=SECONDS]...
+                             [--url U] [--label L] [--no-try]
                                                           offer a ComfyUI workflow of yours on this machine as one tool
                                                           (built-in adapter; needs ffmpeg): video.animate or video.generate;
                                                           VALUE is prompt, seed, frames, width, height, first_image,
-                                                          last_image or reference_images[N]; --takes only what it really takes
+                                                          last_image or reference_images[N]; --takes only what it really takes;
+                                                          --time says how long it usually takes: 60 for every request,
+                                                          duration_s=12 for each second asked for
   batiyao-engine add plugin [--no-try] <https://github.com/owner/name>
                                                           add an AI plugin (developer.batiyao.com/ai-plugins): shows
                                                           what it is and contacts, and asks you first;

@@ -61,7 +61,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		page := render(d)
+		page := render(s, d)
 		if k.Kind == spec.TemplateKind {
 			if page, err = renderTemplate(s, d); err != nil {
 				log.Fatal(err)
@@ -101,7 +101,7 @@ func outputLine(o spec.Output) string {
 	return fmt.Sprintf("%v file (%s)", o.Files, strings.Join(o.MimeTypes, ", "))
 }
 
-func render(d *spec.KindDoc) string {
+func render(s *spec.Spec, d *spec.KindDoc) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n%s\n\n", d.Kind, d.Description)
 	fmt.Fprintf(&b, "**Family:** %s · **Priced per:** %s", d.Family, strings.ReplaceAll(d.PriceUnit, "_", " "))
@@ -197,6 +197,16 @@ func render(d *spec.KindDoc) string {
 	}
 	if len(texts) > 0 {
 		fmt.Fprintf(&b, "**Text you may take more or less of** (Tool Spec 1.18): %s. Give the input your own `maxLength`, a whole number, %d or more, written on the input itself (not inside an `anyOf` or a `$ref`): the most characters (Unicode code points) your model reads in the script it reads best, usually English. Batiyao sends you no more than that, and `selftest` tries a number above the usual one. A text within your number that you still can't read whole, such as one in Hindi script, which takes more tokens, is `INVALID_INPUT` with about how much you take. Never cut a text silently. A request has one price whatever its length: state only a number your price covers.\n\n", strings.Join(texts, ", "), spec.LeastText)
+	}
+	if may := s.TimeInputs(d.Kind); len(may) > 0 {
+		quoted := func(names []string) string { return "`" + strings.Join(names, "`, `") + "`" }
+		fmt.Fprintf(&b, "**Say how long it takes** (Tool Spec 1.19): `\"batiyao/time\": {\"fixed_s\": <seconds>, \"per\": {\"%s\": <seconds>}}` in the tool's `_meta`. `per` may name %s. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.", may[0], quoted(may))
+		if files := s.LengthInputs(d.Kind); len(files) > 0 {
+			fmt.Fprintf(&b, " If it takes only so long a sound or video (`%s`), say the most in seconds: `\"batiyao/longest_s\": {\"%s\": 30}`. Batiyao sends nothing longer.", strings.Join(files, "`, `"), files[0])
+		}
+		b.WriteString(" How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).\n\n")
+	} else {
+		b.WriteString("**Say how long it takes** (Tool Spec 1.19): `\"batiyao/time\": {\"fixed_s\": <seconds>}` in the tool's `_meta`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.\n\n")
 	}
 	b.WriteString("## What to return\n\n")
 	switch {
@@ -332,6 +342,7 @@ A template is one tool. Write its card ([template.json](../../spec/v1/template.j
 - ` + "`_meta`" + `: ` + "`batiyao/kind`" + ` ` + "`template`" + `, ` + "`batiyao/model`" + ` the card's ` + "`id`" + `, and ` + "`batiyao/template`" + ` the card itself.
 - ` + "`inputSchema`" + `: the card's ` + "`slots`" + `: the same inputs, the same required ones and the same constraints (` + "`minLength`" + `, ` + "`maxLength`" + `, ` + "`minItems`" + `, ` + "`maxItems`" + `, ` + "`enum`" + `); only descriptions may differ. The card's file slots are links (` + "`{url, mime_type, name}`" + `, as apps send them); your tool receives files inline as ` + "`{data, mime_type, name}`" + `, as for every kind. Lengths count Unicode code points, as JSON Schema does, so a name in an Indic script shows fewer letters than its number suggests; Batiyao's own cards allow 40. ` + "`model`" + ` is optional: list it only if you want the template's id, and selftest then sends it.
 - ` + "`batiyao/languages`" + `, if you give it, is the language of the template's words.
+- ` + "`batiyao/time`" + ` (Tool Spec 1.19), such as ` + "`{\"fixed_s\": 90}`" + `, is how long it usually takes, in seconds: people see it before they ask, and a job is stopped 5 minutes after it (without it, at 15 minutes).
 - Price: your tool's one price per request (the card has no fee). Batiyao adds its platform fee.
 - Cover and preview: clean plates (no photo or name), kept on your machine and served by your tool, never at a URL (Tool Spec 1.10). The cover is always a picture (PNG, JPEG or WebP) of at most 100 KB: your own clean frame, with no default words. The preview may be an MP4, at most 400 KB. The card names each as ` + "`{\"file\": \"cover.jpg\", \"mime_type\": \"image/jpeg\", \"bytes\": 41872, \"sha256\": \"<hex>\"}`" + `, and your MCP server serves it as a resource at ` + "`batiyao-file://<tool>/<file>`" + ` (your MCP tool name, then the file): declare the ` + "`resources`" + ` capability, list each in ` + "`resources/list`" + `, and answer ` + "`resources/read`" + ` with ` + "`{\"contents\": [{\"uri\": ..., \"mimeType\": ..., \"blob\": \"<base64>\"}]}`" + `. Batiyao asks your engine for each file at review, checks its size, type and hash against the card, and serves only its own copy; a changed file or card is a new version, reviewed again. A template on a Streamable HTTP server (one added with a URL, the Batiyao desktop app's included) needs engine 0.24.3 or later for Batiyao to get its files: older engines refuse them, and the review never starts. The engine reads each file in an MCP session of its own, opened for that file and closed after.
 - Layout (optional, Tool Spec 1.12): if your template is a composition (a background, the person's photo, their words, pictures, music), give it as a [batiyao-layout/1](../../spec/v1/layout.json) layout too, and the phone makes it on the person's device instead of your machine. The card then has ` + "`\"layout\": {\"format\": \"batiyao-layout/1\", \"file\": \"layout.json\"}`" + ` and ` + "`package`" + `: ` + "`{file, mime_type, bytes, sha256}`" + ` for layout.json (` + "`application/json`" + `) and every file the layout names, nothing else, at most 10 MB in all, each served like the cover. Fonts are Batiyao's shared fonts by id, never files. A text layer with ` + "`\"recolor\": true`" + ` (Tool Spec 1.14) lets people change its colour; that needs engine 0.23.0 or later, and older engines refuse the layout. No ` + "`video`" + ` layers yet. With a layout you may leave out ` + "`overlay`" + `, and you may add ` + "`steps`" + ` (engine requests the phone runs first, as in a template Batiyao hosts). Your tool must still make the template by itself: Batiyao uses it when the phone can't, and selftest checks both the tool and the layout.

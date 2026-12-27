@@ -91,6 +91,22 @@ func TestMarks(t *testing.T) {
 			t.Errorf("%s: takes %d, want %d", most, n, want)
 		}
 	}
+	// How long it takes goes on as written (Tool Spec 1.19), also what can't
+	// be read: Batiyao's note says why.
+	for _, says := range []string{`{"fixed_s":20,"per":{"count":9}}`, `{"fixed_s":"long"}`} {
+		x := tool("make_image", "image.generate", picture)
+		x["_meta"].(map[string]any)["batiyao/time"] = js(says)
+		p, err := ParseManifest(withTools(x), "")
+		if err != nil {
+			t.Fatal(says, err)
+		}
+		if got := string(p.Tool("make_image").offer()); !strings.Contains(got, `"batiyao/time":`+says) {
+			t.Errorf("offered as %s", got)
+		}
+	}
+	if strings.Contains(string(m.Tool("write").offer()), "batiyao/time") {
+		t.Error("a time nobody stated is offered")
+	}
 	if strings.Contains(string(m.Tool("write").offer()), "session_id") {
 		t.Error("the tool's own inputs are offered")
 	}

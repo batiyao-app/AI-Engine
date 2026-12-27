@@ -1,0 +1,145 @@
+{
+  "about": "Statements that can't be read (Tool Spec 1.19): the tool is offered without them, with a META_NOT_READ note.",
+  "cases": [
+    {
+      "name": "written as a number",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": 28
+    },
+    {
+      "name": "without fixed_s",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": {
+        "per": {
+          "duration_s": 0.2
+        }
+      }
+    },
+    {
+      "name": "below 0",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": {
+        "fixed_s": -1
+      }
+    },
+    {
+      "name": "over an hour",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": {
+        "fixed_s": 3601
+      }
+    },
+    {
+      "name": "a number in quotes",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": {
+        "fixed_s": "28"
+      }
+    },
+    {
+      "name": "seed says nothing about how much is made",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": {
+        "fixed_s": 5,
+        "per": {
+          "seed": 1
+        }
+      }
+    },
+    {
+      "name": "nor does bpm",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": {
+        "fixed_s": 5,
+        "per": {
+          "bpm": 1
+        }
+      }
+    },
+    {
+      "name": "nor does max_tokens",
+      "meta": "batiyao/time",
+      "kind": "text.generate",
+      "value": {
+        "fixed_s": 5,
+        "per": {
+          "max_tokens": 0.01
+        }
+      }
+    },
+    {
+      "name": "nothing for a unit",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": {
+        "fixed_s": 5,
+        "per": {
+          "duration_s": 0
+        }
+      }
+    },
+    {
+      "name": "no number",
+      "meta": "batiyao/time",
+      "kind": "music.generate",
+      "value": {
+        "fixed_s": 5,
+        "per": {
+          "duration_s": null
+        }
+      }
+    },
+    {
+      "name": "five inputs",
+      "meta": "batiyao/time",
+      "kind": "video.speak",
+      "value": {
+        "fixed_s": 5,
+        "per": {
+          "duration_s": 1,
+          "audio": 1,
+          "second_audio": 1,
+          "prompt": 1,
+          "image": 1
+        }
+      }
+    },
+    {
+      "name": "written as a number",
+      "meta": "batiyao/longest_s",
+      "kind": "video.speak",
+      "value": 30
+    },
+    {
+      "name": "a picture has no length",
+      "meta": "batiyao/longest_s",
+      "kind": "video.speak",
+      "value": {
+        "image": 30
+      }
+    },
+    {
+      "name": "under 5 seconds",
+      "meta": "batiyao/longest_s",
+      "kind": "video.speak",
+      "value": {
+        "audio": 4
+      }
+    },
+    {
+      "name": "not a sound or a video",
+      "meta": "batiyao/longest_s",
+      "kind": "music.generate",
+      "value": {
+        "duration_s": 30
+      }
+    }
+  ]
+}

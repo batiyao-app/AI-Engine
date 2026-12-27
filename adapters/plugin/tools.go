@@ -37,7 +37,8 @@ type Tool struct {
 	raw         json.RawMessage // as the manifest has it
 	description string
 	props       map[string]prop
-	serves      json.RawMessage // the inputSchema it is offered with
+	serves      json.RawMessage            // the inputSchema it is offered with
+	says        map[string]json.RawMessage // its _meta batiyao/time and batiyao/longest_s, as written
 	kind        *capability
 }
 
@@ -339,6 +340,16 @@ func (m *Manifest) mark(t *Tool, meta map[string]json.RawMessage, required []str
 	if err != nil {
 		return err
 	}
+	// How long it takes and the longest sound or video it takes (Tool Spec
+	// 1.19) go on as written: Batiyao says when one can't be read.
+	for _, name := range []string{spec.TimeMeta, spec.LongestMeta} {
+		if raw := meta[name]; len(raw) > 0 && len(raw) <= 1000 {
+			if t.says == nil {
+				t.says = map[string]json.RawMessage{}
+			}
+			t.says[name] = raw
+		}
+	}
 	c := all[k.Kind]
 	if c == nil {
 		t.Unknown = k.Kind
@@ -474,6 +485,9 @@ func (t *Tool) offer() json.RawMessage {
 	meta := map[string]any{"batiyao/kind": t.Kind.Kind, "batiyao/model": t.Model, "batiyao/host": t.Host}
 	if len(t.Languages) > 0 {
 		meta["batiyao/languages"] = t.Languages
+	}
+	for k, v := range t.says {
+		meta[k] = v
 	}
 	b, _ := json.Marshal(map[string]any{"name": t.Name, "description": t.description, "inputSchema": t.serves, "_meta": meta})
 	return b

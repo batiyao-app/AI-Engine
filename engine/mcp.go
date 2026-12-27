@@ -226,7 +226,7 @@ func dialStarted(ctx context.Context, srv MCPServer) (*mcpClient, error) {
 		if t, ok := tr.(*http.Transport); ok {
 			tr = t.Clone()
 		}
-		c.http = &http.Client{Timeout: 16 * time.Minute, Transport: tr}
+		c.http = &http.Client{Transport: tr} // each message has its own deadline (post)
 		if srv.WhileHeld {
 			// Its saved token goes only to the address the app named.
 			c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -554,6 +554,11 @@ func (c *mcpClient) stdioCall(ctx context.Context, msg []byte, id int) ([]byte, 
 // post sends one message over Streamable HTTP and returns the reply with
 // this id, from a JSON body or an event stream.
 func (c *mcpClient) post(ctx context.Context, msg []byte, id int) ([]byte, error) {
+	if _, has := ctx.Deadline(); !has {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 16*time.Minute)
+		defer cancel()
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.srv.URL, bytes.NewReader(msg))
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package comfyui
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/batiyao-app/AI-Engine/spec"
@@ -19,6 +20,12 @@ func (m *Mapping) Schema(s *spec.Spec) (json.RawMessage, string, error) {
 	k, err := s.MCPKind(m.Kind)
 	if err != nil {
 		return nil, "", err
+	}
+	if m.Time != nil {
+		says, _ := json.Marshal(m.Time)
+		if _, err := s.ToolTime(m.Kind, says); err != nil {
+			return nil, "", fmt.Errorf("time: %w", err)
+		}
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(k.InputSchema, &doc); err != nil {

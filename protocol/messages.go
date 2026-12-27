@@ -43,6 +43,12 @@ type Tool struct {
 	// elsewhere, "external:<provider>" at a third-party provider under the
 	// supplier's own agreement with it. See ParseHost.
 	Host string `json:"host,omitempty"`
+	// Time and LongestS (Tool Spec 1.19) are what the tool says of how long
+	// it usually takes and of the longest sound or video it takes: its
+	// _meta batiyao/time and batiyao/longest_s, as written. One that can't
+	// be read is left out, with a note (spec.ListingNotes).
+	Time     json.RawMessage `json:"time,omitempty"`
+	LongestS json.RawMessage `json:"longest_s,omitempty"`
 }
 
 // EnrolStart is POST /api/v1/engine/enrol: an instance asks to be named.
@@ -154,9 +160,19 @@ type Frame struct {
 	// §162.8): Batiyao making one of its looks to see that a model really
 	// makes it, never a person's request. It never counts against the
 	// machine and is never charged; the engine runs it like any call (one
-	// slot, cancellable, delivered before a stop, 15 minutes at most) and
+	// slot, cancellable, delivered before a stop, stopped at LimitS) and
 	// says so in its log. Older engines ignore it and just run the call.
 	Proof bool `json:"proof,omitempty"`
+	// LimitS is, on task, when to stop it (Tool Spec 1.19): seconds from
+	// handing the call to the tool. The engine then cancels the call and
+	// answers TIMEOUT. Absent: 15 minutes, as before 1.19.
+	LimitS int `json:"limit_s,omitempty"`
+	// Running is, on hello, the ids of the tasks this engine still has from
+	// a connection that broke (Tool Spec 1.19): still being made, or
+	// finished and not acknowledged. Batiyao takes them back, and sends a
+	// cancel for each it doesn't; the engine sends the finished ones again.
+	// They hold their places in Capacity from the start.
+	Running []string `json:"running,omitempty"`
 	// ID, Tool, Data, MimeType and SHA256 are a file frame's: the
 	// request's id, the tool's id on this instance, the file's bytes, its
 	// type and its SHA-256 (lower-case hex). Name is the file's name.

@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/batiyao-app/AI-Engine/engine"
 )
@@ -130,8 +129,9 @@ func holdRunning(ctx context.Context, home string, say func(string)) (release fu
 		return func() {} // no engine running here (or an older one)
 	}
 	// Wait until it has paused (it finishes a running request first).
-	held := make(chan struct{})
+	held, gone := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(gone)
 		sc := bufio.NewScanner(resp.Body)
 		event := ""
 		for sc.Scan() {
@@ -152,7 +152,7 @@ func holdRunning(ctx context.Context, home string, say func(string)) (release fu
 	select {
 	case <-held:
 	case <-ctx.Done():
-	case <-time.After(engine.DrainFor + time.Minute):
+	case <-gone: // the engine ended
 	}
 	return func() { cancel(); resp.Body.Close() }
 }

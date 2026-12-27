@@ -56,6 +56,8 @@ Tag it with `"_meta": {"batiyao/kind": "audio.transcribe", "batiyao/model": "<yo
 }
 ```
 
+**Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"audio": <seconds>}}` in the tool's `_meta`. `per` may name `audio`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. If it takes only so long a sound or video (`audio`), say the most in seconds: `"batiyao/longest_s": {"audio": 30}`. Batiyao sends nothing longer. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
+
 ## What to return
 
 One `text` content item with the answer. No files.

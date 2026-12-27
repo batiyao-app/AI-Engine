@@ -147,6 +147,49 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// The owner says how long the workflow takes (Tool Spec 1.19): the tool
+// states it, and a call may take 5 minutes more, less half a minute for
+// its answer.
+func TestTime(t *testing.T) {
+	s, err := spec.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := wanMapping(comfyfake.New(t))
+	a := &adapter{m: m, spec: s}
+	if a.limit([]byte(`{"duration_s":5}`)) != CallLimit {
+		t.Error("without a time a call doesn't end at CallLimit")
+	}
+	m.Time = &spec.Time{FixedS: 60, Per: map[string]float64{"duration_s": 200}}
+	if _, _, err := m.Schema(s); err != nil {
+		t.Error(err)
+	}
+	if got, want := a.limit([]byte(`{"duration_s":5,"prompt":"a kite"}`)), 1330*time.Second; got != want {
+		t.Errorf("a call may take %v, want %v", got, want)
+	}
+	for _, bad := range []spec.Time{{FixedS: -1}, {FixedS: 4000}, {FixedS: 1, Per: map[string]float64{"seed": 1}}} {
+		m.Time = &bad
+		if _, _, err := m.Schema(s); err == nil || !strings.Contains(err.Error(), "time: ") {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+}
+
+func TestToolStatesItsTime(t *testing.T) {
+	home := t.TempDir()
+	m := wanMapping(comfyfake.New(t))
+	m.Time = &spec.Time{FixedS: 60, Per: map[string]float64{"duration_s": 12}}
+	if err := Save(home, m); err != nil {
+		t.Fatal(err)
+	}
+	c := serve(t, home, m.Name)
+	c.send(t, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+	b, _ := json.Marshal(c.read(t))
+	if !strings.Contains(string(b), `"batiyao/time":{"fixed_s":60,"per":{"duration_s":12}}`) {
+		t.Errorf("%s", b)
+	}
+}
+
 func TestAnimate(t *testing.T) {
 	f := comfyfake.New(t)
 	home := t.TempDir()

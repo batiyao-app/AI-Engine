@@ -259,7 +259,7 @@ func (s *Spec) enumOf(kind, input string) []string {
 	return doc.Properties.Inputs.Properties[input].Enum
 }
 
-func sortedKeys(m map[string]int) []string {
+func sortedKeys[T any](m map[string]T) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)
