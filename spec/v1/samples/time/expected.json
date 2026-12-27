@@ -381,6 +381,28 @@
       "limit_s": 960
     },
     {
+      "name": "a video in another style: its first 30 seconds",
+      "kind": "video.restyle",
+      "time": {
+        "fixed_s": 60,
+        "per": {
+          "video": 20
+        }
+      },
+      "inputs": {
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        },
+        "prompt": "as a pencil drawing"
+      },
+      "lengths": {
+        "video": 60
+      },
+      "expected_s": 660,
+      "limit_s": 960
+    },
+    {
       "name": "Batiyao measured more: the longer time counts",
       "kind": "music.generate",
       "time": {

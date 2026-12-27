@@ -92,6 +92,42 @@
       "too_long": ""
     },
     {
+      "name": "video.restyle uses the first 30 seconds of a longer video",
+      "kind": "video.restyle",
+      "longest_s": {
+        "video": 30
+      },
+      "inputs": {
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        },
+        "prompt": "as a pencil drawing"
+      },
+      "lengths": {
+        "video": 60
+      },
+      "too_long": ""
+    },
+    {
+      "name": "a video.restyle tool that takes less of it",
+      "kind": "video.restyle",
+      "longest_s": {
+        "video": 20
+      },
+      "inputs": {
+        "video": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/v.mp4",
+          "mime_type": "video/mp4"
+        },
+        "prompt": "as a pencil drawing"
+      },
+      "lengths": {
+        "video": 60
+      },
+      "too_long": "video"
+    },
+    {
       "name": "a tool that takes less of it",
       "kind": "video.recast",
       "longest_s": {

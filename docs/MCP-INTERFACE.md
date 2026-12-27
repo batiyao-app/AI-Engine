@@ -491,7 +491,10 @@ they ask:
   An input you don't name is taken as any length. Each number is for that
   one file, not for two together or for the finished video. Batiyao sends
   nothing longer, except that every file up to half a second over counts as
-  fitting: take it. People choose the part to use before they ask.
+  fitting: take it. People choose the part to use before they ask. Of the
+  `video` of `video.motion`, `video.restyle` and `video.recast` only the
+  start is used (`duration_s` or 15 seconds, 30 and 30), so only that counts,
+  here and in `per`: the file you get may be longer.
 - One that can't be read is left out and your tool is offered without it;
   `add`, `selftest` and Batiyao's notes say why (`META_NOT_READ`).
 

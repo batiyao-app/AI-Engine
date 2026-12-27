@@ -213,7 +213,7 @@ func clipWord(s string) string {
 
 // Used is how many seconds of its sound or video a request uses: all of
 // it, but video.motion uses only the video's first duration_s (15 when left
-// out), and video.recast its first 30.
+// out), and video.restyle and video.recast its first 30.
 func (s *Spec) Used(kind, input string, length float64, inputs json.RawMessage) float64 {
 	switch {
 	case kind == "video.motion" && input == "video":
@@ -225,7 +225,7 @@ func (s *Spec) Used(kind, input string, length float64, inputs json.RawMessage) 
 			most = *in.DurationS
 		}
 		return min(length, most)
-	case kind == "video.recast" && input == "video":
+	case (kind == "video.restyle" || kind == "video.recast") && input == "video":
 		return min(length, 30)
 	}
 	return length
