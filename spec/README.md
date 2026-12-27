@@ -291,10 +291,10 @@ Make music from a prompt, with or without lyrics.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `prompt` | yes | text, usually up to 2,000 characters: without lyrics, a description of the song (the engine writes the words); with lyrics, the style |
+| `prompt` | yes | text, usually up to 2,000 characters: without lyrics, a description of the song (the tool writes the words); with lyrics, the style |
 | `duration_s` | yes | number 5–360 |
 | `lyrics` | no | text, usually up to 3,000 characters |
-| `instrumental` | no | true or false (default false) |
+| `instrumental` | no | true or false (default false); when `lyrics` are given, they are sung all the same |
 | `seed` | no | whole number |
 | `language` | no | the sung language (en, hi, ta); left out, automatic (1.3) |
 | `bpm` | no | number 30–300 (1.3) |
@@ -478,8 +478,6 @@ A supplier's look (later, §162.13; until then such a tool isn't listed, and its
 ## Voices
 
 `audio.speech` names one voice from [`voices.json`](v1/voices.json): `female-1` to `female-5` and `male-1` to `male-5`. Each engine maps the id to a voice of its own; one that doesn't have it answers `UNSUPPORTED`. Ids are only ever added.
-
-The engine's own CPU speech (Supertonic 3) has all ten and speaks 31 languages: ar, bg, cs, da, de, el, en, es, et, fi, fr, hi, hr, hu, id, it, ja, ko, lt, lv, nl, pl, pt, ro, ru, sk, sl, sv, tr, uk, vi.
 
 ## Results, offers and errors
 

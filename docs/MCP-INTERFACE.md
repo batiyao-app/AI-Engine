@@ -631,6 +631,8 @@ Batiyao):
 - a video is `duration_s` long, within a second. video.motion's is as
   long as its `video`, at most `duration_s`; video.restyle's and
   video.recast's cover their `video`, up to its first 30 seconds;
+- a song is about `duration_s` long: it may end a little earlier or later
+  so that the last line is whole (selftest doesn't measure it);
 - it follows `aspect_ratio` where the capability has one; video.restyle
   and video.recast keep the shape of their `video`, the others the shape
   of `image`;

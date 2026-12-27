@@ -6,7 +6,7 @@ Make music from a prompt, with or without lyrics.
 
 ## What good work is
 
-Make a `duration_s` second song. With `lyrics`, `prompt` is the style (genre, instruments, mood, voice). Without them and not `instrumental`, `prompt` describes the song and you write family-safe words for it in `language`. Respect `bpm`, `key`, `time_signature` when given. Return one MP3.
+Make a `duration_s` second song. It is about that long: it may end a little earlier or later so that the last line is whole. With `lyrics`, `prompt` is the style (genre, instruments, mood, voice), and the lyrics are sung even when `instrumental` is true. Without them and not `instrumental`, `prompt` describes the song and you write family-safe words for it in `language`. Respect `bpm`, `key`, `time_signature` when given. Return one MP3.
 
 ## Your MCP tool
 
@@ -47,7 +47,7 @@ Tag it with `"_meta": {"batiyao/kind": "music.generate", "batiyao/model": "<your
       "x-batiyao-longest": 5000
     },
     "prompt": {
-      "description": "Without lyrics: a description of the song, and the engine writes the words. With lyrics: the style (genre, instruments, mood, voice).",
+      "description": "Without lyrics: a description of the song, and the tool writes the words. With lyrics: the style (genre, instruments, mood, voice).",
       "maxLength": 2000,
       "minLength": 1,
       "type": "string",
