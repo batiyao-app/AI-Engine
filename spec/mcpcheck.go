@@ -11,8 +11,9 @@ import (
 // CheckToolSchema says whether an MCP tool's inputSchema fits a kind: it
 // must accept every input the kind defines (Batiyao may send any of them),
 // except the optional ones (Batiyao sends those only to tools that list
-// them), require nothing the kind doesn't require, and cap an optional
-// list (maxItems) no higher than the spec and no lower than its minimum.
+// them), require nothing the kind doesn't require, cap an optional list
+// (maxItems) no higher than the spec and no lower than its minimum, and
+// state a text's length (maxLength) as a whole number, LeastText or more.
 func (s *Spec) CheckToolSchema(kind string, toolSchema json.RawMessage) error {
 	if kind == TemplateKind {
 		return fmt.Errorf("a template tool's inputSchema is its card's slots: CheckTemplateTool")
@@ -58,6 +59,9 @@ func (s *Spec) CheckToolSchema(kind string, toolSchema json.RawMessage) error {
 		return fmt.Errorf("inputSchema requires %s, which %s doesn't always send", strings.Join(extra, ", "), kind)
 	}
 	if err := s.checkLimits(kind, toolSchema); err != nil {
+		return err
+	}
+	if err := s.checkTexts(kind, toolSchema); err != nil {
 		return err
 	}
 	return s.checkChoices(kind, toolSchema)

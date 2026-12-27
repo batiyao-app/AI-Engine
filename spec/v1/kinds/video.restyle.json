@@ -43,7 +43,8 @@
           "$ref": "../common.json#/$defs/VideoRef"
         },
         "prompt": {
-          "$ref": "../common.json#/$defs/Prompt"
+          "$ref": "../common.json#/$defs/Prompt",
+          "x-batiyao-longest": 5000
         },
         "seed": {
           "$ref": "../common.json#/$defs/Seed"

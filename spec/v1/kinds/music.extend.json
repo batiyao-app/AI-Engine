@@ -43,7 +43,8 @@
           "$ref": "../common.json#/$defs/AudioRef"
         },
         "prompt": {
-          "$ref": "../common.json#/$defs/Prompt"
+          "$ref": "../common.json#/$defs/Prompt",
+          "x-batiyao-longest": 5000
         },
         "duration_s": {
           "type": "integer",
@@ -53,6 +54,7 @@
         "lyrics": {
           "type": "string",
           "maxLength": 3000,
+          "x-batiyao-longest": 5000,
           "description": "Added in 1.3. Words for the new part; without them the song continues as instrumental."
         },
         "seed": {

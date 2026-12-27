@@ -40,8 +40,10 @@ import (
 // video.animate tool narrow frame to first (a narrowable input with a
 // default keeps it: a request that leaves the input out means it); 1.17
 // adds video.recast, a person in a video replaced by the person in a
-// picture, with an optional who.
-const Version = "1.17"
+// picture, with an optional who; 1.18 lets a tool state how many
+// characters it takes (maxLength) in a text input a kind marks
+// x-batiyao-longest: TextLimits.
+const Version = "1.18"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
@@ -75,6 +77,7 @@ type Spec struct {
 	optional map[string][]string            // kind: its optional inputs, sorted
 	others   map[string]map[string][]string // kind: an optional input's other names
 	lists    map[string]map[string]list     // kind: its list inputs and bounds
+	texts    map[string]map[string]text     // kind: its text inputs whose length a tool states
 	choices  map[string]map[string][]any    // kind: its narrowable inputs and their values
 	defaults map[string]map[string]any      // kind: the default of each narrowable input that has one
 	request  map[string]*jsonschema.Schema
@@ -97,6 +100,11 @@ func Load() (*Spec, error) {
 		if err != nil {
 			return err
 		}
+		if strings.HasPrefix(path, "v1/kinds/") {
+			if raw, err = longestTexts(raw); err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+		}
 		doc, err := jsonschema.UnmarshalJSON(strings.NewReader(string(raw)))
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
@@ -117,7 +125,7 @@ func Load() (*Spec, error) {
 	if err := json.Unmarshal(raw, &index); err != nil {
 		return nil, err
 	}
-	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, lists: map[string]map[string]list{}, choices: map[string]map[string][]any{}, defaults: map[string]map[string]any{}, request: map[string]*jsonschema.Schema{}}
+	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, lists: map[string]map[string]list{}, texts: map[string]map[string]text{}, choices: map[string]map[string][]any{}, defaults: map[string]map[string]any{}, request: map[string]*jsonschema.Schema{}}
 	for _, k := range index.Kinds {
 		sch, err := c.Compile(Base + k.Schema)
 		if err != nil {
@@ -128,6 +136,9 @@ func Load() (*Spec, error) {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 		if s.lists[k.Kind], err = listInputs(k.Schema); err != nil {
+			return nil, fmt.Errorf("%s: %w", k.Kind, err)
+		}
+		if s.texts[k.Kind], err = textInputs(k.Schema); err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 		if s.choices[k.Kind], s.defaults[k.Kind], err = choiceInputs(k.Schema); err != nil {
@@ -268,7 +279,9 @@ func (s *Spec) Needs(kind string, inputs json.RawMessage) []string {
 	return out
 }
 
-// CheckRequest validates a request ({"kind", "spec", "inputs"}) against its kind.
+// CheckRequest validates a request ({"kind", "spec", "inputs"}) against its
+// kind. A text input may be as long as any tool of the kind may take
+// (x-batiyao-longest); whether one tool takes it is for Fits.
 func (s *Spec) CheckRequest(raw []byte) error {
 	var head struct {
 		Kind string `json:"kind"`

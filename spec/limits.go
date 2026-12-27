@@ -136,8 +136,9 @@ func (s *Spec) Counts(kind string, inputs json.RawMessage) map[string]int {
 }
 
 // Fits says whether a tool can be sent a request's inputs: it takes every
-// optional input they carry (Needs ⊆ Takes), and no list holds more items
-// than the tool's limit. The error names the input, for an INVALID_INPUT.
+// optional input they carry (Needs ⊆ Takes), no list holds more items than
+// the tool's limit, and no text more characters (TextLimits). The error
+// names the input, for an INVALID_INPUT.
 func (s *Spec) Fits(kind string, toolSchema, inputs json.RawMessage) error {
 	takes := map[string]bool{}
 	for _, t := range s.Takes(kind, toolSchema) {
@@ -162,6 +163,9 @@ func (s *Spec) Fits(kind string, toolSchema, inputs json.RawMessage) error {
 		if counts[n] > limits[n] {
 			return fmt.Errorf("this tool takes at most %d %s; the request has %d", limits[n], n, counts[n])
 		}
+	}
+	if err := tooLong("this tool takes", s.TextLimits(kind, toolSchema), s.TextLengths(kind, inputs)); err != nil {
+		return err
 	}
 	var got map[string]any
 	_ = json.Unmarshal(inputs, &got)

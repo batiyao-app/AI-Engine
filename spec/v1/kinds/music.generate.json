@@ -41,6 +41,7 @@
       "properties": {
         "prompt": {
           "$ref": "../common.json#/$defs/Prompt",
+          "x-batiyao-longest": 5000,
           "description": "Without lyrics: a description of the song, and the engine writes the words. With lyrics: the style (genre, instruments, mood, voice)."
         },
         "duration_s": {
@@ -50,7 +51,8 @@
         },
         "lyrics": {
           "type": "string",
-          "maxLength": 3000
+          "maxLength": 3000,
+          "x-batiyao-longest": 5000
         },
         "instrumental": {
           "type": "boolean",

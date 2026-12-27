@@ -75,6 +75,7 @@ type prop struct {
 
 	Properties map[string]json.RawMessage `json:"properties"`
 	Narrowable bool                       `json:"x-batiyao-narrowable"`
+	Longest    int                        `json:"x-batiyao-longest"`
 }
 
 func (p prop) is(t string) bool {
@@ -416,6 +417,10 @@ func (m *Manifest) mark(t *Tool, meta map[string]json.RawMessage, required []str
 				return fmt.Errorf("is marked %s, and its %s takes none of the values that has", k.Kind, name)
 			}
 			edited()["enum"] = keep
+		}
+		if in.Longest > 0 && p.MaxLength != nil {
+			// What it says it takes (Tool Spec 1.18), as any tool does.
+			edited()["maxLength"] = min(*p.MaxLength, in.Longest)
 		}
 		if in.required || in.Default != nil {
 			always = append(always, name)

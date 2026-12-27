@@ -630,6 +630,9 @@ func (s *Spec) checkStepsWith(c *card, src sampler) error {
 		if err := s.CheckRequest(req); err != nil {
 			return fmt.Errorf("step %s: %v", st.ID, err)
 		}
+		if err := s.checkUsualTexts(st.Kind, inputs); err != nil {
+			return fmt.Errorf("step %s: %v", st.ID, err)
+		}
 		var res any = "words"
 		if len(d.Output.MimeTypes) > 0 {
 			res = sampleFile(d.Output.MimeTypes[0])

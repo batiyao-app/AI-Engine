@@ -43,7 +43,8 @@
         "text": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 1200
+          "maxLength": 1200,
+          "x-batiyao-longest": 5000
         },
         "voice_sample": {
           "$ref": "../common.json#/$defs/AudioRef"

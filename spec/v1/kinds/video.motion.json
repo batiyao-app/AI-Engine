@@ -50,7 +50,8 @@
           "description": "The video whose movements are copied. The result is as long as it, at most duration_s, or 15 s when duration_s is left out: of a longer video, its first duration_s seconds (15 when left out) are used, and it is never refused."
         },
         "prompt": {
-          "$ref": "../common.json#/$defs/Prompt"
+          "$ref": "../common.json#/$defs/Prompt",
+          "x-batiyao-longest": 5000
         },
         "aspect_ratio": {
           "x-batiyao-narrowable": true,

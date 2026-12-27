@@ -81,6 +81,16 @@ func TestMarks(t *testing.T) {
 	if s.Takes("video.generate", film)[0] != "reference_images" || s.Limits("video.generate", film)["reference_images"] != 1 {
 		t.Errorf("%s", film)
 	}
+	// How much text it takes, as any tool states it (Tool Spec 1.18).
+	for most, want := range map[string]int{`,"maxLength":900`: 900, `,"maxLength":4000`: 4000, `,"maxLength":9000`: 5000, ``: 2000} {
+		p, err := ParseManifest(withTools(tool("make_image", "image.generate", strings.Replace(picture, `"prompt":{"type":"string"`, `"prompt":{"type":"string"`+most, 1))), "")
+		if err != nil {
+			t.Fatal(most, err)
+		}
+		if n := s.TextLimits("image.generate", p.Tool("make_image").serves)["prompt"]; n != want {
+			t.Errorf("%s: takes %d, want %d", most, n, want)
+		}
+	}
 	if strings.Contains(string(m.Tool("write").offer()), "session_id") {
 		t.Error("the tool's own inputs are offered")
 	}
@@ -117,6 +127,7 @@ func TestMarksRefused(t *testing.T) {
 		"needs aspect_ratio":                   prop("aspect_ratio", ""),
 		"so prompt is a string":                prop("prompt", `{"type":"object"}`),
 		"so count is an integer":               prop("count", `{"type":"string"}`),
+		"at least 100 characters":              prop("prompt", `{"type":"string","maxLength":50}`),
 		"so count takes 1":                     prop("count", `{"type":"integer","minimum":2}`),
 		"aspect_ratio takes none":              prop("aspect_ratio", `{"type":"string","enum":["wide"]}`),
 		"requires session_id":                  need("prompt", "session_id"),
@@ -170,7 +181,7 @@ func one(t *testing.T, kind, props string) *Tool {
 func TestArguments(t *testing.T) {
 	small := `{"data":"` + base64.StdEncoding.EncodeToString([]byte("abcd")) + `","mime_type":"image/png"}`
 	large := `{"data":"` + base64.StdEncoding.EncodeToString([]byte("abcde")) + `","mime_type":"image/png"}`
-	edit := `{"prompt":{"type":"string","maxLength":5},"image":` + pic + `,"image_2":` + pic + `}`
+	edit := `{"prompt":{"type":"string","maxLength":100},"image":` + pic + `,"image_2":` + pic + `}`
 	for _, c := range []struct{ kind, props, in, want string }{
 		{"image.generate", picture, `{"prompt":"a","aspect_ratio":"16:9"}`, `{"prompt":"a","aspect_ratio":"16:9","count":1}`}, // the capability's default, not the tool's
 		{"image.generate", picture, `{"prompt":"a","aspect_ratio":"1:1","count":2,"seed":7}`, `{"prompt":"a","aspect_ratio":"1:1","count":2}`},
@@ -185,11 +196,11 @@ func TestArguments(t *testing.T) {
 		{"image.edit", edit, `{"prompt":"a","images":[` + small + `],"mask":` + small + `}`, "UNSUPPORTED: This plugin doesn't take mask."},
 		{"image.edit", edit, `{"prompt":"a","images":[` + small + `],"operation":"change","strength":0.6}`, `{"prompt":"a","image":"YWJjZA=="}`},
 		{"image.edit", edit, `{"prompt":"a","images":[` + small + `],"operation":"upscale"}`, "UNSUPPORTED: This plugin doesn't take operation."},
-		{"image.edit", edit, `{"prompt":"longer","images":[` + small + `]}`, "UNSUPPORTED: This plugin doesn't take that prompt."},
+		{"image.edit", edit, `{"prompt":"` + strings.Repeat("a", 101) + `","images":[` + small + `]}`, "UNSUPPORTED: This plugin doesn't take that prompt."},
 		{"image.edit", edit, `{"prompt":"a","images":[` + small + `],"operation":"restyle"}`, `{"prompt":"a","image":"YWJjZA=="}`},
 		{"image.edit", edit, `{"prompt":"a","images":[` + small + `],"strength":0.9}`, "UNSUPPORTED: This plugin doesn't take strength."},
-		{"text.generate", `{"prompt":{"type":"string","maxLength":30}}`, `{"prompt":"a","language":"hi","max_tokens":300}`, `{"prompt":"a\n\nAnswer in Hindi."}`},
-		{"text.generate", `{"prompt":{"type":"string","maxLength":30}}`, `{"prompt":"twenty letters and one","language":"hi"}`, "UNSUPPORTED: This plugin doesn't take a prompt that long."},
+		{"text.generate", `{"prompt":{"type":"string","maxLength":100}}`, `{"prompt":"a","language":"hi","max_tokens":300}`, `{"prompt":"a\n\nAnswer in Hindi."}`},
+		{"text.generate", `{"prompt":{"type":"string","maxLength":100}}`, `{"prompt":"` + strings.Repeat("twenty letters, one ", 5) + `","language":"hi"}`, "UNSUPPORTED: This plugin doesn't take a prompt that long."},
 		{"text.generate", `{"prompt":{"type":"string"},"language":{"type":"string"}}`, `{"prompt":"a","language":"hi"}`, `{"prompt":"a","language":"hi"}`},
 		{"text.transform", `{"instruction":{"type":"string"},"text":{"type":"string"}}`, `{"instruction":"Shorten it.","text":"b","language":"pt-BR"}`, `{"instruction":"Shorten it.\n\nAnswer in Brazilian Portuguese.","text":"b"}`},
 		{"music.generate", `{"prompt":{"type":"string"},"duration_s":{"type":"integer"}}`, `{"prompt":"a","duration_s":30,"instrumental":false,"language":"sr-Latn","bpm":90,"key":"C major","time_signature":"6"}`,

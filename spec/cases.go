@@ -13,15 +13,17 @@ import (
 type Case struct {
 	Name      string
 	Arguments json.RawMessage
+	Text      string // the input sent at the length the tool states for it (1.18)
 }
 
 // Cases are the calls a self-test makes to a tool: the kind's sample with
 // every combination the tool claims. Each optional input it takes alone,
 // all of them together, and none; each list of files at one item and at
 // the tool's limit (the spec's maximum when the tool states none); and
-// each frame where the kind has one; and, with no optional inputs, each
-// value the tool takes of a narrowable input (Tool Spec 1.8: duration_s
-// 15, aspect_ratio 1:1). A combination the kind's schema refuses (frame
+// each frame where the kind has one; with no optional inputs, each value
+// the tool takes of a narrowable input (Tool Spec 1.8: duration_s 15,
+// aspect_ratio 1:1); and each text it takes more of than usual, once at
+// the length it states (1.18). A combination the kind's schema refuses (frame
 // last with end_image) is left out.
 func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, error) {
 	if kind == TemplateKind {
@@ -149,11 +151,50 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 			}
 		}
 	}
+	// Each text the tool says it takes more of than usual, at that length.
+	texts := s.TextLimits(kind, toolSchema)
+	for _, name := range sortedKeys(texts) {
+		if texts[name] <= s.texts[kind][name].usual {
+			continue
+		}
+		in := map[string]any{}
+		for k, x := range sample {
+			in[k] = x
+		}
+		for _, o := range s.optional[kind] {
+			delete(in, o)
+		}
+		words, _ := in[name].(string)
+		between := " "
+		if name == "lyrics" {
+			words, between = sampleLyrics, "\n"
+			delete(in, "instrumental")
+		}
+		if words == "" {
+			words = "Hello from Batiyao."
+		}
+		in[name] = longText(words, between, texts[name])
+		if len(frames) > 0 {
+			in["frame"] = frames[0]
+		}
+		req, _ := json.Marshal(map[string]any{"kind": kind, "spec": Version, "inputs": in})
+		if s.CheckRequest(req) != nil {
+			continue
+		}
+		args, err := inlineArgs(in, "")
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Case{Name: fmt.Sprintf("%d characters of %s", texts[name], name), Arguments: args, Text: name})
+	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no valid sample call for %s", kind)
 	}
 	return out, nil
 }
+
+// sampleLyrics are words to sing, invented for the self-test.
+const sampleLyrics = "[Verse]\nMorning light on the window\nTea is warm in my hand\n[Chorus]\nCall me when you get there\nTell me how it began\n"
 
 func sortedNames(m map[string][]any) []string {
 	out := make([]string, 0, len(m))

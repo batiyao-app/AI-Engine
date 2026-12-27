@@ -169,8 +169,8 @@ func TestOptionalInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Version != Version || Version != "1.17" {
-		t.Fatalf("spec %s, package %s; want 1.17", s.Version, Version)
+	if s.Version != Version || Version != "1.18" {
+		t.Fatalf("spec %s, package %s; want 1.18", s.Version, Version)
 	}
 	for _, k := range s.Kinds() {
 		got := strings.Join(s.OptionalInputs(k.Kind), ",")

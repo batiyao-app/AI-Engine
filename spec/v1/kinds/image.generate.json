@@ -41,7 +41,8 @@
       ],
       "properties": {
         "prompt": {
-          "$ref": "../common.json#/$defs/Prompt"
+          "$ref": "../common.json#/$defs/Prompt",
+          "x-batiyao-longest": 5000
         },
         "negative_prompt": {
           "type": "string",

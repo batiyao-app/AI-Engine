@@ -49,11 +49,13 @@
         },
         "prompt": {
           "$ref": "../common.json#/$defs/Prompt",
+          "x-batiyao-longest": 5000,
           "description": "What the new part sounds like."
         },
         "lyrics": {
           "type": "string",
           "maxLength": 3000,
+          "x-batiyao-longest": 5000,
           "description": "Only for a vocal part."
         },
         "seed": {

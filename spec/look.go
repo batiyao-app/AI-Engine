@@ -609,6 +609,9 @@ func (s *Spec) lookRequest(c *card, slots json.RawMessage, words string) (json.R
 	if err := s.CheckRequest(req); err != nil {
 		return nil, fmt.Errorf("the request: %v", err)
 	}
+	if err := s.checkUsualTexts(st.Kind, inputs); err != nil {
+		return nil, fmt.Errorf("the request: %v", err)
+	}
 	return req, nil
 }
 

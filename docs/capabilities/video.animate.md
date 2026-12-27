@@ -109,7 +109,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
       "description": "What the person asked for, in their own words.",
       "maxLength": 2000,
       "minLength": 1,
-      "type": "string"
+      "type": "string",
+      "x-batiyao-longest": 5000
     },
     "seed": {
       "maximum": 4294967295,
@@ -139,13 +140,15 @@ Tag it with `"_meta": {"batiyao/kind": "video.animate", "batiyao/model": "<your 
 
 **Values you may narrow** (Tool Spec 1.8; `frame` 1.16): `duration_s` (5, 10, 15), `frame` (first, last). If your model can't do some of them, list only the ones it can in that input's `enum`; Batiyao sends you only requests with one of those, and `selftest` tries each one you list. Change only the `enum`. `frame` is different: a request that leaves it out means `first`, so a narrowed `frame` always keeps `first` (and its `default` stays `"first"` or goes). A model that can't close a video on the picture lists `"enum": ["first"]`; one that can only close a video on the picture can't be offered as video.animate.
 
+**Text you may take more or less of** (Tool Spec 1.18): `prompt` (usually 2000, at most 5000). Give the input your own `maxLength`, a whole number, 100 or more, written on the input itself (not inside an `anyOf` or a `$ref`): the most characters (Unicode code points) your model reads in the script it reads best, usually English. Batiyao sends you no more than that, and `selftest` tries a number above the usual one. A text within your number that you still can't read whole, such as one in Hindi script, which takes more tokens, is `INVALID_INPUT` with about how much you take. Never cut a text silently. A request has one price whatever its length: state only a number your price covers.
+
 ## What to return
 
 1 `resource` content item(s), of type video/mp4. Batiyao checks the file's actual bytes against its type.
 
 ## Example
 
-The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it and every other combination your tool claims):
+The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it, and the other calls [MCP-INTERFACE.md](../MCP-INTERFACE.md) lists under selftest):
 
 ```json
 {

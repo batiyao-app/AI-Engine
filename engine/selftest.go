@@ -113,6 +113,9 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 		head.Problem = err.Error()
 		return []CaseReport{head}
 	}
+	for _, name := range e.spec.HiddenTexts(t.Kind, t.InputSchema) {
+		say(fmt.Sprintf("Note: %s (%s): the maxLength of %s isn't on the input itself (it is inside an anyOf or a $ref), so it isn't read: your tool gets up to %d characters.", t.Name, t.Kind, name, e.spec.UsualTexts(t.Kind)[name]))
+	}
 	var c *mcpClient
 	if !sessionPerCall(srv, hosts) {
 		if c, err = dialMCP(ctx, srv); err != nil {
@@ -176,7 +179,11 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 		} else if result, files, err := spec.FromMCP(t.Kind, t.Model, raw); err != nil {
 			var te *spec.ToolError
 			if errors.As(err, &te) {
-				r.Problem = fmt.Sprintf("it answered %s (%s); a tool must do every combination it claims, so leave out what it can't take", te.Code, te.Message)
+				why := "a tool must do every combination it claims, so leave out what it can't take"
+				if cs.Text != "" {
+					why = fmt.Sprintf("a tool must take as much text as it says, so give %s a maxLength it can take in English", cs.Text)
+				}
+				r.Problem = fmt.Sprintf("it answered %s (%s); %s", te.Code, te.Message, why)
 			} else {
 				r.Problem = err.Error()
 			}

@@ -30,7 +30,8 @@ Tag it with `"_meta": {"batiyao/kind": "audio.speech", "batiyao/model": "<your m
     "text": {
       "maxLength": 1200,
       "minLength": 1,
-      "type": "string"
+      "type": "string",
+      "x-batiyao-longest": 5000
     },
     "voice": {
       "description": "An id from Batiyao's voice list.",
@@ -47,13 +48,15 @@ Tag it with `"_meta": {"batiyao/kind": "audio.speech", "batiyao/model": "<your m
 }
 ```
 
+**Text you may take more or less of** (Tool Spec 1.18): `text` (usually 1200, at most 5000). Give the input your own `maxLength`, a whole number, 100 or more, written on the input itself (not inside an `anyOf` or a `$ref`): the most characters (Unicode code points) your model reads in the script it reads best, usually English. Batiyao sends you no more than that, and `selftest` tries a number above the usual one. A text within your number that you still can't read whole, such as one in Hindi script, which takes more tokens, is `INVALID_INPUT` with about how much you take. Never cut a text silently. A request has one price whatever its length: state only a number your price covers.
+
 ## What to return
 
 1 `audio` content item(s), of type audio/mpeg. Batiyao checks the file's actual bytes against its type.
 
 ## Example
 
-The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it and every other combination your tool claims):
+The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it, and the other calls [MCP-INTERFACE.md](../MCP-INTERFACE.md) lists under selftest):
 
 ```json
 {

@@ -382,7 +382,8 @@ its `_meta`:
 - `inputSchema` must be the capability's input schema as published (each
   capability page has it, and the engine checks it when you enrol). "As
   published" means:
-  - every input the capability defines is there (optional ones aside);
+  - every input the capability defines is there, also those that aren't
+    required. Only one marked `"x-batiyao-optional": true` may be left out;
   - nothing is required that the capability doesn't require;
   - a list is narrowed only by a lower `maxItems` on an optional list, and
     an input marked `"x-batiyao-narrowable": true` only by a shorter
@@ -393,6 +394,14 @@ its `_meta`:
     keeps `first`, and its `default` stays `"first"` or goes. A model that
     can only close a video on the picture can't be offered as
     video.animate;
+  - an input marked `"x-batiyao-longest"` (Tool Spec 1.18: `prompt`,
+    `lyrics`, `text`, `instruction`, in every capability that has them) may
+    have another `maxLength`: the most characters (Unicode code points) your
+    tool takes, a whole number, 100 or more. It may be less or more than the
+    published one, up to `x-batiyao-longest`; a larger number counts as
+    that. Write it on the input itself: inside an `anyOf` (as generators
+    write an input that may be null) or a `$ref` it isn't read.
+    `x-batiyao-longest` itself may stay in your schema or go;
   - inputs of your own may be added, as long as none is required. Batiyao
     never sends them.
 
@@ -401,15 +410,22 @@ its `_meta`:
   one your narrowing makes say nothing (the same `if`/`then` once `frame`
   is only `first`).
 
+  The engine checks these points and no others: another limit you write
+  into the schema (a smaller `maximum`, a `minLength`) is neither refused
+  nor read, and Batiyao still sends you the full range.
+
   Descriptions may be edited or translated. The schemas are also
   machine-readable at their own URLs,
   `https://batiyao.com/spec/ai-engine/v1/kinds/<kind>.json` (files as
   Batiyao's links; the capability pages show the inline form a tool takes),
   and `https://batiyao.com/spec/ai-engine/v1/index.json` names Batiyao's
-  current Tool Spec version. Your tool
-  may accept less only by answering `UNSUPPORTED` for what it can't do, or
-  by leaving out an optional input (marked `"x-batiyao-optional": true`,
-  such as video.animate's `end_image`): Batiyao sends an optional input only
+  current Tool Spec version. There
+  are five ways for your tool to accept less: leave out an optional input,
+  a lower `maxItems`, a shorter `enum`, a lower `maxLength`, and for all
+  else an answer: `UNSUPPORTED` for what your tool doesn't do (a voice, a
+  song longer than it makes), `INVALID_INPUT` for a text it can't read
+  whole. An optional input is one marked `"x-batiyao-optional": true`, such
+  as video.animate's `end_image`: Batiyao sends it only
   to tools whose inputSchema lists it. A tool that takes fewer items of an
   optional list (such as video.generate's `reference_images`) gives it a
   lower `maxItems`, at least the list's `minItems`; Batiyao sends it no more
@@ -418,6 +434,14 @@ its `_meta`:
   kind has one) lists only those in the input's `enum`, such as
   `"enum": [5]` for a model that makes 5-second clips; Batiyao sends it only
   requests with one of them, and finds another tool for the rest.
+  A tool that takes less or more text than usual says so in the input's
+  `maxLength` (Tool Spec 1.18), such as `"lyrics": {"type": "string",
+  "maxLength": 5000}`. Batiyao sends it no more than that, and people see
+  that number when they pick your tool. Keep the published number, or state
+  none, to take the usual length. State the largest number your model reads
+  in the script it reads best, usually English, also when it reads less in
+  another (see "Inputs" in section 3). A request has one price whatever its
+  length, so state only a number your price covers.
   Since Tool Spec 1.15 an optional input lists the names tools often give
   the same thing, in `x-batiyao-other-names` (`end_image`: `last_image`,
   `last_frame`, `image_tail`, …). Batiyao never sends an optional input
@@ -511,9 +535,15 @@ sees Batiyao's links or who the person is.
 
 **Inputs:**
 - Batiyao checks every request against the capability's published schema
-  and your tool's optional inputs, list limits and narrowed values before
-  sending it. It doesn't check what your own schema adds beyond those
-  `maxItems` and `enum`s, so validate anyway.
+  and your tool's optional inputs, list limits, narrowed values and text
+  limits before sending it. It doesn't check what your own schema adds
+  beyond those `maxItems`, `enum`s and `maxLength`s, so validate anyway.
+- Never cut the person's words without saying so. If your model can't read
+  a text whole, though it is within your `maxLength` (some scripts need
+  more tokens: Hindi about four times as many as English), answer
+  `INVALID_INPUT` with about how much it takes: "In Hindi script this
+  takes about 2,200 characters." For a text in several scripts, count what
+  your model counts: its tokens.
 - Honour every input, the prompt included. Only test and reference tools
   may ignore one.
 - `seed` is best effort: the same tool, inputs and seed should give the
@@ -642,21 +672,22 @@ Set `"isError": true` and say why, with a code in `structuredContent`:
 | `INVALID_INPUT` | The request can't be done as asked | no |
 | `UNSUPPORTED` | Your tool doesn't do this part (a voice, a language, a mask) | no |
 | `REFUSED_CONTENT` | Against your or Batiyao's content rules | no |
-| `TOO_LARGE` | Over your limits | no |
+| `TOO_LARGE` | The files, or the call as a whole, are too big for your tool (never the length of a text: that is `INVALID_INPUT`) | no |
 | `TIMEOUT` | It took too long | yes |
 | `INTERNAL` | Anything else went wrong | yes |
 
-A list with more items than your `maxItems`, or a value your narrowed
-`enum` leaves out, is `INVALID_INPUT`: Batiyao never sends one, so it is a
-bad request, not something you don't do.
+A list with more items than your `maxItems`, a value your narrowed `enum`
+leaves out, or more characters than your `maxLength` is `INVALID_INPUT`:
+Batiyao never sends one, so it is a bad request, not something you don't
+do.
 
 A JSON-RPC error counts as `INTERNAL`. Anything that is the request's
-fault must be an `isError` result with a code. A request too large for your
-tool is `TOO_LARGE`.
+fault must be an `isError` result with a code.
 
 The message goes to the machine's owner and to the logs. Batiyao's apps
-show people their own words, chosen by the code. Write one plain English
-sentence with no personal data in it.
+show people their own words, chosen by the code, but may show an
+`INVALID_INPUT` message as you wrote it, so that they can change what they
+sent. Write one plain English sentence with no personal data in it.
 
 The engine's 15 minutes are the only limit, and a call dropped at the end
 of them is `TIMEOUT`. Answer `TIMEOUT` as soon as you know you won't finish:
@@ -726,14 +757,21 @@ batiyao-engine list                                      # your tools, and where
 **Run selftest before you add** (engine 0.21.0 and later).
 `batiyao-engine selftest <url>` (or `selftest -- <command>`) shows exactly
 what Batiyao will send. It checks a server the way `add` does, without
-enrolling it, then calls each tool once for every combination it claims:
+enrolling it, then calls each tool with the capability's sample call, and
+once more for each of these it claims:
 - with no optional inputs, with each one alone, and with all of them (not
-  every pair);
+  every pair). Optional here means marked `x-batiyao-optional`; an input
+  that merely isn't required (a song's `bpm`, speech's `speed`, another
+  voice or language) isn't tried, so try those yourself;
 - each list of files at one item and at its `maxItems`;
 - every `frame` it takes (only `first` if it narrows `frame`);
 - each value it takes of `duration_s` and `aspect_ratio`, once (engine
   0.21.0 and later), so a tool that claims 15 seconds shows it makes them
-  in time.
+  in time;
+- each text it says it takes more of than usual, once at exactly that
+  length, in English (Tool Spec 1.18, engine 0.29.0 and later). It must
+  make the result, not refuse. A number at or under the usual one isn't
+  tried.
 
 Each answer is checked the way Batiyao checks results, and against what
 section 4 expects, and it exits non-zero with the reason when one fails.

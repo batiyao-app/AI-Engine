@@ -38,12 +38,14 @@
         "instruction": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 4000
+          "maxLength": 4000,
+          "x-batiyao-longest": 5000
         },
         "text": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 100000
+          "maxLength": 100000,
+          "x-batiyao-longest": 100000
         },
         "files": {
           "type": "array",

@@ -40,7 +40,7 @@ var notes = map[string]string{
 	"music.restyle":    "Re-perform the person's `track` in the style `prompt` describes (a cover). `strength` near 0.3 is a big change, 0.8 subtle. Keep its words unless `lyrics` replaces them. Return one MP3.",
 	"music.repaint":    "Remake only the stretch from `start_s` to `end_s` (3 to 90 seconds) of the person's `track`; everything else stays identical. Return the whole song as one MP3.",
 	"music.layer":      "Add one new `part` to the person's `track`, sounding as `prompt` says; `lyrics` only for a vocal part. Return the mixed song as one MP3.",
-	"music.accompany":  "Build a band of `instruments` around the person's single part (an a-cappella vocal, a guitar) in the style `prompt` says. Return the song as one MP3.",
+	"music.accompany":  "Build a band of `instruments` around the person's single part (an a-cappella vocal, a guitar) in the style `prompt` says. Return the whole song as one MP3: the band with the person's part in it, never the band alone.",
 	"template.render":  "Draw `layout` exactly as Batiyao's apps do ([Drawing a layout](https://github.com/batiyao-app/AI-Engine/blob/main/spec/README.md#drawing-a-layout)), with the `files` and `fonts` it names, the person's `slots` and any `steps` results. `output` `video`: one MP4 of the canvas's size, `fps` and `duration_ms`, with the music (see the video requirements in MCP-INTERFACE.md, section 4). `output` `picture`: one JPEG or PNG of the canvas's size, the picture version. A slot left out is missing: draw its layer as `when_missing` says. Shape words with the font (HarfBuzz, as libass does), so Devanagari and Myanmar come out right. Batiyao charges the person a fixed render fee for this kind, whatever your tool's price, and pays it to the machine that renders. Answer `INVALID_INPUT` for a file or font you can't read. A reference renderer is in examples/render-mcp.",
 }
 
@@ -178,6 +178,26 @@ func render(d *spec.KindDoc) string {
 		}
 		b.WriteString("\n\n")
 	}
+	var texts []string
+	var long struct {
+		Properties map[string]struct {
+			MaxLength int `json:"maxLength"`
+			Longest   int `json:"x-batiyao-longest"`
+		} `json:"properties"`
+	}
+	_ = json.Unmarshal(d.InputSchema, &long)
+	for _, n := range sortedProps(long.Properties) {
+		if p := long.Properties[n]; p.Longest > 0 {
+			if p.MaxLength == p.Longest {
+				texts = append(texts, fmt.Sprintf("`%s` (usually %d, which is also the most)", n, p.MaxLength))
+				continue
+			}
+			texts = append(texts, fmt.Sprintf("`%s` (usually %d, at most %d)", n, p.MaxLength, p.Longest))
+		}
+	}
+	if len(texts) > 0 {
+		fmt.Fprintf(&b, "**Text you may take more or less of** (Tool Spec 1.18): %s. Give the input your own `maxLength`, a whole number, %d or more, written on the input itself (not inside an `anyOf` or a `$ref`): the most characters (Unicode code points) your model reads in the script it reads best, usually English. Batiyao sends you no more than that, and `selftest` tries a number above the usual one. A text within your number that you still can't read whole, such as one in Hindi script, which takes more tokens, is `INVALID_INPUT` with about how much you take. Never cut a text silently. A request has one price whatever its length: state only a number your price covers.\n\n", strings.Join(texts, ", "), spec.LeastText)
+	}
 	b.WriteString("## What to return\n\n")
 	switch {
 	case d.Output.Text:
@@ -195,7 +215,7 @@ func render(d *spec.KindDoc) string {
 	}
 	b.WriteString("## Example\n\n")
 	example := exampleCall(d)
-	fmt.Fprintf(&b, "The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it and every other combination your tool claims):\n\n```json\n%s\n```\n\nA result:\n\n```json\n%s\n```\n\n", example, exampleResult(d))
+	fmt.Fprintf(&b, "The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it, and the other calls [MCP-INTERFACE.md](../MCP-INTERFACE.md) lists under selftest):\n\n```json\n%s\n```\n\nA result:\n\n```json\n%s\n```\n\n", example, exampleResult(d))
 	b.WriteString("Errors use the codes in [MCP-INTERFACE.md](../MCP-INTERFACE.md#5-errors): `INVALID_INPUT`, `UNSUPPORTED`, `REFUSED_CONTENT` and `TOO_LARGE` don't count against you.\n")
 	return b.String()
 }

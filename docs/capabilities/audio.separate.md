@@ -73,7 +73,7 @@ One `audio` content item per stem asked for (audio/mpeg), each with `"_meta": {"
 
 ## Example
 
-The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it and every other combination your tool claims):
+The call (the sample request `batiyao-engine add` sends first; `batiyao-engine selftest` sends it, and the other calls [MCP-INTERFACE.md](../MCP-INTERFACE.md) lists under selftest):
 
 ```json
 {

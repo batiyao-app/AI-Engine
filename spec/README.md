@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.17, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.18, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -31,6 +31,29 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 - **Versions:** Batiyao, once on 1.16, reads a narrowed `frame` from the tool's own schema whatever the engine's version. An engine with Tool Spec 1.16 (0.27.0 and later) also checks it and tries only the frames listed; an older one enrols it but its `selftest` still tries `last`.
 
 `Choices` gives what a tool narrowed, `Default` an input's default, and `Fits` refuses a request with a value the tool left out.
+
+**Text limits** (since 1.18). A tool says how much text it takes. An input marked `x-batiyao-longest` has a usual length, its published `maxLength`; a tool states its own by giving the input another `maxLength` in its inputSchema, less or more than the usual one, up to `x-batiyao-longest`. Batiyao never sends it more than that, and shows people the number for the tool they picked. It is the same in every capability that takes the person's words:
+
+| Input | Where | Usually | At most |
+| --- | --- | --- | --- |
+| `prompt` | every image, video and music capability that has one | 2,000 | 5,000 |
+| `lyrics` | the music capabilities that have them | 3,000 | 5,000 |
+| `text` | `audio.speech`, `audio.voice` | 1,200 | 5,000 |
+| `prompt` | `text.generate` | 20,000 | 100,000 |
+| `instruction` | `text.transform` | 4,000 | 5,000 |
+| `text` | `text.transform` | 100,000 | 100,000 |
+
+- **State what your model really reads.** A music model that reads 1,000 characters of style and 5,000 of words lists `"prompt": {"type": "string", "minLength": 1, "maxLength": 1000}` and `"lyrics": {"type": "string", "maxLength": 5000}`. A tool that states no `maxLength` takes the usual length, and so does one that keeps the published schema.
+- **The numbers:** a whole number, 100 or more. One above `x-batiyao-longest` counts as that. A tool with a smaller number, or one that isn't whole, isn't enrolled (`add` says why) and isn't listed (`TOOL_NOT_LISTED`). It is read from the input itself, not from inside an `anyOf` or a `$ref`; `selftest` says so when it finds one there. `x-batiyao-longest` itself may stay in a tool's schema or go.
+- **Characters** are Unicode code points, as JSON Schema counts them, in any script.
+- **Several scripts, one number.** State the largest number your model reads in the script it reads best, usually English, also when it reads less in another. Many models count tokens, and some scripts need more of them: 2,000 tokens may be 8,000 letters of English and 2,200 of Hindi.
+- **Never cut the person's words silently.** A text within your number that your tool still can't read whole is `INVALID_INPUT`, saying about how much it takes: "In Hindi script this takes about 2,200 characters." People may be shown that sentence. For a text in several scripts, count what your model counts.
+- **One price.** A request has one price whatever its length: state only a number your price covers.
+- **Templates and looks** keep each step's words to the usual lengths, so any tool of the kind that states no less can run them. A template's own slots have their own `maxLength`, on its card.
+- **Trying it:** `selftest` sends a tool that states more than the usual length one text exactly that long (in English).
+- **Versions:** Batiyao, once on 1.18, reads the number from the tool's own schema whatever the engine's version. Engine 0.29.0 and later also checks and tries it.
+
+`TextLimits` gives what a tool takes in each of those inputs, `UsualTexts` the usual lengths, `TextLengths` what a request has, and `Fits` refuses a request with more than the tool takes. `CheckRequest` accepts a text as long as any tool may state.
 
 ## Tool kinds
 
@@ -67,7 +90,7 @@ Write text from a prompt: answers, writing, captions.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `prompt` | yes | text, up to 20,000 characters |
+| `prompt` | yes | text, usually up to 20,000 characters |
 | `language` | no | language tag (en, hi, pt-BR) |
 | `max_tokens` | no | number 1–8192 (default 1024) |
 
@@ -79,8 +102,8 @@ Change the person's text, document or picture by an instruction: translate, summ
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `instruction` | yes | text, up to 4,000 characters |
-| `text` | no | text, up to 100,000 characters |
+| `instruction` | yes | text, usually up to 4,000 characters |
+| `text` | no | text, up to 100,000 characters (a tool may take less) |
 | `files` | no | list of document or picture file, 1–4 |
 | `language` | no | language tag (en, hi, pt-BR) |
 | `max_tokens` | no | number 1–8192 (default 1024) |
@@ -95,7 +118,7 @@ Make pictures from a prompt.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `prompt` | yes | text, up to 2,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters |
 | `negative_prompt` | no | text, up to 1,000 characters |
 | `aspect_ratio` | yes | 1:1, 4:5, 9:16 or 16:9 |
 | `count` | no | number 1–4 (default 1) |
@@ -111,7 +134,7 @@ Change the person's picture by a prompt: restyle, change, extend, upscale or rem
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `images` | yes | list of picture file, 1–4 |
-| `prompt` | yes | text, up to 2,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters |
 | `operation` | no | change, restyle, extend, upscale, remove_background (default "change"). Its description tells an AI filling it what each means: `change` is any edit asked for, a new background included; `remove_background` only cuts the subject out, with nothing behind it |
 | `mask` | no | picture file |
 | `strength` | no | number 0–1 (default 0.6) |
@@ -125,7 +148,7 @@ Make a short video from a prompt, or from a prompt and reference pictures of who
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `prompt` | yes | text, up to 2,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters |
 | `reference_images` | no, optional for tools (1.5) | list of picture file, 1–4: guide who or what appears; the video doesn't open or close on one used unchanged |
 | `duration_s` | yes | 5, 10, 15 |
 | `aspect_ratio` | yes | 1:1, 4:5, 9:16 or 16:9 |
@@ -142,7 +165,7 @@ Animate the person's picture into a short video that opens on the picture itself
 | `image` | yes | picture file: the video's literal first frame (last, with `frame` last) |
 | `end_image` | no, optional for tools (1.4) | picture file: the video's literal last frame (another shape is fitted inside the frame, never stretched) |
 | `frame` | no | first, last (default "first"); only first with `end_image`; a tool may narrow it to first (1.16) |
-| `prompt` | yes | text, up to 2,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters |
 | `duration_s` | yes | 5, 10, 15 |
 | `seed` | no | whole number |
 
@@ -155,7 +178,7 @@ Restyle the person's own clip by a prompt. The result covers the whole clip, or 
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `video` | yes | video file |
-| `prompt` | yes | text, up to 2,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters |
 | `seed` | no | whole number |
 
 Returns: 1 file (video/mp4).
@@ -174,7 +197,7 @@ Since 1.17. Put the person in the picture in the place of a person in the video 
 | --- | --- | --- |
 | `image` | yes | picture file: the person who takes the place |
 | `video` | yes | video file: the recording a person is replaced in (its first 30 seconds) |
-| `prompt` | yes | text, up to 2,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters |
 | `who` | no, optional for tools (1.17) | text, up to 200 characters, in the person's words and language: which person to replace ("the man on the left"). A tool lists it only if it can pick one person among several by words; Batiyao sends a request with `who` only to tools that list it, never without it to another |
 | `seed` | no | whole number |
 
@@ -191,7 +214,7 @@ Since 1.2. A person in the picture speaks or sings the recording, lip-synced; th
 | `second_audio` | no | audio file: a second speaker's track |
 | `speakers` | no | sequence, together (default "sequence"): with two tracks, one after the other or both on one timeline |
 | `layout` | no | left_right, right_left (default "left_right"): which side speaker 1 is on |
-| `prompt` | yes | text, up to 2,000 characters: the person, their manner and the scene |
+| `prompt` | yes | text, usually up to 2,000 characters: the person, their manner and the scene |
 | `aspect_ratio` | no | 1:1, 4:5, 9:16 or 16:9 |
 | `duration_s` | no | number up to 60, at most the audio's length (default the whole audio); an engine refuses more than its own limit |
 | `seed` | no | whole number |
@@ -206,7 +229,7 @@ Since 1.2. The person in the picture performs the movements of the video (motion
 | --- | --- | --- |
 | `image` | yes | picture file: the person who performs |
 | `video` | yes | video file: the movements to copy |
-| `prompt` | yes | text, up to 2,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters |
 | `aspect_ratio` | no | 1:1, 4:5, 9:16 or 16:9 |
 | `duration_s` | no | number up to 15 |
 | `seed` | no | whole number |
@@ -221,7 +244,7 @@ Read text aloud in a voice from Batiyao's voice list.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `text` | yes | text, up to 1,200 characters |
+| `text` | yes | text, usually up to 1,200 characters |
 | `voice` | yes | text |
 | `language` | yes | language tag (en, hi, pt-BR) |
 | `speed` | no | number 0.5–2 (default 1) |
@@ -234,7 +257,7 @@ Read text aloud in the person's own voice. The sample is recorded live in the Ba
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `text` | yes | text, up to 1,200 characters |
+| `text` | yes | text, usually up to 1,200 characters |
 | `voice_sample` | yes | audio file |
 | `language` | yes | language tag (en, hi, pt-BR) |
 
@@ -268,9 +291,9 @@ Make music from a prompt, with or without lyrics.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
-| `prompt` | yes | text, up to 2,000 characters: without lyrics, a description of the song (the engine writes the words); with lyrics, the style |
+| `prompt` | yes | text, usually up to 2,000 characters: without lyrics, a description of the song (the engine writes the words); with lyrics, the style |
 | `duration_s` | yes | number 5–360 |
-| `lyrics` | no | text, up to 3,000 characters |
+| `lyrics` | no | text, usually up to 3,000 characters |
 | `instrumental` | no | true or false (default false) |
 | `seed` | no | whole number |
 | `language` | no | the sung language (en, hi, ta); left out, automatic (1.3) |
@@ -287,9 +310,9 @@ Continue the person's own track, or one from Batiyao's music library.
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `track` | yes | audio file |
-| `prompt` | no | text, up to 2,000 characters |
+| `prompt` | no | text, usually up to 2,000 characters |
 | `duration_s` | yes | number 5–120 |
-| `lyrics` | no | text, up to 3,000 characters: words for the new part; without them it continues instrumental (1.3) |
+| `lyrics` | no | text, usually up to 3,000 characters: words for the new part; without them it continues instrumental (1.3) |
 | `seed` | no | whole number |
 
 Returns: 1 file (audio/mpeg).
@@ -301,10 +324,10 @@ Give the person's own track, or one from Batiyao's music library, a new style or
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `track` | yes | audio file |
-| `prompt` | yes | text, up to 2,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters |
 | `keep_vocals` | no | true or false (default true) |
 | `strength` | no | number 0–1 (default 0.5): 0.3 a big change, 0.8 subtle (1.3) |
-| `lyrics` | no | text, up to 3,000 characters: new words; without them the original's are kept (1.3) |
+| `lyrics` | no | text, usually up to 3,000 characters: new words; without them the original's are kept (1.3) |
 | `seed` | no | whole number |
 
 Returns: 1 file (audio/mpeg).
@@ -318,8 +341,8 @@ Since 1.3. Remake one stretch of the person's track (3 to 90 seconds); the rest 
 | `track` | yes | audio file |
 | `start_s` | yes | number, 0 or more: where the stretch starts |
 | `end_s` | yes | number: where the stretch ends |
-| `prompt` | no | text, up to 2,000 characters |
-| `lyrics` | no | text, up to 3,000 characters |
+| `prompt` | no | text, usually up to 2,000 characters |
+| `lyrics` | no | text, usually up to 3,000 characters |
 | `seed` | no | whole number |
 
 Returns: 1 file (audio/mpeg), the whole song.
@@ -332,8 +355,8 @@ Since 1.3. Add one new part to the person's track (a bass line, strings, a backi
 | --- | --- | --- |
 | `track` | yes | audio file |
 | `part` | yes | vocals, backing_vocals, drums, bass, guitar, keyboard, strings, synth, percussion, brass, woodwinds, fx |
-| `prompt` | yes | text, up to 2,000 characters: what the new part sounds like |
-| `lyrics` | no | text, up to 3,000 characters: only for a vocal part |
+| `prompt` | yes | text, usually up to 2,000 characters: what the new part sounds like |
+| `lyrics` | no | text, usually up to 3,000 characters: only for a vocal part |
 | `seed` | no | whole number |
 
 Returns: 1 file (audio/mpeg), the mixed song.
@@ -346,11 +369,11 @@ Since 1.3. Build a band around a single part of the person's (an a-cappella voca
 | --- | --- | --- |
 | `track` | yes | audio file |
 | `instruments` | yes | list of parts (as in `music.layer`), 1–8 |
-| `prompt` | yes | text, up to 2,000 characters: the style of the band |
-| `lyrics` | no | text, up to 3,000 characters |
+| `prompt` | yes | text, usually up to 2,000 characters: the style of the band |
+| `lyrics` | no | text, usually up to 3,000 characters |
 | `seed` | no | whole number |
 
-Returns: 1 file (audio/mpeg).
+Returns: 1 file (audio/mpeg), the whole song: the band with the person's part in it.
 
 ### template
 
