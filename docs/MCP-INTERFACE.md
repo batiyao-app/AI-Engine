@@ -1065,6 +1065,20 @@ per request, whatever its length or count.
   cashed out.
 - A new price applies to requests from then on, never to one already running.
 
+**Testers use it for free.** You can have up to 5 testers, for all your
+machines together. Everything you share costs them nothing, fee included,
+and you earn nothing for it.
+
+- In **Settings → AI engines**, choose **Invite a tester** and send the link
+  to one person. It works once and for 7 days. Whoever opens it signed in, is
+  an adult and says yes is your tester. A link still open takes one of the
+  5 places.
+- A tool that is **Just for me** stays only yours. Limits, languages and the
+  place in the queue are the same as for everybody else.
+- You can remove a tester, and they can stop, at any time. It counts from
+  the next request; one that is running stays free.
+- Your tool isn't told that a request is a tester's.
+
 ## 8. The local control API (engine 0.19.0 and later)
 
 The engine answers **apps on this machine** (the Batiyao desktop app, or a
