@@ -247,33 +247,48 @@ func TestLoopEndsWithTheEngine(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cmd, _ := loops(t, code)
-			in, _ := cmd.StdinPipe()
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			time.Sleep(3 * time.Second) // long enough to be in the loop
-			ended := make(chan struct{})
-			go func() { _ = cmd.Wait(); close(ended) }()
-			select {
-			case <-ended:
-				t.Fatal("it ended by itself")
-			default:
-			}
-			t0 := time.Now()
-			_ = in.Close()
-			select {
-			case <-ended:
-				t.Log("ended after", time.Since(t0).Round(time.Millisecond), "having worked", cmd.ProcessState.UserTime())
-				if cmd.ProcessState.UserTime() < time.Second {
-					t.Error("it wasn't looping")
+			// Long enough to be in the loop: on a busy computer it gets
+			// less done in the same time, so then it is given longer.
+			for wait := 3 * time.Second; ; wait *= 3 {
+				worked := endsWithTheEngine(t, code, wait)
+				if t.Failed() || worked >= time.Second {
+					return
 				}
-			case <-time.After(exitGrace + 5*time.Second):
-				_ = cmd.Process.Kill()
-				t.Error("it runs on without the engine")
+				if wait > 20*time.Second {
+					t.Fatal("it wasn't looping: it worked", worked, "in", wait)
+				}
 			}
 		})
 	}
+}
+
+// endsWithTheEngine lets code loop for wait, takes the engine away, and says
+// how long the process has worked by its end.
+func endsWithTheEngine(t *testing.T, code string, wait time.Duration) time.Duration {
+	cmd, _ := loops(t, code)
+	in, _ := cmd.StdinPipe()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(wait)
+	ended := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(ended) }()
+	select {
+	case <-ended:
+		t.Fatal("it ended by itself")
+	default:
+	}
+	t0 := time.Now()
+	_ = in.Close()
+	select {
+	case <-ended:
+	case <-time.After(exitGrace + 5*time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatal("it runs on without the engine")
+	}
+	worked := cmd.ProcessState.UserTime()
+	t.Log("ended after", time.Since(t0).Round(time.Millisecond), "having worked", worked)
+	return worked
 }
 
 // A version being tried has its own copy of what the plugin keeps.
