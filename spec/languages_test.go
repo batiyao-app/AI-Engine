@@ -27,8 +27,10 @@ func TestLanguages(t *testing.T) {
 		`{"hi": 1}`:    "must be a list",
 		`["*", "hi"]`:  `write ["*"] alone`,
 		`["*", "*"]`:   `write ["*"] alone`,
-		`["pt-BR"]`:    "no regions",
-		`["HI"]`:       "isn't a language code",
+		`["pt-BR"]`:    "write pt,",
+		`["HI"]`:       "write hi,",
+		`["zh_Hant"]`:  "write zh,",
+		`["HIN"]`:      "write hi,",
 		`["hindi"]`:    "isn't a language code",
 		`[""]`:         "isn't a language code",
 		`["hin"]`:      "write hi",
@@ -69,6 +71,38 @@ func TestTryLanguage(t *testing.T) {
 		if err != nil || ArgumentsLanguage(args) != c.want {
 			t.Errorf("%v: %s, %v; want %s", c.list, args, err, c.want)
 		}
+	}
+	// The changing of a text has no language in its sample, and gets the
+	// tool's: it isn't asked for another one in words either.
+	for lang, want := range map[string]string{
+		"":    `{"instruction":"Translate into Hindi.","text":"Good morning, everyone."}`,
+		"hi":  `{"instruction":"Translate into Hindi.","language":"hi","text":"बतियाओ की ओर से नमस्ते।"}`,
+		"bho": `{"instruction":"Make it shorter.","language":"bho","text":"Good morning, everyone."}`,
+	} {
+		if args, err := s.SampleArgumentsForTool("text.transform", lang, nil); err != nil || string(args) != want {
+			t.Errorf("text.transform in %q: %s, %v", lang, args, err)
+		}
+	}
+	// A long text stays in English, the language its limit is for, and names
+	// one the tool knows.
+	schema := json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","maxLength":4000},"language":{"type":"string"}}}`)
+	cases, err := s.Cases("audio.speech", "hi", schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := 0
+	for _, c := range cases {
+		if ArgumentsLanguage(c.Arguments) != "hi" {
+			t.Errorf("%s is in %q", c.Name, ArgumentsLanguage(c.Arguments))
+		}
+		if c.Text != "" {
+			if long++; !strings.Contains(string(c.Arguments), "Hello from Batiyao") {
+				t.Errorf("%s isn't in English", c.Name)
+			}
+		}
+	}
+	if long != 1 {
+		t.Errorf("%d long texts", long)
 	}
 	args, err := s.SampleArguments("image.generate")
 	if err != nil || ArgumentsLanguage(args) != "" {

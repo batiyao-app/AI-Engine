@@ -86,7 +86,7 @@ func TestOwnSampleFile(t *testing.T) {
 		"video": map[string]any{"url": "https://api.batiyao.com/y", "mime_type": "video/mp4", "name": "wedding.mp4"},
 		"wrong": map[string]any{"url": "https://api.batiyao.com/z", "mime_type": "video/mp4", "name": "picture.png"},
 	}
-	raw, err := inlineArgs(in, "")
+	raw, err := inlineArgs(in)
 	if err != nil {
 		t.Fatal(err)
 	}

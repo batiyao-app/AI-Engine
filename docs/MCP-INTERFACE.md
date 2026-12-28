@@ -363,21 +363,26 @@ its `_meta`:
 
   | You write | It means |
   |---|---|
-  | `["hi", "my"]` | Only these. Batiyao sends the tool no request that names another one. |
+  | `["hi", "my"]` | Only these (Hindi and Burmese). Batiyao sends the tool no request that names another one. One that names none can still come: answer `UNSUPPORTED` if you don't know its language. |
   | `["*"]` | Any language (Tool Spec 1.20, engines after 0.29.0; engines up to 0.29.0 refuse the tool). `"*"` stands alone. |
-  | nothing | You haven't said. The tool gets every request, and people see "Doesn't say which languages". |
+  | nothing, or `[]` | You haven't said. The tool gets every request, and people see "Doesn't say which languages". |
 
   Codes have two letters (ISO 639-1), or three (ISO 639-3) for a language
-  without a two-letter one, such as `bho`, `mai` or `yue`. No regions or
-  scripts: `pt` covers `pt-BR`. What the list is about depends on the kind,
-  and the capability's page says it: the languages a voice speaks, a
+  without a two-letter one, such as `bho` (Bhojpuri), `mai` (Maithili) or
+  `yue` (Cantonese). No regions or scripts: `pt` covers `pt-BR`, and a
+  request may still say `pt-BR`. The engine doesn't check that a code
+  exists. What the list is about depends on the kind, and the capability's
+  page says it: the languages a voice speaks, a
   transcriber hears, a text model answers in, a song's words are sung in.
   Pictures and the other video kinds leave it out; a prompt in another
   language isn't what it is about. Write what the model's own documentation
   says, never a guess: people read it as "says it knows". `["*"]` only where
-  the documentation says any language. `batiyao-engine add` tries the first
-  one you list (with `["*"]` or no list, the sample's own language) and
-  tells you which.
+  the documentation says any language. `batiyao-engine add` and `selftest`
+  try the first one you list (with `["*"]` or no list, the sample's own
+  language) for the kinds whose sample names one: `audio.speech`,
+  `audio.voice`, `audio.transcribe`, `text.generate` and `text.transform`.
+  `add` tells you which. The sample's words may still be English, and the
+  other languages are yours to try.
 - **Test and reference tools** (no real model, such as
   [examples/video-mcp](../examples/video-mcp)) may enrol, so you can run
   selftest and live tests. Their model tag has `test` or `reference` as a
@@ -849,7 +854,7 @@ once more for each of these it claims:
   length in `batiyao/longest_s` isn't tried: the samples are 2 and 3 seconds
   long, so try a long one yourself;
 - each text it says it takes more of than usual, once at exactly that
-  length, in English (Tool Spec 1.18, engine 0.29.0 and later). It must
+  length, in English words (Tool Spec 1.18, engine 0.29.0 and later). It must
   make the result, not refuse. A number at or under the usual one isn't
   tried.
 
@@ -1017,7 +1022,7 @@ afterwards. Linux and Windows builds are unchanged.
 
 `add` lists your tools, checks each tagged one against the published spec,
 calls it once with a standard sample request (in the first language of its
-`batiyao/languages`, if it lists any), checks the answer the way Batiyao
+`batiyao/languages`, where the sample names one), checks the answer the way Batiyao
 checks results, and tells you which are enrolled and why any are not, which
 language it tried, and where each runs (`[remote]` or `[via <provider>]` beside the tool; nothing
 for this machine). A tool on a
@@ -1025,7 +1030,8 @@ server elsewhere that doesn't say `remote` or `external:<provider>`, or an
 external tool whose `batiyao/model` doesn't name its provider
 (`openai/gpt-5.5`), isn't enrolled. A
 sample answered with an error isn't enrolled: if a tool can't do the
-standard sample, narrow it with `batiyao/languages` or fix it. The engine then runs
+standard sample because of its language, say which it knows with
+`batiyao/languages`; otherwise fix it. The engine then runs
 in the background and passes Batiyao's calls to your server.
 
 To build a server with an AI coding assistant, give it this page and the

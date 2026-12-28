@@ -220,7 +220,15 @@ func render(s *spec.Spec, d *spec.KindDoc) string {
 		b.WriteString("**Say how long it takes** (Tool Spec 1.19): `\"batiyao/time\": {\"fixed_s\": <seconds>}` in the tool's `_meta`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.\n\n")
 	}
 	if means := spec.LanguagesMean(d.Kind); means != "" {
-		fmt.Fprintf(&b, "**Say which languages it knows** (optional): `\"batiyao/languages\": [\"hi\", \"my\"]` in the tool's `_meta`: %s. Only these, so Batiyao sends you no request that names another; `[\"*\"]` is any language (Tool Spec 1.20). Write what the model's documentation says, and leave it out if it doesn't say. The codes: [MCP-INTERFACE.md](../MCP-INTERFACE.md).\n\n", means)
+		named := "Batiyao sends you no request that names another. One that names none can still come: answer `UNSUPPORTED` if you don't know its language"
+		if _, takes := long.Properties["language"]; !takes {
+			named = "People see them beside your tool. Requests of this kind don't name a language, so any can still come: answer `UNSUPPORTED` if you don't know its language"
+		}
+		fmt.Fprintf(&b, "**Say which languages it knows** (optional): `\"batiyao/languages\": [\"hi\", \"my\"]` in the tool's `_meta` is only Hindi and Burmese: %s. %s. `[\"*\"]` is any language (Tool Spec 1.20). Write what the model's documentation says, and leave it out if it doesn't say. The codes: [MCP-INTERFACE.md](../MCP-INTERFACE.md).", means, named)
+		if d.Kind == "audio.transcribe" {
+			b.WriteString(" A model that writes English whatever it hears lists `[\"en\"]`: only there it writes the words in their own language.")
+		}
+		b.WriteString("\n\n")
 	} else {
 		b.WriteString("**Languages:** leave `batiyao/languages` out. It is about words that are spoken, heard, answered or sung, not about the language of a prompt or of words in a picture.\n\n")
 	}

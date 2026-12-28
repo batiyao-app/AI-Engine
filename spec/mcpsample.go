@@ -77,7 +77,28 @@ func (s *Spec) sampleFor(kind, lang string, takes []string, limits map[string]in
 		}
 	}
 	fitChoices(inputs, choices)
-	return inlineArgs(inputs, lang)
+	inLanguage(kind, inputs, lang)
+	return inlineArgs(inputs)
+}
+
+// inLanguage puts a sample in a tool's own language, lang: the language
+// input, and the words where the sample says some. "" leaves it as it is,
+// and so does a kind whose sample has no words in a language.
+func inLanguage(kind string, inputs map[string]any, lang string) {
+	if lang == "" {
+		return
+	}
+	if kind == "text.transform" && lang != "hi" {
+		inputs["instruction"] = "Make it shorter." // the sample's asks for Hindi
+	} else if _, ok := inputs["language"]; !ok && kind != "text.transform" {
+		return
+	}
+	inputs["language"] = lang
+	if t, ok := sampleText[lang]; ok {
+		if _, has := inputs["text"]; has {
+			inputs["text"] = t
+		}
+	}
 }
 
 // sampleInputs reads a kind's valid sample inputs (files as Batiyao links),
@@ -129,7 +150,7 @@ func ownSample(name, mime string) (file, fileMime string, ok bool) {
 // inlineArgs turns sample inputs into the MCP arguments a tool receives:
 // each file inline, a small sample of its type; and, in lang, the language
 // input and the words where the sample says some.
-func inlineArgs(inputs map[string]any, lang string) (json.RawMessage, error) {
+func inlineArgs(inputs map[string]any) (json.RawMessage, error) {
 	pictures := map[string]string{} // sample file name: picture
 	var walk func(any) (any, error)
 	walk = func(x any) (any, error) {
@@ -197,18 +218,7 @@ func inlineArgs(inputs map[string]any, lang string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := w.(map[string]any)
-	if lang != "" {
-		if _, ok := args["language"]; ok {
-			args["language"] = lang
-			if t, ok := sampleText[lang]; ok {
-				if _, has := args["text"]; has {
-					args["text"] = t
-				}
-			}
-		}
-	}
-	return json.Marshal(args)
+	return json.Marshal(w)
 }
 
 // CheckOutput says whether a converted result is what the kind returns:

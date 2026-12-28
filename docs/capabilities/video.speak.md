@@ -159,7 +159,7 @@ Tag it with `"_meta": {"batiyao/kind": "video.speak", "batiyao/model": "<your mo
 
 **Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"duration_s": <seconds>}}` in the tool's `_meta`. `per` may name `audio`, `duration_s`, `prompt`, `second_audio`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. Name `duration_s` for the seconds each second of finished video takes: left out, it counts as long as what is said (two speakers in turn: both added up; together: the longer one). If it takes only so long a sound or video (`audio`, `second_audio`), say the most in seconds, by the input's name: `"batiyao/longest_s": {"audio": 30, "second_audio": 30}`. Batiyao sends nothing longer. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
-**Say which languages it knows** (optional): `"batiyao/languages": ["hi", "my"]` in the tool's `_meta`: the languages of the voices it moves lips to. Only these, so Batiyao sends you no request that names another; `["*"]` is any language (Tool Spec 1.20). Write what the model's documentation says, and leave it out if it doesn't say. The codes: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
+**Say which languages it knows** (optional): `"batiyao/languages": ["hi", "my"]` in the tool's `_meta` is only Hindi and Burmese: the languages of the voices it moves lips to. People see them beside your tool. Requests of this kind don't name a language, so any can still come: answer `UNSUPPORTED` if you don't know its language. `["*"]` is any language (Tool Spec 1.20). Write what the model's documentation says, and leave it out if it doesn't say. The codes: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
 ## What to return
 

@@ -1345,7 +1345,7 @@ func (s *Spec) TemplateCases(cardRaw []byte) ([]Case, error) {
 			if err := s.CheckTemplateInputs(cardRaw, links); err != nil {
 				return nil, fmt.Errorf("sample: %v", err)
 			}
-			args, err := inlineArgs(inputs, "")
+			args, err := inlineArgs(inputs)
 			if err != nil {
 				return nil, err
 			}
@@ -1380,7 +1380,7 @@ func (s *Spec) TemplateCases(cardRaw []byte) ([]Case, error) {
 			if err := s.CheckTemplateInputs(cardRaw, links); err != nil {
 				return nil, fmt.Errorf("sample: %v", err)
 			}
-			args, err := inlineArgs(inputs, "")
+			args, err := inlineArgs(inputs)
 			if err != nil {
 				return nil, err
 			}

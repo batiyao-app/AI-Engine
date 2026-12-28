@@ -94,7 +94,7 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 | every other kind | left out; an app ignores one that is there |
 
 - **Where it comes from:** the model's own documentation, or the provider's for that exact model. Never a model's name, and never a guess.
-- **Said, not proved:** `add` tries one language. An app says "says it knows", never "checked".
+- **Said, not proved:** `add` tries one language, where the kind's sample names one. An app says "says it knows", never "checked".
 - **A request** that names a `language` goes to the tools that list it, that say any, or that haven't said. When there are none, Batiyao answers `400 INVALID_INPUT` with `"reason": "LANGUAGE"` and the `languages` on offer.
 - **Versions:** engines up to 0.29.0 refuse a tool with `"*"`.
 

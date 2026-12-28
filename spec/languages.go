@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"golang.org/x/text/language"
 )
@@ -47,7 +48,14 @@ func Languages(raw json.RawMessage) ([]string, error) {
 			continue
 		}
 		if !languageCode.MatchString(l) {
-			return nil, fmt.Errorf("has %q, which isn't a language code (hi, en, or bho for a language without a two-letter code; no regions)", l)
+			short, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(l), "_", "-"), "-")
+			if two := twoLetters(short); two != "" {
+				short = two
+			}
+			if languageCode.MatchString(short) {
+				return nil, fmt.Errorf("has %q: write %s, the language alone, without a region or capitals", l, short)
+			}
+			return nil, fmt.Errorf("has %q, which isn't a language code (hi for Hindi, or bho for Bhojpuri, which has no two-letter code)", l)
 		}
 		if two := twoLetters(l); two != "" {
 			return nil, fmt.Errorf("has %s: write %s, that language's two-letter code", l, two)

@@ -97,7 +97,7 @@ Tag it with `"_meta": {"batiyao/kind": "text.transform", "batiyao/model": "<your
 
 **Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"files": <seconds>}}` in the tool's `_meta`. `per` may name `files`, `instruction`, `text`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
-**Say which languages it knows** (optional): `"batiyao/languages": ["hi", "my"]` in the tool's `_meta`: the languages it answers in (it reads at least those). Only these, so Batiyao sends you no request that names another; `["*"]` is any language (Tool Spec 1.20). Write what the model's documentation says, and leave it out if it doesn't say. The codes: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
+**Say which languages it knows** (optional): `"batiyao/languages": ["hi", "my"]` in the tool's `_meta` is only Hindi and Burmese: the languages it answers in (it reads at least those). Batiyao sends you no request that names another. One that names none can still come: answer `UNSUPPORTED` if you don't know its language. `["*"]` is any language (Tool Spec 1.20). Write what the model's documentation says, and leave it out if it doesn't say. The codes: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
 ## What to return
 

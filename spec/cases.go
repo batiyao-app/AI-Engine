@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 )
@@ -37,6 +38,8 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 		return nil, err
 	}
 	fitChoices(sample, s.Choices(kind, toolSchema))
+	english := maps.Clone(sample)
+	inLanguage(kind, sample, lang)
 	takes := s.Takes(kind, toolSchema)
 	limits := s.Limits(kind, toolSchema)
 	optSets := [][]string{nil}
@@ -102,7 +105,7 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 				if s.CheckRequest(req) != nil {
 					continue
 				}
-				args, err := inlineArgs(in, lang)
+				args, err := inlineArgs(in)
 				if err != nil {
 					return nil, err
 				}
@@ -141,7 +144,7 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 			if s.CheckRequest(req) != nil {
 				continue
 			}
-			args, err := inlineArgs(in, lang)
+			args, err := inlineArgs(in)
 			if err != nil {
 				return nil, err
 			}
@@ -164,7 +167,7 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 		for _, o := range s.optional[kind] {
 			delete(in, o)
 		}
-		words, _ := in[name].(string)
+		words, _ := english[name].(string)
 		between := " "
 		if name == "lyrics" {
 			words, between = sampleLyrics, "\n"
@@ -181,7 +184,7 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 		if s.CheckRequest(req) != nil {
 			continue
 		}
-		args, err := inlineArgs(in, "")
+		args, err := inlineArgs(in)
 		if err != nil {
 			return nil, err
 		}

@@ -37,7 +37,7 @@ Tag it with `"_meta": {"batiyao/kind": "music.generate", "batiyao/model": "<your
       "type": "string"
     },
     "language": {
-      "description": "Added in 1.3. The sung language (ISO 639-1, e.g. en, hi, ta), or omit for automatic.",
+      "description": "Added in 1.3. The sung language (ISO 639-1, e.g. en, hi, ta, or ISO 639-3 for a language without a two-letter code), or omit for automatic.",
       "pattern": "^[a-z]{2,3}$",
       "type": "string"
     },
@@ -81,7 +81,7 @@ Tag it with `"_meta": {"batiyao/kind": "music.generate", "batiyao/model": "<your
 
 **Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"duration_s": <seconds>}}` in the tool's `_meta`. `per` may name `duration_s`, `lyrics`, `prompt`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
-**Say which languages it knows** (optional): `"batiyao/languages": ["hi", "my"]` in the tool's `_meta`: the languages of the words it sings; it says nothing about songs without words. Only these, so Batiyao sends you no request that names another; `["*"]` is any language (Tool Spec 1.20). Write what the model's documentation says, and leave it out if it doesn't say. The codes: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
+**Say which languages it knows** (optional): `"batiyao/languages": ["hi", "my"]` in the tool's `_meta` is only Hindi and Burmese: the languages of the words it sings; it says nothing about songs without words. Batiyao sends you no request that names another. One that names none can still come: answer `UNSUPPORTED` if you don't know its language. `["*"]` is any language (Tool Spec 1.20). Write what the model's documentation says, and leave it out if it doesn't say. The codes: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
 ## What to return
 
