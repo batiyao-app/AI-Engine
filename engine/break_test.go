@@ -28,10 +28,11 @@ type slowTool struct {
 	started   chan struct{}
 	release   chan struct{}
 	cancelled chan string
+	asked     chan string // each call's arguments
 }
 
 func newSlowTool(t *testing.T) *slowTool {
-	s := &slowTool{started: make(chan struct{}, 9), release: make(chan struct{}, 9), cancelled: make(chan string, 9)}
+	s := &slowTool{started: make(chan struct{}, 9), release: make(chan struct{}, 9), cancelled: make(chan string, 9), asked: make(chan string, 9)}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodDelete {
 			return
@@ -40,7 +41,8 @@ func newSlowTool(t *testing.T) *slowTool {
 			ID     *int   `json:"id"`
 			Method string `json:"method"`
 			Params struct {
-				Reason string `json:"reason"`
+				Reason    string          `json:"reason"`
+				Arguments json.RawMessage `json:"arguments"`
 			} `json:"params"`
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -54,6 +56,7 @@ func newSlowTool(t *testing.T) *slowTool {
 		}
 		var result any = map[string]any{"protocolVersion": mcpVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "s"}}
 		if m.Method == "tools/call" {
+			s.asked <- string(m.Params.Arguments)
 			s.started <- struct{}{}
 			select {
 			case <-s.release:
@@ -137,7 +140,7 @@ func startEngine(t *testing.T, tool *slowTool) (*Engine, chan *batiyaoConn, func
 	home := t.TempDir()
 	cert, _ := json.Marshal(protocol.EnrolPollReply{Status: "approved", Certificate: &protocol.SignedCertificate{}})
 	os.WriteFile(filepath.Join(home, "certificate.json"), cert, 0o600)
-	os.WriteFile(filepath.Join(home, "config.json"), []byte(fmt.Sprintf(`{"server":%q,"servers":[{"name":"s","url":%q}],"tools":[{"server":"s","name":"slow","kind":"text.generate","model":"slow-1","time":{"fixed_s":28,"per":{"prompt":2}},"longest_s":{"no":1}}]}`, srv.URL, tool.URL)), 0o600)
+	os.WriteFile(filepath.Join(home, "config.json"), []byte(fmt.Sprintf(`{"server":%q,"servers":[{"name":"s","url":%q}],"tools":[{"server":"s","name":"slow","kind":"text.generate","model":"slow-1","languages":["tl","en"],"time":{"fixed_s":28,"per":{"prompt":2}},"longest_s":{"no":1}}]}`, srv.URL, tool.URL)), 0o600)
 	e, err := Open(home)
 	if err != nil {
 		t.Fatal(err)
@@ -196,6 +199,34 @@ func TestHelloCarriesWhatAToolStates(t *testing.T) {
 	}
 	if string(h.Tools[0].Time) != `{"fixed_s":28,"per":{"prompt":2}}` || string(h.Tools[0].LongestS) != `{"no":1}` {
 		t.Errorf("time %s, longest_s %s", h.Tools[0].Time, h.Tools[0].LongestS)
+	}
+}
+
+// Batiyao gets a tool's languages as it lists them, and a request in one of
+// them reaches the tool with the code it lists (app §151.37): a phone may say
+// "fil" for "tl".
+func TestRequestInAListedLanguage(t *testing.T) {
+	tool := newSlowTool(t)
+	_, conns, _ := startEngine(t, tool)
+	b := nextConn(t, conns, "the first")
+	if says := strings.Join(b.hello.Tools[0].Languages, " "); says != "tl en" {
+		t.Errorf("hello says %q", says)
+	}
+	for said, want := range map[string]string{"fil": `"language":"tl"`, "en-GB": `"language":"en-GB"`} {
+		req, _ := json.Marshal(map[string]any{"name": "s/slow", "arguments": map[string]any{"prompt": "a lamp", "language": said}})
+		b.send(protocol.Frame{Type: protocol.FrameTask, TaskID: "in-" + said, Request: req})
+		got(t, tool.started, "the call")
+		if args := <-tool.asked; !strings.Contains(args, want) || !strings.Contains(args, "a lamp") {
+			t.Errorf("%s: the tool got %s", said, args)
+		}
+		tool.release <- struct{}{}
+		if f := b.next(t, "the result"); f.Type != protocol.FrameResult {
+			t.Fatalf("%s: %+v", said, f)
+		}
+		b.send(protocol.Frame{Type: protocol.FrameAck, TaskID: "in-" + said})
+		if f := b.next(t, "that it is deleted"); f.Type != protocol.FramePurged {
+			t.Fatalf("%s: %+v", said, f)
+		}
 	}
 }
 

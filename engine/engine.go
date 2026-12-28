@@ -1254,7 +1254,7 @@ func (e *Engine) task(ctx context.Context, f protocol.Frame) {
 	// waits for the result to be sent, not only made (a 12 MB video takes
 	// seconds to send, and closing under it loses it).
 	defer func() { <-e.slots }()
-	res, err := e.runTool(tctx, t, call.Arguments)
+	res, err := e.runTool(tctx, t, spec.ListedLanguage(call.Arguments, t.Languages))
 	if err == nil {
 		e.noteBuiltinFailure(t.Server, res)
 	}

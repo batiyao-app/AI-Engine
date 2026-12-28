@@ -37,6 +37,8 @@ func TestLanguages(t *testing.T) {
 		`["en","mya"]`: "write my",
 		`["bur"]`:      "write my", // the other three-letter code of Burmese
 		`["ger"]`:      "write de",
+		`["cmn"]`:      "write zh",
+		`["en","fil"]`: "write tl",
 	} {
 		if got, err := Languages(json.RawMessage(raw)); err == nil || got != nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, %v; want %q", raw, got, err, want)
@@ -44,10 +46,33 @@ func TestLanguages(t *testing.T) {
 	}
 }
 
+// A phone may say "fil" or "cmn": the tool gets the code it lists, and
+// everything else as it came.
+func TestListedLanguage(t *testing.T) {
+	for _, c := range []struct{ args, want string }{
+		{`{"text":"x","language":"fil"}`, `{"language":"tl","text":"x"}`},
+		{`{"language":"fil-PH"}`, `{"language":"tl-PH"}`},
+		{`{"language":"cmn"}`, `{"language":"cmn"}`}, // not listed
+		{`{ "language": "tl" }`, `{ "language": "tl" }`},
+		{`{ "text": "x" }`, `{ "text": "x" }`},
+		{`{ "language": "bho" }`, `{ "language": "bho" }`},
+		{`{ "language": 7 }`, `{ "language": 7 }`},
+	} {
+		if got := string(ListedLanguage(json.RawMessage(c.args), []string{"tl", "bho"})); got != c.want {
+			t.Errorf("%s: %s; want %s", c.args, got, c.want)
+		}
+	}
+	for _, list := range [][]string{nil, {"*"}} {
+		if got := string(ListedLanguage(json.RawMessage(`{ "language": "fil" }`), list)); got != `{ "language": "fil" }` {
+			t.Errorf("%v: %s", list, got)
+		}
+	}
+}
+
 // Every second three-letter code points at a language that has one.
 func TestOtherCodes(t *testing.T) {
-	if len(otherCodes) != 20 {
-		t.Errorf("%d of ISO 639-2's 20 second codes", len(otherCodes))
+	if len(otherCodes) != 22 {
+		t.Errorf("%d: ISO 639-2 has 20 second codes, and cmn and fil make 22", len(otherCodes))
 	}
 	for three, two := range otherCodes {
 		if len(three) != 3 || len(two) != 2 || twoLetters(three) != two {

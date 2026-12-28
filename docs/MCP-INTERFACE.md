@@ -369,8 +369,8 @@ its `_meta`:
 
   Codes have two letters (ISO 639-1), or three (ISO 639-3) for a language
   without a two-letter one, such as `bho` (Bhojpuri), `mai` (Maithili) or
-  `yue` (Cantonese). No regions or scripts: `pt` covers `pt-BR`, and a
-  request may still say `pt-BR`. The engine doesn't check that a code
+  `yue` (Cantonese). Mandarin is `zh`, and Filipino is `tl`. No regions or
+  scripts: `pt` covers `pt-BR`, and a request may still say `pt-BR`. The engine doesn't check that a code
   exists. What the list is about depends on the kind, and the capability's
   page says it: the languages a voice speaks, a
   transcriber hears, a text model answers in, a song's words are sung in.

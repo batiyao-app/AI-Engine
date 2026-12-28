@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/text/language"
@@ -25,9 +26,11 @@ const (
 
 var languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
 
-// otherCodes are the second three-letter codes some languages have, by the
-// two-letter code to write instead.
+// otherCodes are codes with another way to write them: the second
+// three-letter code some languages have, and Mandarin and Filipino, which
+// Batiyao writes as Chinese and Tagalog. By the two-letter code to write.
 var otherCodes = map[string]string{
+	"cmn": "zh", "fil": "tl",
 	"alb": "sq", "arm": "hy", "baq": "eu", "bur": "my", "chi": "zh", "cze": "cs", "dut": "nl", "fre": "fr", "geo": "ka", "ger": "de",
 	"gre": "el", "ice": "is", "mac": "mk", "mao": "mi", "may": "ms", "per": "fa", "rum": "ro", "slo": "sk", "tib": "bo", "wel": "cy",
 }
@@ -106,6 +109,31 @@ func LanguagesMean(kind string) string {
 		return "the language of the template's own words"
 	}
 	return ""
+}
+
+// ListedLanguage is a request's arguments with the language as the tool lists
+// it: "fil", as a phone may say it, for a tool that lists "tl". What follows
+// the language (a region) stays. Any other arguments come back untouched.
+func ListedLanguage(args json.RawMessage, list []string) json.RawMessage {
+	asked := ArgumentsLanguage(args)
+	short, rest, region := strings.Cut(asked, "-")
+	two := twoLetters(short)
+	if two == "" || slices.Contains(list, short) || !slices.Contains(list, two) {
+		return args
+	}
+	if region {
+		two += "-" + rest
+	}
+	var all map[string]json.RawMessage
+	if json.Unmarshal(args, &all) != nil {
+		return args
+	}
+	all["language"], _ = json.Marshal(two)
+	out, err := json.Marshal(all)
+	if err != nil {
+		return args
+	}
+	return out
 }
 
 // ArgumentsLanguage is the language input of a tool's arguments, or "".

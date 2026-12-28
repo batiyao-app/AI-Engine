@@ -81,7 +81,7 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 
 `ToolTime` and `ToolLongest` read the two, `Expected` works out a request's time, `LimitSeconds` when it is stopped, `TooLong` names a file that is too long, and `TimeInputs` and `LengthInputs` list what may be named. [`samples/time`](v1/samples/time/) holds requests with the numbers every app must get, and statements that can't be read.
 
-**Languages** (`"*"` and the table since 1.20). A tool may say in its `_meta` which languages it knows: `"batiyao/languages": ["hi", "my"]` is only these, `["*"]` is any language, and without it the tool hasn't said, which means neither all nor none. Codes are ISO 639-1, or ISO 639-3 for a language without a two-letter code; no regions or scripts. It is one list, the languages a person may pick for the tool:
+**Languages** (`"*"` and the table since 1.20). A tool may say in its `_meta` which languages it knows: `"batiyao/languages": ["hi", "my"]` is only these, `["*"]` is any language, and without it the tool hasn't said, which means neither all nor none. Codes are ISO 639-1, or ISO 639-3 for a language without a two-letter code; Mandarin is `zh` and Filipino is `tl`; no regions or scripts. A request that says `cmn` or `fil` counts as those, and the engine gives the tool the code it lists. It is one list, the languages a person may pick for the tool:
 
 | Kind | The list is |
 | --- | --- |
