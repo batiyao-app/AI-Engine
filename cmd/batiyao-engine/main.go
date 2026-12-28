@@ -671,7 +671,10 @@ func printReports(reports []engine.ToolReport) int {
 		if r.Host != "" {
 			line += "  [" + hostLabel(r.Host) + "]"
 		}
-		if r.Seconds > 0 {
+		switch {
+		case r.Seconds > 0 && r.Language != "":
+			line += fmt.Sprintf("  (%.1f s, tried in %s)", r.Seconds, r.Language)
+		case r.Seconds > 0:
 			line += fmt.Sprintf("  (%.1f s)", r.Seconds)
 		}
 		fmt.Println(line)

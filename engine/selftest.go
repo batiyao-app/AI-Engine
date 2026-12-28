@@ -97,7 +97,7 @@ func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, 
 // local stdio server with only local tools, else a new session per call.
 func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, hosts []string, say func(string), each func(CaseReport, bool)) []CaseReport {
 	head := CaseReport{Tool: t.Name, Kind: t.Kind, Model: t.Model}
-	cs, err := e.spec.Cases(t.Kind, first(t.Languages), t.InputSchema)
+	cs, err := e.spec.Cases(t.Kind, spec.TryLanguage(t.Languages), t.InputSchema)
 	if t.Kind == spec.RenderKind {
 		var fonts map[string]spec.FontFile
 		if fonts, err = e.renderFonts(ctx); err == nil {

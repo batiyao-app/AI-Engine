@@ -69,6 +69,8 @@ Tag it with `"_meta": {"batiyao/kind": "audio.separate", "batiyao/model": "<your
 
 **Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"audio": <seconds>}}` in the tool's `_meta`. `per` may name `audio`, `stems`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. If it takes only so long a sound or video (`audio`), say the most in seconds, by the input's name: `"batiyao/longest_s": {"audio": 30}`. Batiyao sends nothing longer. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
+**Languages:** leave `batiyao/languages` out. It is about words that are spoken, heard, answered or sung, not about the language of a prompt or of words in a picture.
+
 ## What to return
 
 One `audio` content item per stem asked for (audio/mpeg), each with `"_meta": {"batiyao/stem": "<stem>"}`.

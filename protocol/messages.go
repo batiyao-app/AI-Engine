@@ -33,7 +33,8 @@ type Tool struct {
 	Name        string          `json:"name,omitempty"`
 	InputSchema json.RawMessage `json:"input_schema,omitempty"`
 	// Languages, when set, are the only languages the tool serves (ISO
-	// 639-1 codes); Batiyao sends it only requests in one of them.
+	// 639-1 codes, ISO 639-3 where there is none), and Batiyao sends it
+	// only requests in one of them; ["*"] is any language (Tool Spec 1.20).
 	Languages []string `json:"languages,omitempty"`
 	// Template is the card of a template tool (kind template, Tool Spec
 	// 1.7): its _meta batiyao/template, which Batiyao lists and reviews.

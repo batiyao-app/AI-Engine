@@ -118,6 +118,8 @@ Tag it with `"_meta": {"batiyao/kind": "image.edit", "batiyao/model": "<your mod
 
 **Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"images": <seconds>}}` in the tool's `_meta`. `per` may name `images`, `prompt`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
+**Languages:** leave `batiyao/languages` out. It is about words that are spoken, heard, answered or sung, not about the language of a prompt or of words in a picture.
+
 ## What to return
 
 1 `image` content item(s), of type image/png or image/jpeg. Batiyao checks the file's actual bytes against its type.

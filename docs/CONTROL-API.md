@@ -120,7 +120,7 @@ Adding a server again keeps it paused if the person paused it. The
 
 ```json
 {"passed": 1, "total": 1, "reports": [
-  {"tool": "generate_qwen", "kind": "text.generate", "model": "qwen2.5", "host": "local", "ok": true, "problem": "", "seconds": 1.4}
+  {"tool": "generate_qwen", "kind": "text.generate", "model": "qwen2.5", "host": "local", "ok": true, "problem": "", "seconds": 1.4, "language": "en"}
 ]}
 ```
 

@@ -566,7 +566,7 @@ func (s *sse) done(reports []engine.ToolReport, err error) {
 		if r.OK {
 			passed++
 		}
-		out = append(out, map[string]any{"tool": r.Tool, "kind": r.Kind, "model": r.Model, "host": hostName(r.Host), "ok": r.OK, "problem": r.Problem, "seconds": r.Seconds})
+		out = append(out, map[string]any{"tool": r.Tool, "kind": r.Kind, "model": r.Model, "host": hostName(r.Host), "ok": r.OK, "problem": r.Problem, "seconds": r.Seconds, "language": r.Language})
 	}
 	s.event("done", map[string]any{"reports": out, "passed": passed, "total": len(reports)})
 }

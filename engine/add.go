@@ -18,8 +18,7 @@ import (
 )
 
 var (
-	modelName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{1,79}$`)
-	languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
+	modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{1,79}$`)
 )
 
 // ToolReport is what `add` and `check` found about one tool.
@@ -31,6 +30,8 @@ type ToolReport struct {
 	OK      bool    `json:"ok"`
 	Problem string  `json:"problem,omitempty"`
 	Seconds float64 `json:"seconds,omitempty"`
+	// Language is the language it was tried in, when its kind has one.
+	Language string `json:"language,omitempty"`
 }
 
 // Add connects to a supplier's MCP server, checks every tool tagged with a
@@ -179,13 +180,12 @@ func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func
 			host = ""
 		}
 		var langs []string
-		if raw, ok := t.Meta["batiyao/languages"]; ok && r.Problem == "" && json.Unmarshal(raw, &langs) != nil {
-			r.Problem = "_meta batiyao/languages must be a list of language codes, e.g. [\"hi\", \"my\"]"
-		}
-		for _, l := range langs {
-			if !languageCode.MatchString(l) {
-				r.Problem = "_meta batiyao/languages: " + l + " is not an ISO 639-1 code (like hi or en)"
+		if raw, ok := t.Meta[spec.LanguagesMeta]; ok && r.Problem == "" {
+			l, err := spec.Languages(raw)
+			if err != nil {
+				r.Problem = "_meta batiyao/languages " + err.Error()
 			}
+			langs = l
 		}
 		switch {
 		case r.Problem != "":
@@ -209,7 +209,7 @@ func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func
 		}
 		if r.Problem == "" && live {
 			say(fmt.Sprintf("Trying %s (%s with %s) with a sample request...", t.Name, kind, model))
-			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, EnrolledTool{Name: t.Name, Kind: kind, Model: model, Languages: langs, InputSchema: t.InputSchema, Template: card, Time: t.Meta[spec.TimeMeta]})
+			r.Seconds, r.Problem = e.tryTool(ctx, c, srv, EnrolledTool{Name: t.Name, Kind: kind, Model: model, Languages: langs, InputSchema: t.InputSchema, Template: card, Time: t.Meta[spec.TimeMeta]}, &r.Language)
 		}
 		r.OK = r.Problem == ""
 		if r.OK {
@@ -250,7 +250,7 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 			if err != nil {
 				r.Problem = err.Error()
 			} else {
-				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t)
+				r.Seconds, r.Problem = e.tryTool(ctx, c, srv, t, &r.Language)
 			}
 		}
 		r.OK = r.Problem == ""
@@ -259,20 +259,14 @@ func (e *Engine) Check(ctx context.Context, say func(string)) ([]ToolReport, err
 	return reports, nil
 }
 
-func first(l []string) string {
-	if len(l) == 0 {
-		return ""
-	}
-	return l[0]
-}
-
 // tryTool calls a tool once with the kind's sample request, in the tool's
 // own first language when it lists some, and with the optional inputs its
 // inputSchema lists, cut to its limits: on c, a local stdio server kept
 // running, or when c is nil in a new session of its own on srv. A template
-// tool gets its card's first case: no optional slot.
-func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, t EnrolledTool) (float64, string) {
-	name, kind, model, lang, schema, card := t.Name, t.Kind, t.Model, first(t.Languages), t.InputSchema, t.Template
+// tool gets its card's first case: no optional slot. tried is set to the
+// language the request named, if it did.
+func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, t EnrolledTool, tried *string) (float64, string) {
+	name, kind, model, lang, schema, card := t.Name, t.Kind, t.Model, spec.TryLanguage(t.Languages), t.InputSchema, t.Template
 	args, err := e.spec.SampleArgumentsForTool(kind, lang, schema)
 	caseName := ""
 	if kind == spec.RenderKind {
@@ -306,6 +300,7 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, t Enr
 		return 0, err.Error()
 	}
 	args, _ = e.fitPlugin(srv, name, args)
+	*tried = spec.ArgumentsLanguage(args)
 	_, limit := e.expects(t, args)
 	tctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()

@@ -44,8 +44,10 @@ import (
 // characters it takes (maxLength) in a text input a kind marks
 // x-batiyao-longest: TextLimits; 1.19 lets a tool say in its _meta how
 // long it usually takes and the longest sound or video it takes
-// (batiyao/time, batiyao/longest_s): ToolTime, Expected, ToolLongest.
-const Version = "1.19"
+// (batiyao/time, batiyao/longest_s): ToolTime, Expected, ToolLongest;
+// 1.20 lets a tool say it knows any language (["*"] in its _meta
+// batiyao/languages) and says what that list is about: Languages.
+const Version = "1.20"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.

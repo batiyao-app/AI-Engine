@@ -359,11 +359,25 @@ its `_meta`:
   card's id.)
 - People don't see your tool's `name` or `description`: they see the model
   tag, the machine and where it runs.
-- `batiyao/languages` (optional) lists the only languages the tool serves,
-  as ISO 639-1 codes: `["hi", "my"]`. Batiyao then sends it only requests in
-  those languages, and `batiyao-engine add` tries it in the first one. Give
-  it only when the model is limited to some languages for the words it
-  speaks or writes (video.speak, for example); otherwise leave it out.
+- `batiyao/languages` (optional) says which languages the tool knows:
+
+  | You write | It means |
+  |---|---|
+  | `["hi", "my"]` | Only these. Batiyao sends the tool no request that names another one. |
+  | `["*"]` | Any language (Tool Spec 1.20, engines after 0.29.0; engines up to 0.29.0 refuse the tool). `"*"` stands alone. |
+  | nothing | You haven't said. The tool gets every request, and people see "Doesn't say which languages". |
+
+  Codes have two letters (ISO 639-1), or three (ISO 639-3) for a language
+  without a two-letter one, such as `bho`, `mai` or `yue`. No regions or
+  scripts: `pt` covers `pt-BR`. What the list is about depends on the kind,
+  and the capability's page says it: the languages a voice speaks, a
+  transcriber hears, a text model answers in, a song's words are sung in.
+  Pictures and the other video kinds leave it out; a prompt in another
+  language isn't what it is about. Write what the model's own documentation
+  says, never a guess: people read it as "says it knows". `["*"]` only where
+  the documentation says any language. `batiyao-engine add` tries the first
+  one you list (with `["*"]` or no list, the sample's own language) and
+  tells you which.
 - **Test and reference tools** (no real model, such as
   [examples/video-mcp](../examples/video-mcp)) may enrol, so you can run
   selftest and live tests. Their model tag has `test` or `reference` as a
@@ -1002,10 +1016,10 @@ Gatekeeper accepts and what the desktop app carries; nothing re-signs it
 afterwards. Linux and Windows builds are unchanged.
 
 `add` lists your tools, checks each tagged one against the published spec,
-calls it once with a standard sample request (in its first
+calls it once with a standard sample request (in the first language of its
 `batiyao/languages`, if it lists any), checks the answer the way Batiyao
-checks results, and tells you which are enrolled and why any are not, and
-where each runs (`[remote]` or `[via <provider>]` beside the tool; nothing
+checks results, and tells you which are enrolled and why any are not, which
+language it tried, and where each runs (`[remote]` or `[via <provider>]` beside the tool; nothing
 for this machine). A tool on a
 server elsewhere that doesn't say `remote` or `external:<provider>`, or an
 external tool whose `batiyao/model` doesn't name its provider

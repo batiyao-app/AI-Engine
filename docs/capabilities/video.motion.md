@@ -111,6 +111,8 @@ Tag it with `"_meta": {"batiyao/kind": "video.motion", "batiyao/model": "<your m
 
 **Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>, "per": {"duration_s": <seconds>}}` in the tool's `_meta`. `per` may name `duration_s`, `prompt`, `video`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes. Name `duration_s` for the seconds each second of finished video takes: left out, it counts as long as the video, at most 15. If it takes only so long a sound or video (`video`), say the most in seconds, by the input's name: `"batiyao/longest_s": {"video": 30}`. Batiyao sends nothing longer. How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).
 
+**Languages:** leave `batiyao/languages` out. It is about words that are spoken, heard, answered or sung, not about the language of a prompt or of words in a picture.
+
 ## What to return
 
 1 `resource` content item(s), of type video/mp4. Batiyao checks the file's actual bytes against its type.

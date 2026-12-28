@@ -255,6 +255,8 @@ Tag it with `"_meta": {"batiyao/kind": "template.render", "batiyao/model": "<you
 
 **Say how long it takes** (Tool Spec 1.19): `"batiyao/time": {"fixed_s": <seconds>}` in the tool's `_meta`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.
 
+**Languages:** leave `batiyao/languages` out. It is about words that are spoken, heard, answered or sung, not about the language of a prompt or of words in a picture.
+
 ## What to return
 
 1 `resource` content item(s), of type video/mp4 or image/jpeg or image/png. Batiyao checks the file's actual bytes against its type.

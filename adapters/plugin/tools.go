@@ -194,7 +194,6 @@ var (
 	kindRe    = regexp.MustCompile(`^[a-z]{1,30}\.[a-z_]{1,30}$`)
 	modelRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{1,79}$`)
 	hostingRe = regexp.MustCompile(`^(local|remote|external:[A-Za-z0-9._\-]{1,64})$`)
-	langRe    = regexp.MustCompile(`^[a-z]{2}$`)
 
 	// The page's tool rules 2 and 5: a property named for a kind of file, a
 	// tool that makes something, and a size said in words.
@@ -331,9 +330,13 @@ func (m *Manifest) mark(t *Tool, meta map[string]json.RawMessage, required []str
 	if k.Host == "" {
 		k.Host = "local"
 	}
-	if raw := meta["batiyao/languages"]; len(raw) > 0 {
-		if json.Unmarshal(raw, &t.Languages) != nil || len(t.Languages) == 0 || slices.ContainsFunc(t.Languages, func(l string) bool { return !langRe.MatchString(l) }) {
-			return errors.New(`has a _meta batiyao/languages that isn't a list of language codes, like ["hi", "my"]`)
+	if raw := meta[spec.LanguagesMeta]; len(raw) > 0 {
+		list, err := spec.Languages(raw)
+		if err != nil {
+			return errors.New("has a _meta batiyao/languages that " + err.Error())
+		}
+		if t.Languages = list; len(list) == 0 {
+			return errors.New(`has a _meta batiyao/languages without a language in it: leave it out, or list them, like ["hi", "my"]`)
 		}
 	}
 	all, err := capabilities()
@@ -484,7 +487,7 @@ func (m *Manifest) Tool(name string) *Tool {
 func (t *Tool) offer() json.RawMessage {
 	meta := map[string]any{"batiyao/kind": t.Kind.Kind, "batiyao/model": t.Model, "batiyao/host": t.Host}
 	if len(t.Languages) > 0 {
-		meta["batiyao/languages"] = t.Languages
+		meta[spec.LanguagesMeta] = t.Languages
 	}
 	for k, v := range t.says {
 		meta[k] = v

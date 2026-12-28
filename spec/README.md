@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.19, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.20, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -80,6 +80,25 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 - **Versions:** both reach Batiyao from engine 0.29.0 on. An older engine doesn't pass them on, so its tools keep the 15 minutes.
 
 `ToolTime` and `ToolLongest` read the two, `Expected` works out a request's time, `LimitSeconds` when it is stopped, `TooLong` names a file that is too long, and `TimeInputs` and `LengthInputs` list what may be named. [`samples/time`](v1/samples/time/) holds requests with the numbers every app must get, and statements that can't be read.
+
+**Languages** (`"*"` and the table since 1.20). A tool may say in its `_meta` which languages it knows: `"batiyao/languages": ["hi", "my"]` is only these, `["*"]` is any language, and without it the tool hasn't said, which means neither all nor none. Codes are ISO 639-1, or ISO 639-3 for a language without a two-letter code; no regions or scripts. It is one list, the languages a person may pick for the tool:
+
+| Kind | The list is |
+| --- | --- |
+| `audio.speech`, `audio.voice` | the languages it speaks |
+| `audio.transcribe` | the languages it hears; it writes in the same one |
+| `text.generate`, `text.transform` | the languages it answers in; it reads at least those |
+| `music.generate`, `music.extend`, `music.repaint`, `music.restyle`, `music.layer`, `music.accompany` | the languages of the words it sings; nothing about songs without words |
+| `video.speak` | the languages of the voices it moves lips to |
+| `template` | the language of the template's own words |
+| every other kind | left out; an app ignores one that is there |
+
+- **Where it comes from:** the model's own documentation, or the provider's for that exact model. Never a model's name, and never a guess.
+- **Said, not proved:** `add` tries one language. An app says "says it knows", never "checked".
+- **A request** that names a `language` goes to the tools that list it, that say any, or that haven't said. When there are none, Batiyao answers `400 INVALID_INPUT` with `"reason": "LANGUAGE"` and the `languages` on offer.
+- **Versions:** engines up to 0.29.0 refuse a tool with `"*"`.
+
+`Languages` reads a tool's list, `LanguagesMean` says what it is about, and `TryLanguage` is the one a self-test uses.
 
 ## Tool kinds
 
