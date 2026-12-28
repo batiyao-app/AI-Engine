@@ -364,7 +364,7 @@ its `_meta`:
   | You write | It means |
   |---|---|
   | `["hi", "my"]` | Only these (Hindi and Burmese). Batiyao sends the tool no request that names another one. One that names none can still come: answer `UNSUPPORTED` if you don't know its language. |
-  | `["*"]` | Any language (Tool Spec 1.20, engines after 0.29.0; engines up to 0.29.0 refuse the tool). `"*"` stands alone. |
+  | `["*"]` | Any language (Tool Spec 1.20, engine 0.30.0 and later; an older engine refuses the tool). `"*"` stands alone. |
   | nothing, or `[]` | You haven't said. The tool gets every request, and people see "Doesn't say which languages". |
 
   Codes have two letters (ISO 639-1), or three (ISO 639-3) for a language

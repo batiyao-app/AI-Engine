@@ -20,7 +20,7 @@ const (
 	LanguagesMeta = "batiyao/languages"
 
 	// AnyLanguage, alone in the list, says the tool knows any language
-	// (1.20). Engines up to 0.29.0 refuse it.
+	// (1.20). Engines before 0.30.0 refuse it.
 	AnyLanguage = "*"
 )
 
