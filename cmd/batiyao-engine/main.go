@@ -27,6 +27,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -103,6 +104,10 @@ func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
+	}
+	if help := []string{"help", "--help", "-h"}; slices.Contains(help, os.Args[1]) || len(os.Args) == 3 && slices.Contains(help[1:], os.Args[2]) {
+		fmt.Println(usage) // before the engine's folder is made
+		return
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -633,7 +638,7 @@ func printSelfTest(reports []engine.ToolReport, cases []engine.CaseReport) bool 
 			fmt.Println("      warning: " + c.Warning)
 		}
 	}
-	fmt.Printf("\n%d of %d call(s) passed", passed, len(cases))
+	fmt.Printf("\n%d of %d check(s) passed", passed, len(cases))
 	if warned > 0 {
 		fmt.Printf(", %d with a warning", warned)
 	}

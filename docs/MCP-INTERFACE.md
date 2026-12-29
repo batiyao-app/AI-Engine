@@ -472,7 +472,9 @@ its `_meta`:
   Some optional inputs come only together (Tool Spec 1.22): a kind says so
   with `dependentRequired`, as music.accompany does for `reference` and
   `reference_use`. List both or neither. A tool that lists one of them is
-  offered, but gets neither, and `add` and `selftest` say so.
+  offered, but gets neither, and `add` and `selftest` say so. A call with
+  only one of them is `INVALID_INPUT`. A tool that does only one kind of
+  second sound narrows `reference_use`, such as `"enum": ["melody"]`.
   A tool that takes less or more text than usual says so in the input's
   `maxLength` (Tool Spec 1.18), such as `"lyrics": {"type": "string",
   "maxLength": 5000}`. Batiyao sends it no more than that, and people see
@@ -881,17 +883,20 @@ once more for each of these it claims:
 - `audio.voice` with a real recording of speech and, if the tool lists it,
   the words said in it as `sample_text` (Tool Spec 1.21, engine 0.31.0 and
   later; an earlier engine sends a tone and no words). It sends exactly the
-  right words, so try wrong ones yourself: the tool may not fail on them.
-
+  right words, so try wrong ones yourself: the tool may not fail on them;
 - `music.accompany` with a second sound, once for each `reference_use` the
   tool lists: a hum for `melody`, a short piece of music for `style` (Tool
   Spec 1.22, engine 0.31.0 and later; an earlier engine takes the tool and
   never tries it). They are 4.6 and 4.7 seconds long, and a real one may be
-  as short as 3. Try a hum in another key than the singing yourself.
+  as short as 3. An answer with the very same file as without one is a
+  warning. Try a hum in another key than the singing yourself.
 
 It checks files, it doesn't listen. It can't tell that a tool read
 `sample_text` aloud, that a voice is another one, that nothing is said at
-all, or that a band doesn't play the tune in `reference`. Play what your tool made, with and without each input.
+all, or that a band doesn't play the tune in `reference`. It doesn't keep
+what your tool made either, and most of its sounds are a plain tone of a few
+seconds: call your tool yourself with real files, with and without each
+input, and listen.
 
 Each answer is checked the way Batiyao checks results, and against what
 section 4 expects, and it exits non-zero with the reason when one fails.

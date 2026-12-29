@@ -149,6 +149,9 @@ def checked(inputs, schema):
     for name in schema.get("required", []):
         if name not in inputs:
             raise Refused("INVALID_INPUT", f"{name} is missing.")
+    for name, others in schema.get("dependentRequired", {}).items():
+        if name in inputs and not all(other in inputs for other in others):
+            raise Refused("INVALID_INPUT", f"{name} comes only with {' and '.join(others)}.")
     for name, value in inputs.items():
         if name not in known:
             raise Refused("INVALID_INPUT", "There is an input this tool doesn't take.")
@@ -293,6 +296,7 @@ Then try what `selftest` doesn't, and look at the results yourself:
 - **a real file of 30 MB or more**, if it takes files;
 - the inputs that aren't required, one at a time (`speed`, `bpm`, `negative_prompt`, a second voice or language);
 - the longest text, sound and video the tool says it takes;
+- a second sound for the band (`reference` in `music.accompany`), if it takes one: a hum in another key than the singing, one of 3 seconds, noise, and the same request without it, which must sound different;
 - a request in Hindi or another script, if it takes words;
 - a cancelled call, and one with the connection closed in the middle: the work stops and no file is left.
 

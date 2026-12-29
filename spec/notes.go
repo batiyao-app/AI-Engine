@@ -162,11 +162,14 @@ func (s *Spec) ListingNotes(engineSpec string, tools []ListedTool) []ListingNote
 				found = found || p < input // said there, for both
 			}
 			if !found {
-				both := strings.Join(append([]string{input}, s.partners[kind][input]...), " and ")
+				both, it := strings.Join(append([]string{input}, s.partners[kind][input]...), " and "), "it"
+				if len(s.partners[kind][input]) > 0 {
+					it = "them"
+				}
 				out = append(out, ListingNote{Code: NoteInputNotTaken, Level: LevelInfo, Kind: kind,
 					About: map[string]string{"input": input},
-					Text: fmt.Sprintf("No %s tool on this machine takes %s. That's fine if your model can't do it; if it can, list %s in the tool's inputSchema and Batiyao can send it.",
-						kind, both, both)})
+					Text: fmt.Sprintf("No %s tool on this machine takes %s. That's fine if your model can't do it; if it can, list %s in the tool's inputSchema and Batiyao can send %s.",
+						kind, both, both, it)})
 			}
 		}
 	}

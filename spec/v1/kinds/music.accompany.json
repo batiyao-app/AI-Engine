@@ -97,7 +97,7 @@
           ],
           "x-batiyao-optional": true,
           "x-batiyao-narrowable": true,
-          "description": "Since 1.22. What reference is for. melody: the band plays its tune. style: the band sounds like it, without its tune and without its words. Always sent with reference, never without it. A tool that can do only one of the two lists only that one."
+          "description": "Since 1.22. What reference is for. melody: the band plays its tune, behind the person's own part. style: the band sounds like it, without its tune and without its words. Always sent with reference, never without it. A tool that can do only one of the two lists only that one."
         },
         "model": {
           "$ref": "../common.json#/$defs/ModelChoice"

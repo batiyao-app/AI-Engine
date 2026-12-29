@@ -9,12 +9,12 @@ Since 1.3. Build a band around a single part of the person's (an a-cappella voca
 Build a band of `instruments` around the person's single part (an a-cappella vocal, a guitar) in the style `prompt` says. Return the whole song as one MP3: the band with the person's part in it, never the band alone.
 
 **A second sound for the band** (Tool Spec 1.22): `reference`, with what it is for in `reference_use`.
-- **`melody`**, often a hum: the band plays its tune, on the instruments. People hum in any key and at any speed, and not quite in tune: play the tune they mean.
+- **`melody`**, often a hum: the band plays its tune behind the person's own part, on the instruments. That part stays in front: leave out or change notes that clash with it. People hum in any key and at any speed, and not quite in tune: play the tune they mean. If none of `instruments` can play a tune, add one that can.
 - **`style`**, a piece of music: the band sounds like it, and plays neither its tune nor its words.
-- **`track` leads.** The person's own part decides the key, the speed and the length of the song, and the reference is fitted to it. The result is still the whole song with their part in it.
+- **`track` leads.** The person's own part decides the key, the speed and the length of the song, and the reference is fitted to it: a tune shorter than the song may be repeated or come once, and of a longer one play what fits at a natural speed. The result is still the whole song with their part in it.
 - **`prompt` and `instruments` still count**, with both uses. Where the words and the reference disagree, follow the words.
-- **Never copy a voice** heard in the reference. A copied voice is `audio.voice`, where the person confirms that they may use it.
-- **A reference has at least 3 seconds.** A tool that needs more repeats it, or answers `INVALID_INPUT` with a sentence that says how much it needs. One in which you hear no tune (`melody`) or no music (`style`) is `INVALID_INPUT` too, with a sentence the person can act on: never make a band that ignores it. The most you take goes in `batiyao/longest_s`.
+- **The recording itself isn't heard in the result,** and a voice in it is never copied. A copied voice is `audio.voice`, where the person confirms that they may use it.
+- **A reference has at least 3 seconds.** A tool that needs more repeats it. `add` and `selftest` send 4.6 and 4.7 seconds and don't accept a tool that refuses them; a shorter one it may answer with `INVALID_INPUT` and a sentence that says how much it needs. One in which you hear no tune (`melody`) or no music (`style`) is `INVALID_INPUT` too, with a sentence the person can act on: never make a band that ignores it. The most you take goes in `batiyao/longest_s`.
 
 ## Your MCP tool
 
@@ -107,7 +107,7 @@ Tag it with `"_meta": {"batiyao/kind": "music.accompany", "batiyao/model": "<you
       ]
     },
     "reference_use": {
-      "description": "Since 1.22. What reference is for. melody: the band plays its tune. style: the band sounds like it, without its tune and without its words. Always sent with reference, never without it. A tool that can do only one of the two lists only that one.",
+      "description": "Since 1.22. What reference is for. melody: the band plays its tune, behind the person's own part. style: the band sounds like it, without its tune and without its words. Always sent with reference, never without it. A tool that can do only one of the two lists only that one.",
       "enum": [
         "melody",
         "style"
@@ -160,7 +160,7 @@ Tag it with `"_meta": {"batiyao/kind": "music.accompany", "batiyao/model": "<you
 
 **Optional inputs:** `reference`, `reference_use` (marked `"x-batiyao-optional": true`). Leave one out of your `inputSchema` if your model can't do it; Batiyao sends it only to tools that list it, and the example below shows them all.
 
-**They come together:** Batiyao sends `reference` only with `reference_use`, and never one alone. List both or neither: a tool that lists only one gets neither. (That is what `dependentRequired` says; your own `inputSchema` may leave that part out.)
+**They come together:** Batiyao sends `reference` only with `reference_use`, and never one alone. List both or neither: a tool that lists only one gets neither. A call with only one is `INVALID_INPUT`. (That is what `dependentRequired` says; your own `inputSchema` may leave that part out.)
 
 **Other names for `reference`** (Tool Spec 1.15): `second_audio`, `second_track`, `reference_audio`, `reference_track`, `ref_audio`, `melody_audio`, `style_audio`, `hum`. Batiyao sends `reference` only under its own name: if your tool takes the same thing under one of these, call it `reference`.
 

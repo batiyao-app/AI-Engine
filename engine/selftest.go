@@ -2,11 +2,14 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -154,6 +157,7 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 		}
 	}
 	var says, took []float64 // for each answered call: how long the tool says it takes, and how long it took
+	var made []string        // the files of each answer so far (unmoved)
 	for _, cs := range cs {
 		r := head
 		r.Case = cs.Name
@@ -203,6 +207,9 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			// A picture: see-through pixels and shape (MCP-INTERFACE.md §4).
 		} else if r.Problem, r.Warning = videoProblem(ctx, t.Kind, cs.Arguments, files); r.Problem == "" && r.Warning == "" {
 			r.Warning = frameWarning(ctx, t.Kind, cs.Arguments, files)
+			if r.Warning == "" {
+				r.Warning = unmoved(cs.Arguments, files, &made)
+			}
 		}
 		r.OK = r.Problem == ""
 		if r.OK && expected >= 0 {
@@ -218,7 +225,7 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 		// Also when it is right: the owner sees what was read.
 		r := head
 		mid := middleCall(says, took)
-		r.Case, r.OK, r.Warning = fmt.Sprintf("how long it takes (it says %.0f s)", says[mid]), true, timeWarning(says, took)
+		r.Case, r.OK, r.Warning = fmt.Sprintf("how long it takes (it says %s s)", seconds(says[mid])), true, timeWarning(says, took)
 		r.Seconds = took[mid]
 		each(r, false)
 		each(r, true)
@@ -273,7 +280,38 @@ func timeWarning(says, took []float64) string {
 	if len(says) > 1 {
 		which = fmt.Sprintf("the middle one of %d", len(says))
 	}
-	return fmt.Sprintf("its batiyao/time says %.0f s for a request that took %.0f s here (%s). People see that time before they ask, and a job is stopped 5 minutes after it: state what it usually takes", says[mid], took[mid], which)
+	return fmt.Sprintf("its batiyao/time says %s s for a request that took %s s here (%s). People see that time before they ask, and a job is stopped 5 minutes after it: state what it usually takes", seconds(says[mid]), seconds(took[mid]), which)
+}
+
+// seconds is a time in words: whole from 10 on, else to a tenth, so a
+// quick tool isn't said to take 0.
+func seconds(s float64) string {
+	if s < 10 {
+		return strconv.FormatFloat(math.Round(s*10)/10, 'f', -1, 64)
+	}
+	return strconv.FormatFloat(math.Round(s), 'f', -1, 64)
+}
+
+// unmoved warns when a request with a second sound (Tool Spec 1.22) got
+// the very same files as an earlier one: the tool left it out. made keeps
+// what each answer was. It says nothing about a tool that makes another
+// file each time; whether the sound was used is for a person to hear.
+func unmoved(args json.RawMessage, files []spec.ResultFile, made *[]string) string {
+	h := sha256.New()
+	for _, f := range files {
+		fmt.Fprintf(h, "%d ", len(f.Data))
+		h.Write(f.Data)
+	}
+	sum := string(h.Sum(nil))
+	same := len(files) > 0 && slices.Contains(*made, sum)
+	*made = append(*made, sum)
+	var in struct {
+		Reference json.RawMessage `json:"reference"`
+	}
+	if !same || json.Unmarshal(args, &in) != nil || in.Reference == nil {
+		return ""
+	}
+	return "the very same file as for another request here: the second sound (reference) changed nothing. A tool that lists it must use it"
 }
 
 // modelNameProblem: a result that names its model in _meta names the
