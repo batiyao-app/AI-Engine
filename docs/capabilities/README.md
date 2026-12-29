@@ -9,7 +9,7 @@ These pages are generated from the Tool Spec (`go run ./cmd/capdocs`); don't edi
 | [`audio.separate`](audio.separate.md) | Split the person's own track into vocals, drums, bass and other. | one file per stem (audio/mpeg) |
 | [`audio.speech`](audio.speech.md) | Read text aloud in a voice from Batiyao's voice list. | 1 file (audio/mpeg) |
 | [`audio.transcribe`](audio.transcribe.md) | Turn speech in the person's recording into text. | text |
-| [`audio.voice`](audio.voice.md) | Read text aloud in the person's own voice. | 1 file (audio/mpeg) |
+| [`audio.voice`](audio.voice.md) | Read text aloud in the voice of a short recording. | 1 file (audio/mpeg) |
 | [`image.edit`](image.edit.md) | Change the person's picture by a prompt: restyle, change, extend, upscale or remove the background. | 1 file (image/png, image/jpeg) |
 | [`image.generate`](image.generate.md) | Make pictures from a prompt. | `count` files, 1 to 4 (image/png, image/jpeg) |
 | [`music.accompany`](music.accompany.md) | Build a band around a single part of the person's (an a-cappella vocal, a guitar). | 1 file (audio/mpeg) |

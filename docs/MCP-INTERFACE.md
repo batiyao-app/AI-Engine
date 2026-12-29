@@ -381,8 +381,10 @@ its `_meta`:
   try the first one you list (with `["*"]` or no list, the sample's own
   language) for the kinds whose sample names one: `audio.speech`,
   `audio.voice`, `audio.transcribe`, `text.generate` and `text.transform`.
-  `add` tells you which. The sample's words may still be English, and the
-  other languages are yours to try.
+  `add` tells you which. The words to read are a short greeting in that
+  language where the engine has one, else English; `audio.voice`'s recording
+  and its `sample_text` are always English. The other languages are yours to
+  try.
 - **Test and reference tools** (no real model, such as
   [examples/video-mcp](../examples/video-mcp)) may enrol, so you can run
   selftest and live tests. Their model tag has `test` or `reference` as a
@@ -631,7 +633,10 @@ sees Batiyao's links or who the person is.
 - Files of your own for one call are fine if they are deleted when the call
   ends, failure included; keep nothing after.
 - Keep them under one directory of your own, and when your server starts,
-  delete whatever earlier calls left there (after a crash or a power cut).
+  delete whatever earlier calls left there (after a crash or a power cut),
+  but not what another copy of your server is still using: `add` and
+  `selftest` start one of their own beside the engine's. A folder named after
+  the process id tells them apart.
 - Any text you draw into a result must render correctly in the request's
   script, with a font that covers it. Better to draw none.
 
@@ -665,8 +670,8 @@ cancelled.
   many as the engine's capacity (`max_concurrent`, at least 1, at most what
   the hardware allows), matched to answers by their JSON-RPC id.
 - Your process gets the running engine's environment (the service's, not
-  the shell `add` ran in) with its PATH. Its stderr goes nowhere, so a log
-  there is never kept.
+  that of the shell `add` ran in), but with the PATH `add` had there. Its
+  stderr goes nowhere, so a log there is never kept.
 - To stop it (on `remove`, `add`, an update, or the engine stopping), the
   engine closes its stdin and, if it hasn't exited 3 seconds later, stops
   it. Exit when stdin closes.
@@ -849,14 +854,22 @@ once more for each of these it claims:
   in time;
 - how long the calls took against its `batiyao/time` (Tool Spec 1.19, engine
   0.29.0 and later), with the seconds read from it: a warning when the
-  middle one is off by more than half.
+  middle one is off by more than half and by more than 5 seconds.
   Each call is stopped when Batiyao would stop it. A sound or video of the
-  length in `batiyao/longest_s` isn't tried: the samples are 2 and 3 seconds
+  length in `batiyao/longest_s` isn't tried: the samples are 2 to 5 seconds
   long, so try a long one yourself;
 - each text it says it takes more of than usual, once at exactly that
   length, in English words (Tool Spec 1.18, engine 0.29.0 and later). It must
   make the result, not refuse. A number at or under the usual one isn't
-  tried.
+  tried;
+- `audio.voice` with a real recording of speech and, if the tool lists it,
+  the words said in it as `sample_text` (Tool Spec 1.21, engine 0.31.0 and
+  later; an earlier engine sends a tone and no words). It sends exactly the
+  right words, so try wrong ones yourself: the tool may not fail on them.
+
+It checks files, it doesn't listen. It can't tell that a tool read
+`sample_text` aloud, that a voice is another one, or that nothing is said at
+all. Play what your tool made, with and without each input.
 
 Each answer is checked the way Batiyao checks results, and against what
 section 4 expects, and it exits non-zero with the reason when one fails.

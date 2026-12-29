@@ -239,7 +239,7 @@ func TestSampleLengths(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range dir {
-		if n := f.Name(); (strings.HasPrefix(n, "sound.") || strings.HasSuffix(n, ".mp4")) && sampleLengths[n] == 0 {
+		if n := f.Name(); !strings.HasSuffix(n, ".md") && !strings.HasSuffix(n, ".png") && !strings.HasSuffix(n, ".jpg") && sampleLengths[n] == 0 {
 			t.Errorf("%s has no length in the table", n)
 		}
 	}

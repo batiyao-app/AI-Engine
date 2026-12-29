@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.20, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.21, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -298,13 +298,19 @@ Returns: 1 file (audio/mpeg).
 
 ### audio.voice
 
-Read text aloud in the person's own voice. The sample is recorded live in the Batiyao app; never an uploaded clip of someone else.
+Read text aloud in the voice of a short recording. The person recorded the sample in the Batiyao app or attached it, and confirmed that it is their own voice or that they have that person's permission. Never use a sample for anything else, and keep nothing.
+- **The sample** is 2 to 30 seconds of one person speaking; 5 to 20 seconds of clear speech work best. Batiyao sends nothing shorter or longer; a tool that takes less than 30 says so (`batiyao/longest_s`). Only the voice is taken from it, never its words.
+- **`language`** is the language `text` is read in. The sample may be in another one.
+- **`sample_text`** (since 1.21) is what is said in the sample. Many models copy a voice better with it. It is never read aloud, and it can be a little wrong: a tool never fails on it.
+- **Trying it:** `add` and `selftest` send `voice.m4a` (4.8 seconds) and its words, from engine 0.31.0 on. Nobody has that voice: it was made with AI, as [`v1/samples/media/README.md`](v1/samples/media/README.md) says.
+- **Engine 0.30.0** already takes a tool that lists `sample_text`, and passes the words on to it unchanged. Only its `add` and `selftest` don't know the input: they send a test tone and no words. A tool in an AI plugin gets the words from engine 0.31.0 on.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
 | `text` | yes | text, usually up to 1,200 characters |
-| `voice_sample` | yes | audio file |
-| `language` | yes | language tag (en, hi, pt-BR) |
+| `voice_sample` | yes | audio file: the recording to take the voice from, 2 to 30 seconds |
+| `sample_text` | no, optional for tools (1.21) | text, up to 1,000 characters: the words spoken in `voice_sample`, in the language they are spoken in. A tool lists it only if it takes it; Batiyao sends it only to tools that list it, and only when it knows the words |
+| `language` | yes | language tag (en, hi, pt-BR): the language to speak |
 
 Returns: 1 file (audio/mpeg).
 
@@ -532,7 +538,7 @@ A supplier's look (later, §162.13; until then such a tool isn't listed, and its
 
 ## References
 
-- `audio.voice` uses only the person's own voice, recorded live in the Batiyao app.
+- `audio.voice` takes a recording the person made in the Batiyao app or attached, once they confirmed that it is their voice or that they have that person's permission.
 - Edits and animations of real people pass Batiyao's moderation before anyone sees them.
 - `music.extend`, `music.restyle` and `video.restyle` take only the person's own recordings or tracks from Batiyao's music library.
 - Children never send references.

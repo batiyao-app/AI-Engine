@@ -104,6 +104,23 @@ func timeInputs(schema string, texts map[string]text) (map[string]timeInput, err
 // sorted.
 func (s *Spec) TimeInputs(kind string) []string { return sortedKeys(s.times[kind]) }
 
+// TimeUnit says in words what one unit of such an input is.
+func (s *Spec) TimeUnit(kind, name string) string {
+	switch in := s.times[kind][name]; {
+	case name == "duration_s":
+		return "second"
+	case in.unit == unitNumber:
+		return "one"
+	case in.unit == unitLength:
+		return "second of it"
+	case in.unit == unitText:
+		return "1,000 characters"
+	case in.unit == unitList:
+		return "item"
+	}
+	return ""
+}
+
 // LengthInputs lists a kind's inputs that are a sound or a video, sorted:
 // those a tool's batiyao/longest_s may name.
 func (s *Spec) LengthInputs(kind string) []string {
@@ -352,7 +369,7 @@ func LimitSeconds(stated, corrected float64) int {
 
 // sampleLengths are the seconds of the sounds and videos in
 // v1/samples/media.
-var sampleLengths = map[string]float64{"sound.mp3": 3.03, "sound.m4a": 3, "sound.wav": 3, "clip.mp4": 2, "walk.mp4": 2.5}
+var sampleLengths = map[string]float64{"sound.mp3": 3.03, "sound.m4a": 3, "sound.wav": 3, "clip.mp4": 2, "walk.mp4": 2.5, "voice.m4a": 4.84}
 
 // SampleLengths are the seconds of each sound and video a self-test's call
 // carries, by input.

@@ -28,6 +28,15 @@ The small files `add` and `selftest` send a tool in place of a person's own.
     t-shirt, khaki trousers, white sneakers, walking slowly toward the camera
     and waving with his right hand, plain off-white studio background, even
     soft lighting, static camera"
+- `voice.m4a` (since Tool Spec 1.21), for `audio.voice`, which needs somebody
+  speaking. **Nobody has this voice.** It was made with AI on a Batiyao test
+  machine, from a written description and from no recording. It says: "The
+  morning was quiet, and the street smelled of rain. I made tea." (4.8 s, AAC,
+  mono, 24 kHz; its longest pause was shortened). Model
+  Qwen3-TTS-12Hz-1.7B-VoiceDesign, seed 23. Description:
+  "A calm adult woman in her thirties with a warm, medium-pitched, clear
+  voice; neutral standard English accent; relaxed, unhurried pace; gentle and
+  even, as if telling a quiet story."
 
 A sample request gets a file here when one of its files names it (`"name":
 "walk.mp4"`); otherwise it gets the test pattern or tone of its type.

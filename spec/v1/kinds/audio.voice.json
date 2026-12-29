@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://batiyao.com/spec/ai-engine/v1/kinds/audio.voice.json",
   "title": "audio.voice",
-  "description": "Read text aloud in the person's own voice. The sample is recorded live in the Batiyao app; never an uploaded clip of someone else.",
+  "description": "Read text aloud in the voice of a short recording. The person recorded the sample in the Batiyao app or attached it, and confirmed that it is their own voice or that they have that person's permission. Never use a sample for anything else, and keep nothing.",
   "x-batiyao": {
     "family": "audio",
     "reference": true,
@@ -47,7 +47,22 @@
           "x-batiyao-longest": 5000
         },
         "voice_sample": {
-          "$ref": "../common.json#/$defs/AudioRef"
+          "$ref": "../common.json#/$defs/AudioRef",
+          "description": "The recording to take the voice from: 2 to 30 seconds of one person speaking, best 5 to 20 of clear speech. It may be in another language than language. Only the voice is taken from it, never its words."
+        },
+        "sample_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "x-batiyao-optional": true,
+          "x-batiyao-other-names": [
+            "reference_text",
+            "ref_text",
+            "prompt_text",
+            "sample_transcript",
+            "voice_sample_text"
+          ],
+          "description": "Since 1.21. The words spoken in voice_sample, as spoken, in the language they are spoken in. They help a model copy the voice and are never read aloud. They may be a little wrong, so a tool never fails on them. Optional for tools: a tool lists it in its inputSchema only if it takes it."
         },
         "language": {
           "$ref": "../common.json#/$defs/Language"

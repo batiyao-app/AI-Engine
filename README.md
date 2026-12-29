@@ -6,21 +6,47 @@ and without a reference file. People use these tools inside Batiyao; every
 request reaches an engine instance through Batiyao, and every instance is
 named by Batiyao (`Batiyao-7K3MQ9X2TD`: 10 letters and digits; machines named before engine 0.18.0 keep their 4 to 6) and bound to the hardware it runs on.
 
-**Status: phase 0, under construction.** This repository holds Tool Spec v1
-today. The engine app (Linux, Windows, macOS), enrolment and the conformance
-test follow; see the roadmap below.
+**In use.** The engine is released for Linux, macOS and Windows (Intel/AMD
+and ARM): see [Releases](https://github.com/batiyao-app/AI-Engine/releases).
+It comes inside the Batiyao desktop app, or on its own for a server or any
+machine without a display:
+
+```sh
+curl -fsSL https://batiyao.com/engine/install.sh | sh
+```
+
+## Connect your models
+
+You write an ordinary MCP server for your models; the engine connects it to
+Batiyao. [`docs/MCP-INTERFACE.md`](docs/MCP-INTERFACE.md) is the guide, and
+[`docs/capabilities/`](docs/capabilities/) has one page for each capability:
+its inputs, what to return, and an example call and answer.
+
+```sh
+batiyao-engine selftest -- python my_server.py    # shows exactly what Batiyao will send, and checks the answers
+batiyao-engine add -- python my_server.py         # or: batiyao-engine add http://127.0.0.1:9100/mcp
+```
+
+Small servers to start from are in [`examples/`](examples/). The engine also
+has adapters of its own, for ComfyUI among others, so some models need no
+server.
 
 ## Tool Spec v1
 
-[`spec/`](spec/) defines the 14 tool kinds every instance speaks, with the
-same inputs and outputs on every host, so Batiyao's apps behave the same
-whoever runs the work. Read [the spec](spec/README.md), or use the Go
-package:
+[`spec/`](spec/) defines the 22 capabilities ("kinds") an instance can offer,
+with the same inputs and outputs on every host, so Batiyao's apps behave the
+same whoever runs the work: text, pictures, video, speech, music, and
+templates. An instance offers the ones it has tools for. Read
+[the spec](spec/README.md), use the JSON schemas in [`spec/v1/`](spec/v1/),
+or the Go package:
 
 ```go
 s, err := spec.Load()
 err = s.CheckRequest(requestJSON)
 ```
+
+What is published on [developer.batiyao.com](https://developer.batiyao.com/ai-engine)
+is taken from this repository.
 
 ## Principles
 
@@ -44,14 +70,6 @@ err = s.CheckRequest(requestJSON)
   builds, not a deliberately altered one.
 - **No remote control.** Batiyao sends work and checks; it can never run
   commands on a host's machine.
-
-## Roadmap (phase 0)
-
-1. Tool Spec v1 (this repository, now)
-2. Batiyao's engine service: enrolment, names, certificates
-3. The engine app on Linux, with the ComfyUI adapter
-4. The conformance test (`batiyao-engine selftest`)
-5. Windows and macOS builds
 
 ## Licence and name
 

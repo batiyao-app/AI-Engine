@@ -33,7 +33,7 @@ var notes = map[string]string{
 	"video.restyle":    "Redraw the person's video in the style the prompt describes, keeping its motion. Cover the whole clip, or its first 30 seconds when it is longer; never refuse a longer one. Return one MP4.",
 	"video.recast":     "Put the person in `image` in the place of a person in `video`: keep the video's place, camera, other people and sound, and change only that person, who takes at least the picture's person's face (and their hair and clothes where your model can) and keeps the replaced person's movements and expressions. Replace the person `who` names, or without it the one most in view (of several who match, the one most in view); the prompt says what else to keep or change and never picks the person. Cover the whole video, or its first 30 seconds when it is longer; never refuse a longer one. Return one MP4 in the video's shape (short side at least 720), its frame rate within 24 to 30 fps, and its own sound, or none if it has none; add no audio and no AI mark of your own: Batiyao draws a visible one and encodes the video once more, so return good quality, without heavy compression of your own. Answer `UNSUPPORTED`, in a plain sentence that doesn't repeat the person's words, when the video has nobody to replace, nobody matches `who`, or the video is longer than your model can do; never replace somebody else. Needs an engine with Tool Spec 1.17 (0.27.0 and later).",
 	"audio.speech":     "Read `text` aloud in `language` with the `voice` from Batiyao's voice list: `female-1`...`female-5`, `male-1`...`male-5` ([voices.json](https://github.com/batiyao-app/AI-Engine/blob/main/spec/v1/voices.json)). Map each id to a voice of yours; answer `UNSUPPORTED` for a voice or language you don't have. `speed` 0.5 to 2. Return one MP3.",
-	"audio.voice":      "Read `text` aloud in the voice of `voice_sample`, which the person recorded live of themselves in the Batiyao app. Never use a sample for anything else, and keep nothing. Return one MP3.",
+	"audio.voice":      "Read `text` aloud in `language`, in the voice of `voice_sample`: a recording the person made in the Batiyao app or attached, once they confirmed that it is their voice or that they have that person's permission. It is 2 to 30 seconds long and may be in another language. Take only the voice from it, never its words. `sample_text` is what is said in it, for models that copy a voice better with the words: never read it aloud, and never fail because it is a little wrong. A request can come without it, also to a tool that lists it, since Batiyao sends it only when it knows the words: if your model needs them, work them out from the recording yourself. You aren't told which language `sample_text` is in, and it is often not `language`. A recording nobody speaks in is `INVALID_INPUT`; if your model needs more than 2 seconds, repeat a shorter one. Never use a sample for anything else, and keep nothing. Return one MP3, of any sample rate.",
 	"audio.transcribe": "Write down what is said in `audio`, in its own language and script (`language` is a hint). Return the words as text; no files.",
 	"audio.separate":   "Split `audio` into the asked `stems` (vocals, drums, bass, other). Return one MP3 per stem, each audio item marked `\"_meta\": {\"batiyao/stem\": \"vocals\"}`.",
 	"music.generate":   "Make a `duration_s` second song. It is about that long: it may end a little earlier or later so that the last line is whole. With `lyrics`, `prompt` is the style (genre, instruments, mood, voice), and the lyrics are sung even when `instrumental` is true. Without them and not `instrumental`, `prompt` describes the song and you write family-safe words for it in `language`. Respect `bpm`, `key`, `time_signature` when given. Return one MP3.",
@@ -200,12 +200,11 @@ func render(s *spec.Spec, d *spec.KindDoc) string {
 		fmt.Fprintf(&b, "**Text you may take more or less of** (Tool Spec 1.18): %s. Give the input your own `maxLength`, a whole number, %d or more, written on the input itself (not inside an `anyOf` or a `$ref`): the most characters (Unicode code points) your model reads in the script it reads best, usually English. Batiyao sends you no more than that, and `selftest` tries a number above the usual one. A text within your number that you still can't read whole, such as one in Hindi script, which takes more tokens, is `INVALID_INPUT` with about how much you take. Never cut a text silently. A request has one price whatever its length: state only a number your price covers.\n\n", strings.Join(texts, ", "), spec.LeastText)
 	}
 	if may := s.TimeInputs(d.Kind); len(may) > 0 {
-		quoted := func(names []string) string { return "`" + strings.Join(names, "`, `") + "`" }
 		first := may[0]
 		if slices.Contains(may, "duration_s") {
 			first = "duration_s"
 		}
-		fmt.Fprintf(&b, "**Say how long it takes** (Tool Spec 1.19): `\"batiyao/time\": {\"fixed_s\": <seconds>, \"per\": {\"%s\": <seconds>}}` in the tool's `_meta`. `per` may name %s. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.", first, quoted(may))
+		fmt.Fprintf(&b, "**Say how long it takes** (Tool Spec 1.19): `\"batiyao/time\": {\"fixed_s\": <seconds>, \"per\": {\"%s\": <seconds>}}` in the tool's `_meta`. `per` may name %s. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.", first, perUnits(s, d.Kind, may))
 		switch d.Kind {
 		case "video.speak":
 			b.WriteString(" Name `duration_s` for the seconds each second of finished video takes: left out, it counts as long as what is said (two speakers in turn: both added up; together: the longer one).")
@@ -213,7 +212,7 @@ func render(s *spec.Spec, d *spec.KindDoc) string {
 			b.WriteString(" Name `duration_s` for the seconds each second of finished video takes: left out, it counts as long as the video, at most 15.")
 		}
 		if files := s.LengthInputs(d.Kind); len(files) > 0 {
-			fmt.Fprintf(&b, " If it takes only so long a sound or video (`%s`), say the most in seconds, by the input's name: `\"batiyao/longest_s\": {\"%s\": 30}`. Batiyao sends nothing longer.", strings.Join(files, "`, `"), strings.Join(files, "\": 30, \""))
+			fmt.Fprintf(&b, " If it takes only so long a sound or video (`%s`), say the most in seconds, by the input's name: `\"batiyao/longest_s\": {\"%s\": 30}` (5 or more). Batiyao sends nothing longer, but up to half a second over counts as fitting: take it.", strings.Join(files, "`, `"), strings.Join(files, "\": 30, \""))
 		}
 		b.WriteString(" How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).\n\n")
 	} else {
@@ -269,6 +268,16 @@ func exampleCall(d *spec.KindDoc) string {
 	call := map[string]any{"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": map[string]any{"name": "<your tool>", "arguments": args}}
 	out, _ := json.MarshalIndent(call, "", "  ")
 	return string(out)
+}
+
+// perUnits is each input a tool's time may name, with what one unit of it
+// is: `text` (for each 1,000 characters).
+func perUnits(s *spec.Spec, kind string, names []string) string {
+	each := make([]string, len(names))
+	for i, n := range names {
+		each[i] = fmt.Sprintf("`%s` (for each %s)", n, s.TimeUnit(kind, n))
+	}
+	return strings.Join(each, ", ")
 }
 
 func inline(x any) {

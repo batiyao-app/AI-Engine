@@ -136,7 +136,7 @@ func ownSample(name, mime string) (file, fileMime string, ok bool) {
 	if name == "" || strings.ContainsAny(name, "/\\") {
 		return "", "", false
 	}
-	fileMime = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4"}[strings.ToLower(path.Ext(name))]
+	fileMime = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav"}[strings.ToLower(path.Ext(name))]
 	family := func(m string) string { f, _, _ := strings.Cut(m, "/"); return f }
 	if fileMime == "" || family(fileMime) != family(mime) {
 		return "", "", false
