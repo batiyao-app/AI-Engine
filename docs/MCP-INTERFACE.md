@@ -1047,8 +1047,9 @@ standard sample because of its language, say which it knows with
 `batiyao/languages`; otherwise fix it. The engine then runs
 in the background and passes Batiyao's calls to your server.
 
-To build a server with an AI coding assistant, give it this page and the
-capability pages you want to offer.
+To build a server with an AI coding assistant, give it the skill
+[batiyao-engine-mcp](../skills/batiyao-engine-mcp/SKILL.md): it takes the
+assistant from choosing a capability to a server that passes `selftest`.
 
 ### Getting paid
 

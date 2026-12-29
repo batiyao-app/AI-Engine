@@ -27,6 +27,10 @@ batiyao-engine selftest -- python my_server.py    # shows exactly what Batiyao w
 batiyao-engine add -- python my_server.py         # or: batiyao-engine add http://127.0.0.1:9100/mcp
 ```
 
+With an AI coding assistant, give it the skill
+[`batiyao-engine-mcp`](skills/batiyao-engine-mcp/SKILL.md) and say which model
+you want to offer.
+
 Small servers to start from are in [`examples/`](examples/). The engine also
 has adapters of its own, for ComfyUI among others, so some models need no
 server.
