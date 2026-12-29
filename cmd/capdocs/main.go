@@ -41,7 +41,7 @@ var notes = map[string]string{
 	"music.restyle":    "Re-perform the person's `track` in the style `prompt` describes (a cover). `strength` near 0.3 is a big change, 0.8 subtle. Keep its words unless `lyrics` replaces them. Return one MP3.",
 	"music.repaint":    "Remake only the stretch from `start_s` to `end_s` (3 to 90 seconds) of the person's `track`; everything else stays identical. Return the whole song as one MP3.",
 	"music.layer":      "Add one new `part` to the person's `track`, sounding as `prompt` says; `lyrics` only for a vocal part. Return the mixed song as one MP3.",
-	"music.accompany":  "Build a band of `instruments` around the person's single part (an a-cappella vocal, a guitar) in the style `prompt` says. Return the whole song as one MP3: the band with the person's part in it, never the band alone.",
+	"music.accompany":  "Build a band of `instruments` around the person's single part (an a-cappella vocal, a guitar) in the style `prompt` says. Return the whole song as one MP3: the band with the person's part in it, never the band alone.\n\n**A second sound for the band** (Tool Spec 1.22): `reference`, with what it is for in `reference_use`.\n- **`melody`**, often a hum: the band plays its tune, on the instruments. People hum in any key and at any speed, and not quite in tune: play the tune they mean.\n- **`style`**, a piece of music: the band sounds like it, and plays neither its tune nor its words.\n- **`track` leads.** The person's own part decides the key, the speed and the length of the song, and the reference is fitted to it. The result is still the whole song with their part in it.\n- **`prompt` and `instruments` still count**, with both uses. Where the words and the reference disagree, follow the words.\n- **Never copy a voice** heard in the reference. A copied voice is `audio.voice`, where the person confirms that they may use it.\n- **A reference has at least 3 seconds.** A tool that needs more repeats it, or answers `INVALID_INPUT` with a sentence that says how much it needs. One in which you hear no tune (`melody`) or no music (`style`) is `INVALID_INPUT` too, with a sentence the person can act on: never make a band that ignores it. The most you take goes in `batiyao/longest_s`.",
 	"template.render":  "Draw `layout` exactly as Batiyao's apps do ([Drawing a layout](https://github.com/batiyao-app/AI-Engine/blob/main/spec/README.md#drawing-a-layout)), with the `files` and `fonts` it names, the person's `slots` and any `steps` results. `output` `video`: one MP4 of the canvas's size, `fps` and `duration_ms`, with the music (see the video requirements in MCP-INTERFACE.md, section 4). `output` `picture`: one JPEG or PNG of the canvas's size, the picture version. A slot left out is missing: draw its layer as `when_missing` says. Shape words with the font (HarfBuzz, as libass does), so Devanagari and Myanmar come out right. Batiyao charges the person a fixed render fee for this kind, whatever your tool's price, and pays it to the machine that renders. Answer `INVALID_INPUT` for a file or font you can't read. A reference renderer is in examples/render-mcp.",
 }
 
@@ -122,6 +122,12 @@ func render(s *spec.Spec, d *spec.KindDoc) string {
 			names[i] = "`" + n + "`"
 		}
 		fmt.Fprintf(&b, "**Optional inputs:** %s (marked `\"x-batiyao-optional\": true`). Leave one out of your `inputSchema` if your model can't do it; Batiyao sends it only to tools that list it, and the example below shows them all.\n\n", strings.Join(names, ", "))
+		for _, n := range d.OptionalInputs {
+			// Once for each pair, at the first of the two.
+			if with := s.Partners(d.Kind, n); len(with) > 0 && n < with[0] {
+				fmt.Fprintf(&b, "**They come together:** Batiyao sends `%s` only with `%s`, and never one alone. List both or neither: a tool that lists only one gets neither. (That is what `dependentRequired` says; your own `inputSchema` may leave that part out.)\n\n", n, strings.Join(with, "`, `"))
+			}
+		}
 		var lists []string
 		var sch struct {
 			Properties map[string]struct {
@@ -170,6 +176,9 @@ func render(s *spec.Spec, d *spec.KindDoc) string {
 		p, frame := narrow.Properties["frame"]
 		frame = frame && p.Narrowable
 		since := "Tool Spec 1.8"
+		if _, ok := narrow.Properties["reference_use"]; ok {
+			since = "Tool Spec 1.22"
+		}
 		if frame {
 			since += "; `frame` 1.16"
 		}

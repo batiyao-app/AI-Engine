@@ -167,7 +167,7 @@ func TestTimeInputs(t *testing.T) {
 		"image.generate":   "count prompt",
 		"video.speak":      "audio duration_s prompt second_audio",
 		"audio.separate":   "audio stems",
-		"music.accompany":  "instruments lyrics prompt track",
+		"music.accompany":  "instruments lyrics prompt reference track",
 		"music.repaint":    "lyrics prompt track",
 		"text.generate":    "prompt",
 		"text.transform":   "files instruction text",

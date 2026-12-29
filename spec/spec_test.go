@@ -169,12 +169,12 @@ func TestOptionalInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Version != Version || Version != "1.21" {
-		t.Fatalf("spec %s, package %s; want 1.21", s.Version, Version)
+	if s.Version != Version || Version != "1.22" {
+		t.Fatalf("spec %s, package %s; want 1.22", s.Version, Version)
 	}
 	for _, k := range s.Kinds() {
 		got := strings.Join(s.OptionalInputs(k.Kind), ",")
-		want := map[string]string{"video.animate": "end_image", "video.generate": "reference_images", "video.recast": "who", "audio.voice": "sample_text", "template": "model"}[k.Kind]
+		want := map[string]string{"video.animate": "end_image", "video.generate": "reference_images", "video.recast": "who", "audio.voice": "sample_text", "music.accompany": "reference,reference_use", "template": "model"}[k.Kind]
 		if got != want {
 			t.Errorf("%s: optional inputs %q, want %q", k.Kind, got, want)
 		}

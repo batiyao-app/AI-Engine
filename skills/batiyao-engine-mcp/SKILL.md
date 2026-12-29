@@ -49,7 +49,7 @@ If the model can do less, or takes more text, change only this, in the saved sch
 
 | The model | Change |
 |---|---|
-| doesn't do an input marked `"x-batiyao-optional": true` | take that input out |
+| doesn't do an input marked `"x-batiyao-optional": true` | take that input out, and every input that `dependentRequired` names with it: those come only together |
 | takes fewer items of an optional list | give the list a lower `maxItems` |
 | does only some values of an input marked `"x-batiyao-narrowable": true` | leave only those in its `enum`, and always the input's `default`: a request that leaves the input out means that one |
 | reads less or more text in an input marked `x-batiyao-longest` | set its `maxLength`: 100 or more, up to that number |
@@ -63,7 +63,7 @@ In the tool's `_meta`:
 | Key | Write |
 |---|---|
 | `batiyao/kind` | the kind, such as `image.generate` |
-| `batiyao/model` | the real model and version, in lowercase letters, digits and `. : / -`, such as `flux-2-klein-9b`. For a provider, start with its name: `openai/gpt-5.5`. Never "batiyao" or a model it isn't |
+| `batiyao/model` | what answers, in lowercase letters, digits and `. : / -`: the real name and version of a model somebody else made, such as `flux-2-klein-9b`, or a name and version of the person's own for a model they trained or several they joined into one tool, such as `my-song-1`. For a provider, start with its name: `openai/gpt-5.5`. Never "batiyao", or a name that makes people think of a model or company that isn't in it |
 | `batiyao/host` | `local`, `remote` or `external:<provider>`. It must be true: people see it |
 | `batiyao/time` | how many seconds it usually takes, such as `{"fixed_s": 4, "per": {"count": 9}}`: 4, and 9 more for each picture. The kind's page says which inputs `per` may name. A unit is one second of `duration_s` or of a sound or video, 1,000 characters of a text, or one item. Guess now and measure when it works (section 6). A job is stopped 5 minutes after this time, or after 15 minutes if you leave it out |
 | `batiyao/languages` | only for words spoken, heard, answered or sung: the languages in the model's own documentation, such as `["hi", "en"]`. Leave it out if the documentation doesn't say |

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"path"
 	"sort"
@@ -71,12 +72,16 @@ func (s *Spec) sampleFor(kind, lang string, takes []string, limits map[string]in
 			delete(inputs, o)
 		}
 	}
+	for _, o := range s.alone(kind, takes) {
+		delete(inputs, o)
+	}
 	for name, n := range limits {
 		if items, ok := inputs[name].([]any); ok && len(items) > n {
 			inputs[name] = items[:n]
 		}
 	}
 	fitChoices(inputs, choices)
+	suitReference(inputs)
 	inLanguage(kind, inputs, lang)
 	return inlineArgs(inputs)
 }
@@ -145,6 +150,24 @@ func ownSample(name, mime string) (file, fileMime string, ok bool) {
 		return "", "", false
 	}
 	return name, fileMime, true
+}
+
+// referenceSounds are what a self-test sends as music.accompany's
+// reference, by what it is for: a hum for its tune, a short piece for its
+// style (since 1.22).
+var referenceSounds = map[string]string{"melody": "hum.m4a", "style": "band.m4a"}
+
+// suitReference puts in inputs the reference that suits its reference_use.
+func suitReference(inputs map[string]any) {
+	use, _ := inputs["reference_use"].(string)
+	was, ok := inputs["reference"].(map[string]any)
+	name := referenceSounds[use]
+	if !ok || name == "" {
+		return
+	}
+	now := maps.Clone(was)
+	now["name"], now["mime_type"] = name, "audio/mp4"
+	inputs["reference"] = now
 }
 
 // inlineArgs turns sample inputs into the MCP arguments a tool receives:

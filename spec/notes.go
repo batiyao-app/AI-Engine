@@ -22,7 +22,8 @@ const (
 	NoteInputOtherName = "INPUT_OTHER_NAME"
 	NoteInputNotTaken  = "INPUT_NOT_TAKEN"
 	NoteEngineBehind   = "ENGINE_BEHIND"
-	NoteMetaNotRead    = "META_NOT_READ" // since 1.19
+	NoteMetaNotRead    = "META_NOT_READ"    // since 1.19
+	NoteInputAlone     = "INPUT_INCOMPLETE" // since 1.22
 
 	LevelAct    = "act"    // people aren't getting this tool
 	LevelAdvice = "advice" // probably worth a change
@@ -65,12 +66,15 @@ type ListingNote struct {
 //     one; only the first is listed.
 //   - META_NOT_READ: a listed tool's batiyao/time or batiyao/longest_s
 //     can't be read, with why; the tool is offered without it.
+//   - INPUT_INCOMPLETE: a listed tool lists an optional input without one
+//     it always comes with (music.accompany's reference without
+//     reference_use), so it is sent neither. One note per such input.
 //   - INPUT_OTHER_NAME: no listed tool of a kind takes one of its optional
 //     inputs, and a tool of that kind has an input under one of the
 //     input's other names. One note per such tool.
 //   - INPUT_NOT_TAKEN: no listed tool of a kind takes one of its optional
 //     inputs, and none has another name for it. One note per kind and
-//     input.
+//     input, and only one for inputs that always come together.
 //   - ENGINE_BEHIND: the engine reads an older Tool Spec than this one.
 //
 // Notes come in that order: per tool as listed, then by kind and input.
@@ -79,6 +83,7 @@ func (s *Spec) ListingNotes(engineSpec string, tools []ListedTool) []ListingNote
 	type km struct{ kind, model string }
 	first := map[km]string{}
 	byKind := map[string][]ListedTool{}
+	said := map[string]bool{} // "<kind> <input>": an INPUT_INCOMPLETE says it is missing
 	for _, t := range tools {
 		if err := s.fits(t); err != nil {
 			problem := strings.TrimSuffix(err.Error(), ".")
@@ -109,6 +114,18 @@ func (s *Spec) ListingNotes(engineSpec string, tools []ListedTool) []ListingNote
 					Text:  fmt.Sprintf("%s's %s can't be read: %s. The tool is offered as if it didn't say %s.", t.Name, m.name, m.err, m.without)})
 			}
 		}
+		takes := s.Takes(t.Kind, t.InputSchema)
+		for _, input := range s.alone(t.Kind, takes) {
+			lacks := s.lacks(t.Kind, takes, input)
+			for _, l := range lacks {
+				said[t.Kind+" "+l] = true
+			}
+			missing := strings.Join(lacks, " and ")
+			out = append(out, ListingNote{Code: NoteInputAlone, Level: LevelAdvice, Kind: t.Kind, Model: t.Model, Tool: t.Name,
+				About: map[string]string{"input": input, "missing": missing},
+				Text: fmt.Sprintf("%s lists %s without %s, and %s sends them only together, so it gets neither. List both, or leave %s out.",
+					t.Name, input, missing, t.Kind, input)})
+		}
 	}
 	kinds := make([]string, 0, len(byKind))
 	for k := range byKind {
@@ -126,7 +143,7 @@ func (s *Spec) ListingNotes(engineSpec string, tools []ListedTool) []ListingNote
 					taken = taken || got == input
 				}
 			}
-			if taken {
+			if taken || said[kind+" "+input] {
 				continue
 			}
 			found := false
@@ -141,11 +158,15 @@ func (s *Spec) ListingNotes(engineSpec string, tools []ListedTool) []ListingNote
 					Text: fmt.Sprintf("%s has an input called %s. If it does what %s's %s does, call it %s: Batiyao sends %s only to tools that list it under that name.",
 						t.Name, name, kind, input, input, input)})
 			}
+			for _, p := range s.partners[kind][input] {
+				found = found || p < input // said there, for both
+			}
 			if !found {
+				both := strings.Join(append([]string{input}, s.partners[kind][input]...), " and ")
 				out = append(out, ListingNote{Code: NoteInputNotTaken, Level: LevelInfo, Kind: kind,
 					About: map[string]string{"input": input},
 					Text: fmt.Sprintf("No %s tool on this machine takes %s. That's fine if your model can't do it; if it can, list %s in the tool's inputSchema and Batiyao can send it.",
-						kind, input, input)})
+						kind, both, both)})
 			}
 		}
 	}

@@ -445,6 +445,66 @@
       },
       "expected_s": 54,
       "limit_s": 408
+    },
+    {
+      "name": "a second sound for the band counts its own seconds",
+      "kind": "music.accompany",
+      "time": {
+        "fixed_s": 60,
+        "per": {
+          "track": 1,
+          "reference": 0.5
+        }
+      },
+      "inputs": {
+        "track": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.m4a",
+          "mime_type": "audio/mp4"
+        },
+        "instruments": [
+          "drums",
+          "bass"
+        ],
+        "prompt": "soft",
+        "reference": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.m4a",
+          "mime_type": "audio/mp4"
+        },
+        "reference_use": "melody"
+      },
+      "lengths": {
+        "track": 30,
+        "reference": 8
+      },
+      "expected_s": 94,
+      "limit_s": 394
+    },
+    {
+      "name": "without a second sound nothing is added for it",
+      "kind": "music.accompany",
+      "time": {
+        "fixed_s": 60,
+        "per": {
+          "track": 1,
+          "reference": 0.5
+        }
+      },
+      "inputs": {
+        "track": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.m4a",
+          "mime_type": "audio/mp4"
+        },
+        "instruments": [
+          "drums",
+          "bass"
+        ],
+        "prompt": "soft"
+      },
+      "lengths": {
+        "track": 30
+      },
+      "expected_s": 90,
+      "limit_s": 390
     }
   ]
 }

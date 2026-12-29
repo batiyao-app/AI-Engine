@@ -37,6 +37,15 @@ The small files `add` and `selftest` send a tool in place of a person's own.
   "A calm adult woman in her thirties with a warm, medium-pitched, clear
   voice; neutral standard English accent; relaxed, unhurried pace; gentle and
   even, as if telling a quiet story."
+- `hum.m4a` and `band.m4a` (since Tool Spec 1.22), for `music.accompany`'s
+  `reference`: a hum when it is for its tune, a short piece when it is for its
+  style. **Nobody sings or plays in them:** a small program computed both from
+  sine waves, plucked-string models and noise, with no recording and no AI
+  model, and the tunes were invented for it. AAC, mono, 44.1 kHz.
+  - `hum.m4a` (4.6 s): one line at 100 beats a minute, in D major: D4, F♯4,
+    A4, B4, A4, F♯4, E4, D4, for 1, ½, ½, 1, 1, ½, ½ and 2 beats.
+  - `band.m4a` (4.7 s): two bars at 104 beats a minute, A minor then F major:
+    drums, bass and a plucked guitar.
 
 A sample request gets a file here when one of its files names it (`"name":
 "walk.mp4"`); otherwise it gets the test pattern or tone of its type.

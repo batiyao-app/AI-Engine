@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -18,8 +19,9 @@ type Case struct {
 }
 
 // Cases are the calls a self-test makes to a tool: the kind's sample with
-// every combination the tool claims. Each optional input it takes alone,
-// all of them together, and none; each list of files at one item and at
+// every combination the tool claims. Each optional input it takes alone
+// (with those it always comes with, since 1.22), all of them together, and
+// none; each list of files at one item and at
 // the tool's limit (the spec's maximum when the tool states none); and
 // each frame where the kind has one; with no optional inputs, each value
 // the tool takes of a narrowable input (Tool Spec 1.8: duration_s 15,
@@ -38,17 +40,12 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 		return nil, err
 	}
 	fitChoices(sample, s.Choices(kind, toolSchema))
+	suitReference(sample)
 	english := maps.Clone(sample)
 	inLanguage(kind, sample, lang)
 	takes := s.Takes(kind, toolSchema)
 	limits := s.Limits(kind, toolSchema)
-	optSets := [][]string{nil}
-	for _, t := range takes {
-		optSets = append(optSets, []string{t})
-	}
-	if len(takes) > 1 {
-		optSets = append(optSets, takes)
-	}
+	optSets := s.optionalSets(kind, takes)
 	frames := s.enumOf(kind, "frame")
 	if ch, ok := s.Choices(kind, toolSchema)["frame"]; ok {
 		// A tool that narrows frame (1.16) is tried only with its frames.
@@ -84,7 +81,7 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 					name = append(name, "no optional inputs")
 				}
 				for _, t := range set {
-					name = append(name, "with "+t)
+					name = append(name, s.withInput(kind, t, in[t]))
 				}
 				for _, l := range sortedKeys(counts) {
 					items := in[l].([]any)
@@ -121,9 +118,16 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 		}
 	}
 	// Each value the tool claims of a narrowable input, once, on the sample
-	// with no optional inputs (and the first frame).
+	// with no optional inputs (and the first frame). One that is itself
+	// optional comes with those it always comes with: each reference_use
+	// with a sound that suits it.
 	claimed := s.claimed(kind, toolSchema)
+	alone := s.alone(kind, takes)
 	for _, name := range sortedNames(claimed) {
+		optional := slices.Contains(s.optional[kind], name)
+		if optional && (!slices.Contains(takes, name) || slices.Contains(alone, name)) {
+			continue
+		}
 		for _, v := range claimed[name] {
 			if _, has := sample[name]; !has || hasValue([]any{sample[name]}, v) {
 				continue
@@ -132,11 +136,20 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 			for k, x := range sample {
 				in[k] = x
 			}
+			var label []string
 			for _, o := range s.optional[kind] {
-				delete(in, o)
+				if !optional || (o != name && !slices.Contains(s.partners[kind][name], o)) {
+					delete(in, o)
+				}
 			}
 			in[name] = v
-			label := fmt.Sprintf("%s %v", name, v)
+			suitReference(in)
+			if optional {
+				for _, p := range s.partners[kind][name] {
+					label = append(label, s.withInput(kind, p, in[p]))
+				}
+			}
+			label = append(label, fmt.Sprintf("%s %v", name, v))
 			if len(frames) > 0 && name != "frame" {
 				in["frame"] = frames[0]
 			}
@@ -150,7 +163,7 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 			}
 			if !seen[string(args)] {
 				seen[string(args)] = true
-				out = append(out, Case{Name: label, Arguments: args})
+				out = append(out, Case{Name: strings.Join(label, ", "), Arguments: args})
 			}
 		}
 	}
@@ -194,6 +207,15 @@ func (s *Spec) Cases(kind, lang string, toolSchema json.RawMessage) ([]Case, err
 		return nil, fmt.Errorf("no valid sample call for %s", kind)
 	}
 	return out, nil
+}
+
+// withInput names an optional input in a case: "with end_image", and for one
+// that has values the value too, "reference_use melody".
+func (s *Spec) withInput(kind, name string, v any) string {
+	if _, ok := s.choices[kind][name]; ok {
+		return fmt.Sprintf("%s %v", name, v)
+	}
+	return "with " + name
 }
 
 // sampleLyrics are words to sing, invented for the self-test.

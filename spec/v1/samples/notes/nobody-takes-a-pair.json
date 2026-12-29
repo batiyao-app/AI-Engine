@@ -1,0 +1,99 @@
+{
+  "about": "No tool takes two inputs that always come together: one note for both, about the first.",
+  "notes": [
+    {
+      "about": {
+        "input": "reference"
+      },
+      "code": "INPUT_NOT_TAKEN",
+      "kind": "music.accompany",
+      "level": "info"
+    }
+  ],
+  "tools": [
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "instruments": {
+            "items": {
+              "description": "Added in 1.3. One part (stem) of a song.",
+              "enum": [
+                "vocals",
+                "backing_vocals",
+                "drums",
+                "bass",
+                "guitar",
+                "keyboard",
+                "strings",
+                "synth",
+                "percussion",
+                "brass",
+                "woodwinds",
+                "fx"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "lyrics": {
+            "maxLength": 3000,
+            "type": "string",
+            "x-batiyao-longest": 5000
+          },
+          "prompt": {
+            "description": "The style of the band.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string",
+            "x-batiyao-longest": 5000
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "track": {
+            "additionalProperties": false,
+            "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB.",
+            "properties": {
+              "data": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mime_type": {
+                "enum": [
+                  "audio/mpeg",
+                  "audio/mp4",
+                  "audio/wav"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "mime_type"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "track",
+          "instruments",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "kind": "music.accompany",
+      "model": "my-band-1",
+      "name": "a/band"
+    }
+  ]
+}

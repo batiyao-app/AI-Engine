@@ -161,6 +161,35 @@
         "video": 95
       },
       "too_long": ""
+    },
+    {
+      "name": "the second sound for the band is too long",
+      "kind": "music.accompany",
+      "longest_s": {
+        "track": 240,
+        "reference": 30
+      },
+      "inputs": {
+        "track": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.m4a",
+          "mime_type": "audio/mp4"
+        },
+        "instruments": [
+          "drums",
+          "bass"
+        ],
+        "prompt": "soft",
+        "reference": {
+          "url": "https://api.batiyao.com/api/v1/engine/files/a.m4a",
+          "mime_type": "audio/mp4"
+        },
+        "reference_use": "melody"
+      },
+      "lengths": {
+        "track": 60,
+        "reference": 45
+      },
+      "too_long": "reference"
     }
   ]
 }

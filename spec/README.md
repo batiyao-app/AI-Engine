@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.21, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.22, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -12,14 +12,16 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 
 **Optional inputs** (since 1.4). An input marked `"x-batiyao-optional": true` may be left out of a tool's inputSchema. A tool that lists it takes it; Batiyao sends it only to tools that list it. An optional input is never required. The first is `video.animate`'s `end_image`.
 
+**Inputs that come together** (since 1.22). Some optional inputs are never sent without each other: a kind says so with JSON Schema's `dependentRequired` on its inputs, and a request with one of them alone is refused. A tool lists all of them or none; one that lists only some is still offered, and is sent none of them. `Partners` lists them. The first are `music.accompany`'s `reference` and `reference_use`.
+
 **Other names** (since 1.15). Next to an optional input, `x-batiyao-other-names` lists names tools often give the same thing (`end_image`: `last_image`, `last_frame`, `image_tail`, …; `reference_images`: `references`, `ref_images`, …). Batiyao never treats another name as the input: whether a model really ends on that picture is something only its provider knows. It only tells the provider, as a note (below).
 
-**Listing notes** (since 1.15). `ListingNotes` works out what Batiyao tells a provider about how a machine's tools are listed (PLATFORM_REQUIREMENTS §161, part A), from the tools in its hello, in order, and the Tool Spec version its hello says: `TOOL_NOT_LISTED` (act: the tool doesn't fit its kind, with why, or is a supplier's look, not offered yet), `SAME_MODEL_TWICE` (act: a later tool with an earlier one's kind and model; only the first is listed), `META_NOT_READ` (since 1.19; advice: a listed tool's `batiyao/time` or `batiyao/longest_s` can't be read, with why; the tool is offered without it), `INPUT_OTHER_NAME` (advice: no tool of a kind takes an optional input, and one has it under another name), `INPUT_NOT_TAKEN` (info: no tool of a kind takes an optional input, one note per kind and input; fine if the model can't do it) and `ENGINE_BEHIND` (advice: the engine reads an older Tool Spec; `batiyao-engine update`). Notes are advice only: they never change how a tool is listed or chosen. Batiyao and the engine's `add` and `selftest` run the same function, and [`samples/notes`](v1/samples/notes/) holds machines with the notes each must get.
+**Listing notes** (since 1.15). `ListingNotes` works out what Batiyao tells a provider about how a machine's tools are listed (PLATFORM_REQUIREMENTS §161, part A), from the tools in its hello, in order, and the Tool Spec version its hello says: `TOOL_NOT_LISTED` (act: the tool doesn't fit its kind, with why, or is a supplier's look, not offered yet), `SAME_MODEL_TWICE` (act: a later tool with an earlier one's kind and model; only the first is listed), `META_NOT_READ` (since 1.19; advice: a listed tool's `batiyao/time` or `batiyao/longest_s` can't be read, with why; the tool is offered without it), `INPUT_INCOMPLETE` (since 1.22; advice: a listed tool lists an optional input without one it always comes with, so it is sent neither), `INPUT_OTHER_NAME` (advice: no tool of a kind takes an optional input, and one has it under another name), `INPUT_NOT_TAKEN` (info: no tool of a kind takes an optional input, one note per kind and input, and only one, about the first, for inputs that come together; fine if the model can't do it) and `ENGINE_BEHIND` (advice: the engine reads an older Tool Spec; `batiyao-engine update`). Notes are advice only: they never change how a tool is listed or chosen. Batiyao and the engine's `add` and `selftest` run the same function, and [`samples/notes`](v1/samples/notes/) holds machines with the notes each must get.
 
 - **Which tools count:** the `INPUT_*` notes look only at listed tools (ones that fit their kind, without the second of a same-model pair), and not at `template` tools. A kind with no listed tool gets none.
-- **Another name** matches an input of the tool's own inputSchema that isn't one of the kind's, ignoring case, `_` and `-` (`lastFrame` is `last_frame`). For a kind and input, `INPUT_OTHER_NAME` (one per tool that has another name) comes instead of `INPUT_NOT_TAKEN`, never both.
-- **Order:** the tools' own notes (`TOOL_NOT_LISTED`, `SAME_MODEL_TWICE`, `META_NOT_READ`) in hello order, then kind by kind in name order, each kind's optional inputs in name order (and `INPUT_OTHER_NAME` notes in hello order), and `ENGINE_BEHIND` last. `ENGINE_BEHIND` compares the hello's major.minor with Batiyao's Tool Spec ([`index.json`](v1/index.json)), and Batiyao shows it only when a newer signed engine release exists, so there is something to update to.
-- **A note** is `{code, level, kind, model, tool, about, text}`: `kind`, `model` and `tool` are left out where they don't apply (`INPUT_NOT_TAKEN` is about a kind; `ENGINE_BEHIND` about the machine). `about` is `{"problem"}` for `TOOL_NOT_LISTED`, `{"listed"}` (the tool that is listed) for `SAME_MODEL_TWICE`, `{"meta", "problem"}` for `META_NOT_READ`, `{"input", "found"}` for `INPUT_OTHER_NAME`, `{"input"}` for `INPUT_NOT_TAKEN` and `{"engine", "batiyao"}` for `ENGINE_BEHIND`. `text` is the English sentence; Batiyao may word it differently.
+- **Another name** matches an input of the tool's own inputSchema that isn't one of the kind's, ignoring case, `_` and `-` (`lastFrame` is `last_frame`). For a kind and input, `INPUT_OTHER_NAME` (one per tool that has another name) comes instead of `INPUT_NOT_TAKEN`, never both. An input that an `INPUT_INCOMPLETE` says is missing gets neither.
+- **Order:** the tools' own notes (`TOOL_NOT_LISTED`, `SAME_MODEL_TWICE`, `META_NOT_READ`, `INPUT_INCOMPLETE`) in hello order, then kind by kind in name order, each kind's optional inputs in name order (and `INPUT_OTHER_NAME` notes in hello order), and `ENGINE_BEHIND` last. `ENGINE_BEHIND` compares the hello's major.minor with Batiyao's Tool Spec ([`index.json`](v1/index.json)), and Batiyao shows it only when a newer signed engine release exists, so there is something to update to.
+- **A note** is `{code, level, kind, model, tool, about, text}`: `kind`, `model` and `tool` are left out where they don't apply (`INPUT_NOT_TAKEN` is about a kind; `ENGINE_BEHIND` about the machine). `about` is `{"problem"}` for `TOOL_NOT_LISTED`, `{"listed"}` (the tool that is listed) for `SAME_MODEL_TWICE`, `{"meta", "problem"}` for `META_NOT_READ`, `{"input", "missing"}` for `INPUT_INCOMPLETE`, `{"input", "found"}` for `INPUT_OTHER_NAME`, `{"input"}` for `INPUT_NOT_TAKEN` and `{"engine", "batiyao"}` for `ENGINE_BEHIND`. `text` is the English sentence; Batiyao may word it differently.
 
 **List limits** (since 1.5). A tool may cap an optional list input by giving it a lower `maxItems` in its inputSchema (at least the list's `minItems`, at most the spec's `maxItems`). Batiyao sends it no more items than that. The first is `video.generate`'s `reference_images`.
 
@@ -67,7 +69,7 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 | --- | --- |
 | `duration_s` | 1 second |
 | `count` | 1 |
-| a sound or a video (`audio`, `track`, `video`, …) | 1 second of it |
+| a sound or a video (`audio`, `track`, `reference`, `video`, …) | 1 second of it |
 | a text whose length a tool may state (`prompt`, `lyrics`, `text`, `instruction`) | 1,000 characters (900 are 0.9) |
 | a list (`images`, `reference_images`, `files`, `stems`, `instruments`) | 1 item |
 
@@ -415,6 +417,11 @@ Returns: 1 file (audio/mpeg), the mixed song.
 ### music.accompany
 
 Since 1.3. Build a band around a single part of the person's (an a-cappella vocal, a guitar).
+- **A second sound** (since 1.22): `reference`, a hum or a piece of music for the band to use, always with `reference_use`. `melody`: the band plays its tune, on the instruments. `style`: the band sounds like it, without its tune and without its words.
+- **`track` leads:** it decides the key, the speed and the length, and the reference is fitted to it. `prompt` and `instruments` count as without one; where the words and the reference disagree, the words count. A voice heard in the reference is never copied.
+- **Length:** at least 3 seconds (`LeastReference`); Batiyao sends none shorter. A tool that needs more repeats it, or answers `INVALID_INPUT` with a sentence that says how much it needs. The longest is the tool's own `batiyao/longest_s`.
+- **Trying it:** `add` and `selftest` send `hum.m4a` for `melody` and `band.m4a` for `style` (4.6 and 4.7 seconds), from engine 0.31.0 on. Both were computed, as [`v1/samples/media/README.md`](v1/samples/media/README.md) says.
+- **Engine 0.30.0** already takes a tool that lists the two, and passes them on to it unchanged. Only its `add` and `selftest` don't know them, and never send them. A tool in an AI plugin gets them from engine 0.31.0 on.
 
 | Input | Required | Accepts |
 | --- | --- | --- |
@@ -423,6 +430,8 @@ Since 1.3. Build a band around a single part of the person's (an a-cappella voca
 | `prompt` | yes | text, usually up to 2,000 characters: the style of the band |
 | `lyrics` | no | text, usually up to 3,000 characters |
 | `seed` | no | whole number |
+| `reference` | no, optional for tools (1.22) | audio file, at least 3 seconds: a second sound for the band to use. Only with `reference_use` |
+| `reference_use` | no, optional for tools (1.22) | `melody` or `style`: what `reference` is for. Only with `reference`. A tool that can do one of them lists only that one in its `enum` |
 
 Returns: 1 file (audio/mpeg), the whole song: the band with the person's part in it.
 

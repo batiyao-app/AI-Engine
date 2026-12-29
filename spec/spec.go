@@ -48,8 +48,11 @@ import (
 // 1.20 lets a tool say it knows any language (["*"] in its _meta
 // batiyao/languages) and says what that list is about: Languages; 1.21
 // lets audio.voice take a voice from a recording the person made or
-// attached, with an optional sample_text, the words spoken in it.
-const Version = "1.21"
+// attached, with an optional sample_text, the words spoken in it; 1.22
+// lets music.accompany take a second sound for the band to use, reference,
+// with what it is for, reference_use: two optional inputs that always come
+// together (dependentRequired: Partners).
+const Version = "1.22"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
@@ -82,6 +85,7 @@ type Spec struct {
 	kinds    map[string]Kind
 	optional map[string][]string             // kind: its optional inputs, sorted
 	others   map[string]map[string][]string  // kind: an optional input's other names
+	partners map[string]map[string][]string  // kind: the optional inputs another is never sent without
 	lists    map[string]map[string]list      // kind: its list inputs and bounds
 	texts    map[string]map[string]text      // kind: its text inputs whose length a tool states
 	times    map[string]map[string]timeInput // kind: the inputs a tool's time may name
@@ -132,7 +136,7 @@ func Load() (*Spec, error) {
 	if err := json.Unmarshal(raw, &index); err != nil {
 		return nil, err
 	}
-	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, lists: map[string]map[string]list{}, texts: map[string]map[string]text{}, times: map[string]map[string]timeInput{}, choices: map[string]map[string][]any{}, defaults: map[string]map[string]any{}, request: map[string]*jsonschema.Schema{}}
+	s := &Spec{Version: index.Spec, kinds: map[string]Kind{}, optional: map[string][]string{}, others: map[string]map[string][]string{}, partners: map[string]map[string][]string{}, lists: map[string]map[string]list{}, texts: map[string]map[string]text{}, times: map[string]map[string]timeInput{}, choices: map[string]map[string][]any{}, defaults: map[string]map[string]any{}, request: map[string]*jsonschema.Schema{}}
 	for _, k := range index.Kinds {
 		sch, err := c.Compile(Base + k.Schema)
 		if err != nil {
@@ -140,6 +144,9 @@ func Load() (*Spec, error) {
 		}
 		s.kinds[k.Kind], s.request[k.Kind] = k, sch
 		if s.optional[k.Kind], s.others[k.Kind], err = optionalInputs(k.Schema); err != nil {
+			return nil, fmt.Errorf("%s: %w", k.Kind, err)
+		}
+		if s.partners[k.Kind], err = partnerInputs(k.Schema, s.optional[k.Kind]); err != nil {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 		if s.lists[k.Kind], err = listInputs(k.Schema); err != nil {

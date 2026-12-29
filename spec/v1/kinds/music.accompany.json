@@ -40,6 +40,14 @@
         "instruments",
         "prompt"
       ],
+      "dependentRequired": {
+        "reference": [
+          "reference_use"
+        ],
+        "reference_use": [
+          "reference"
+        ]
+      },
       "properties": {
         "track": {
           "$ref": "../common.json#/$defs/AudioRef"
@@ -65,6 +73,31 @@
         },
         "seed": {
           "$ref": "../common.json#/$defs/Seed"
+        },
+        "reference": {
+          "$ref": "../common.json#/$defs/AudioRef",
+          "x-batiyao-optional": true,
+          "x-batiyao-other-names": [
+            "second_audio",
+            "second_track",
+            "reference_audio",
+            "reference_track",
+            "ref_audio",
+            "melody_audio",
+            "style_audio",
+            "hum"
+          ],
+          "description": "Since 1.22. A second sound for the band to use, at least 3 seconds: a hum whose tune it plays, or a piece of music whose style it takes (reference_use). It is fitted to the key, the speed and the length of track. A voice heard in it is never copied. Optional for tools: a tool lists it in its inputSchema, always together with reference_use, only if it takes it."
+        },
+        "reference_use": {
+          "type": "string",
+          "enum": [
+            "melody",
+            "style"
+          ],
+          "x-batiyao-optional": true,
+          "x-batiyao-narrowable": true,
+          "description": "Since 1.22. What reference is for. melody: the band plays its tune. style: the band sounds like it, without its tune and without its words. Always sent with reference, never without it. A tool that can do only one of the two lists only that one."
         },
         "model": {
           "$ref": "../common.json#/$defs/ModelChoice"

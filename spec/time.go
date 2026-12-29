@@ -29,6 +29,9 @@ const (
 	// LeastLength is the smallest batiyao/longest_s, in seconds: every
 	// sample a self-test sends is shorter.
 	LeastLength = 5
+	// LeastReference is the shortest music.accompany's reference may be, in
+	// seconds (since 1.22): Batiyao sends none shorter.
+	LeastReference = 3
 	// LengthSlack is how much longer than a tool's longest_s a file may be,
 	// in seconds, and still count as fitting: a sound cut at 30 s comes out
 	// at 30.04.
@@ -369,7 +372,7 @@ func LimitSeconds(stated, corrected float64) int {
 
 // sampleLengths are the seconds of the sounds and videos in
 // v1/samples/media.
-var sampleLengths = map[string]float64{"sound.mp3": 3.03, "sound.m4a": 3, "sound.wav": 3, "clip.mp4": 2, "walk.mp4": 2.5, "voice.m4a": 4.84}
+var sampleLengths = map[string]float64{"sound.mp3": 3.03, "sound.m4a": 3, "sound.wav": 3, "clip.mp4": 2, "walk.mp4": 2.5, "voice.m4a": 4.84, "hum.m4a": 4.6, "band.m4a": 4.7}
 
 // SampleLengths are the seconds of each sound and video a self-test's call
 // carries, by input.

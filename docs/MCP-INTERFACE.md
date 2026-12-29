@@ -349,10 +349,19 @@ its `_meta`:
 
 - `batiyao/kind` is one of the capabilities in [capabilities/](capabilities/README.md).
   Tools without it are ignored, so your server can offer other tools too.
-- `batiyao/model` names your model: lowercase letters, digits, `.`, `:`,
-  `/` and `-`, 2 to 80 characters. Use the real model name with its version
-  (`flux-2-klein-9b`), never "batiyao" or another company's name for
-  something it isn't. People choose by it, and Batiyao keeps a measured
+- `batiyao/model` says what answers: lowercase letters, digits, `.`, `:`,
+  `/` and `-`, 2 to 80 characters.
+  - One model made by somebody else keeps its real name and version
+    (`flux-2-klein-9b`), also when your code prepares its input or finishes
+    its output.
+  - A model you trained, or several models you joined into one tool, gets a
+    name and version of your own, such as `my-song-1`. Raise the version when
+    you change what is in it. If one of them runs somewhere else,
+    `batiyao/host` (below) says so.
+  - Never use "batiyao", or a name that makes people think of a model or
+    company that isn't in it.
+
+  People choose by it, and Batiyao keeps a measured
   record (response time, success rate) per model per supplier. Two tools may
   serve the same kind with different models. (The engine still accepts the
   capitals and `_` that earlier tools used. A template tool's tag is its
@@ -460,6 +469,10 @@ its `_meta`:
   kind has one) lists only those in the input's `enum`, such as
   `"enum": [5]` for a model that makes 5-second clips; Batiyao sends it only
   requests with one of them, and finds another tool for the rest.
+  Some optional inputs come only together (Tool Spec 1.22): a kind says so
+  with `dependentRequired`, as music.accompany does for `reference` and
+  `reference_use`. List both or neither. A tool that lists one of them is
+  offered, but gets neither, and `add` and `selftest` say so.
   A tool that takes less or more text than usual says so in the input's
   `maxLength` (Tool Spec 1.18), such as `"lyrics": {"type": "string",
   "maxLength": 5000}`. Batiyao sends it no more than that, and people see
@@ -582,7 +595,7 @@ arrive inline**, never as links:
 
 They are already prepared on the person's device (location removed,
 re-encoded), at most 100 MB each, so one call can carry several hundred
-megabytes (music.accompany takes up to 8 files). Each engine says the
+megabytes (image.edit takes up to 4 pictures). Each engine says the
 largest call it will take, and Batiyao sends a call only to an engine whose
 limit it fits (section 7). Your server needs no internet access and never
 sees Batiyao's links or who the person is.
@@ -806,8 +819,10 @@ These rules are part of [Batiyao's Terms](https://batiyao.com/terms#ai-engine) (
   allowed; a data centre machine may take one per data centre GPU. A machine
   with any `remote` or `external` tool takes one at a time, since Batiyao
   can't see that hardware.
-- **Be honest about the model.** `batiyao/model` must be what runs; for an
-  external provider, name it: `openai/gpt-5.5`.
+- **Be honest about the model.** `batiyao/model` says what really answers,
+  by the rule in section 2: the real name of a model somebody else made, a
+  name of your own for one you trained or joined together. For an external
+  provider, name it: `openai/gpt-5.5`.
 - **Your agreements are yours.** Using a provider or a hosted service is
   under your own account and terms with it. Only offer what those terms let
   you offer to other people.
@@ -843,8 +858,9 @@ batiyao-engine list                                      # your tools, and where
 what Batiyao will send. It checks a server the way `add` does, without
 enrolling it, then calls each tool with the capability's sample call, and
 once more for each of these it claims:
-- with no optional inputs, with each one alone, and with all of them (not
-  every pair). Optional here means marked `x-batiyao-optional`; an input
+- with no optional inputs, with each one alone (and with the one it always
+  comes with, such as music.accompany's `reference` and `reference_use`), and
+  with all of them (not every pair). Optional here means marked `x-batiyao-optional`; an input
   that merely isn't required (a song's `bpm`, speech's `speed`, another
   voice or language) isn't tried, so try those yourself;
 - each list of files at one item and at its `maxItems`;
@@ -867,9 +883,15 @@ once more for each of these it claims:
   later; an earlier engine sends a tone and no words). It sends exactly the
   right words, so try wrong ones yourself: the tool may not fail on them.
 
+- `music.accompany` with a second sound, once for each `reference_use` the
+  tool lists: a hum for `melody`, a short piece of music for `style` (Tool
+  Spec 1.22, engine 0.31.0 and later; an earlier engine takes the tool and
+  never tries it). They are 4.6 and 4.7 seconds long, and a real one may be
+  as short as 3. Try a hum in another key than the singing yourself.
+
 It checks files, it doesn't listen. It can't tell that a tool read
-`sample_text` aloud, that a voice is another one, or that nothing is said at
-all. Play what your tool made, with and without each input.
+`sample_text` aloud, that a voice is another one, that nothing is said at
+all, or that a band doesn't play the tune in `reference`. Play what your tool made, with and without each input.
 
 Each answer is checked the way Batiyao checks results, and against what
 section 4 expects, and it exits non-zero with the reason when one fails.
@@ -897,7 +919,8 @@ out with the same code Batiyao uses:
   really differ). A template tool whose card has a `sentence` is a look,
   and isn't listed until Batiyao offers looks from suppliers;
 - **advice:** no tool of a kind takes an optional input, but one has an
-  input under another name for it (`last_image` for `end_image`);
+  input under another name for it (`last_image` for `end_image`); or a tool
+  lists one of two inputs that always come together, so it gets neither;
 - **info:** no tool of a kind takes an optional input. That is fine if your
   model can't do it.
 

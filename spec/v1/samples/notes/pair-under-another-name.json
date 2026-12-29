@@ -1,0 +1,140 @@
+{
+  "about": "A tool has the second sound under another name: that note, and nothing about reference_use.",
+  "notes": [
+    {
+      "about": {
+        "found": "reference_audio",
+        "input": "reference"
+      },
+      "code": "INPUT_OTHER_NAME",
+      "kind": "music.accompany",
+      "level": "advice",
+      "model": "my-band-1",
+      "tool": "a/band"
+    }
+  ],
+  "tools": [
+    {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "instruments": {
+            "items": {
+              "description": "Added in 1.3. One part (stem) of a song.",
+              "enum": [
+                "vocals",
+                "backing_vocals",
+                "drums",
+                "bass",
+                "guitar",
+                "keyboard",
+                "strings",
+                "synth",
+                "percussion",
+                "brass",
+                "woodwinds",
+                "fx"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "lyrics": {
+            "maxLength": 3000,
+            "type": "string",
+            "x-batiyao-longest": 5000
+          },
+          "prompt": {
+            "description": "The style of the band.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string",
+            "x-batiyao-longest": 5000
+          },
+          "reference_audio": {
+            "additionalProperties": false,
+            "description": "Since 1.22. A second sound for the band to use, at least 3 seconds: a hum whose tune it plays, or a piece of music whose style it takes (reference_use). It is fitted to the key, the speed and the length of track. A voice heard in it is never copied. Optional for tools: a tool lists it in its inputSchema, always together with reference_use, only if it takes it.",
+            "properties": {
+              "data": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mime_type": {
+                "enum": [
+                  "audio/mpeg",
+                  "audio/mp4",
+                  "audio/wav"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "mime_type"
+            ],
+            "type": "object",
+            "x-batiyao-optional": true,
+            "x-batiyao-other-names": [
+              "second_audio",
+              "second_track",
+              "reference_audio",
+              "reference_track",
+              "ref_audio",
+              "melody_audio",
+              "style_audio",
+              "hum"
+            ]
+          },
+          "seed": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "track": {
+            "additionalProperties": false,
+            "description": "A file the person gave, inline. Already prepared on their device (location removed, re-encoded). At most 100 MB.",
+            "properties": {
+              "data": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mime_type": {
+                "enum": [
+                  "audio/mpeg",
+                  "audio/mp4",
+                  "audio/wav"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "mime_type"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "track",
+          "instruments",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "kind": "music.accompany",
+      "model": "my-band-1",
+      "name": "a/band"
+    }
+  ]
+}

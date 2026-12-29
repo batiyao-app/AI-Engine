@@ -457,3 +457,50 @@ func TestLimits(t *testing.T) {
 		t.Errorf("%+v", limits())
 	}
 }
+
+// Tool Spec 1.22: music.accompany's second sound. A plugin's tool that does
+// only the tune says so in reference_use's enum, as any tool does.
+func TestSecondSound(t *testing.T) {
+	const sound = `{"type":"string","contentEncoding":"base64","description":"An MP3, M4A or WAV, at most 8 MB."}`
+	band := func(more string) *Tool {
+		t.Helper()
+		m, err := ParseManifest(withTools(tool("play_band", "music.accompany", `{"prompt":{"type":"string"},"track":`+sound+`,"instruments":{"type":"array","items":{"type":"string"}}`+more+`}`)), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Tool("play_band")
+	}
+	s, _ := spec.Load()
+	asked := func(use string) json.RawMessage {
+		b, _ := json.Marshal(map[string]any{"prompt": "soft", "instruments": []string{"drums"}, "track": map[string]any{"data": "AAAA", "mime_type": "audio/mp4"},
+			"reference": map[string]any{"data": "BBBB", "mime_type": "audio/mp4", "name": "hum.m4a"}, "reference_use": use})
+		return b
+	}
+	tune := band(`,"reference":` + sound + `,"reference_use":{"type":"string","enum":["melody"]}`)
+	if got := fmt.Sprint(s.Takes("music.accompany", tune.serves), s.Choices("music.accompany", tune.serves)); got != "[reference reference_use] map[reference_use:[melody]]" {
+		t.Error(got)
+	}
+	args, err := tune.arguments(asked("melody"), 8<<20)
+	if err != nil || args["reference"] != "BBBB" || args["reference_use"] != "melody" || args["track"] != "AAAA" {
+		t.Errorf("%v, %v", args, err)
+	}
+	var no *refusal
+	if _, err := tune.arguments(asked("style"), 8<<20); !errors.As(err, &no) || no.code != "INVALID_INPUT" {
+		t.Errorf("a use it doesn't list: %v", err)
+	}
+	// One that lists neither is offered without them, and never leaves a
+	// second sound out in silence.
+	plain := band("")
+	if got := s.Takes("music.accompany", plain.serves); len(got) != 0 {
+		t.Error(got)
+	}
+	if _, err := plain.arguments(asked("melody"), 8<<20); !errors.As(err, &no) || no.code != "UNSUPPORTED" {
+		t.Errorf("a second sound to a tool without one: %v", err)
+	}
+	// One that lists only one of the two stays a tool, and gets a note.
+	one := band(`,"reference":` + sound)
+	notes := s.ListingNotes("", []spec.ListedTool{{Name: "p/play_band", Kind: "music.accompany", Model: "acme/one", InputSchema: one.serves}})
+	if len(notes) != 1 || notes[0].Code != spec.NoteInputAlone {
+		t.Errorf("%+v", notes)
+	}
+}
