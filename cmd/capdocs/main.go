@@ -23,7 +23,7 @@ import (
 // is, and the rules that apply.
 var notes = map[string]string{
 	"text.generate":    "Write text from the prompt. Answer in the prompt's language unless `language` says otherwise. Return only the answer: no thinking, no preamble. Respect `max_tokens`.",
-	"text.transform":   "Change the given `text` as `instruction` says (rewrite, translate, summarise, fix). Keep the meaning and any names. `files` (documents or pictures) are context to read.",
+	"text.transform":   "Change the given `text` as `instruction` says (rewrite, translate, summarise, fix). Keep the meaning and any names. `files` (documents or pictures) are context to read; answer `UNSUPPORTED` for a sort your model can't read, and `TOO_LARGE` for a document with more in it than it reads.",
 	"image.generate":   "Draw `count` pictures (1 to 4) at `aspect_ratio`. Return them as PNG or JPEG, about a megapixel or more. `seed` must make the same picture again. `negative_prompt` and `style` are hints you may follow.",
 	"image.edit":       "Change the person's picture(s) as `prompt` says. `images[0]` is the one to change; the others are references (\"picture 2\"...). `operation`: `change` (default), `restyle`, `extend`, `upscale`, `remove_background` (return a PNG with transparency). Keep the framing unless asked. Edits of real people pass Batiyao's moderation before anyone sees them. Answer `UNSUPPORTED` for an operation or `mask` you don't do.",
 	"video.generate":   "Make a `duration_s` second video (5, 10 or 15) at `aspect_ratio` from the prompt. With `reference_images`, the pictures show who or what should appear (\"picture 1\", \"picture 2\"... in the prompt): they guide who or what appears, and a likeness inside the scene is the point, but don't open or close on a reference used unchanged. Return one MP4 (see the video requirements in MCP-INTERFACE.md, section 4).",
@@ -226,6 +226,13 @@ func render(s *spec.Spec, d *spec.KindDoc) string {
 		b.WriteString(" How to measure it: [MCP-INTERFACE.md](../MCP-INTERFACE.md).\n\n")
 	} else {
 		b.WriteString("**Say how long it takes** (Tool Spec 1.19): `\"batiyao/time\": {\"fixed_s\": <seconds>}` in the tool's `_meta`. People see the time before they ask, and a job is stopped 5 minutes after it; without it, at 15 minutes.\n\n")
+	}
+	if spec.TakesContext(d.Kind) {
+		more := "Give `prompt` a larger `maxLength` with it, about 4 characters for each token of `window` less `answer`: Batiyao never sends more than that, and without one it stays at 20,000."
+		if d.Kind == "text.transform" {
+			more = "`text` stays at most 100,000 characters. State a smaller `maxLength` for it if your model reads less."
+		}
+		fmt.Fprintf(&b, "**Say how much the model reads at once** (Tool Spec 1.23): `\"batiyao/context\": {\"window\": 32768, \"answer\": 4096}` in the tool's `_meta`. `window` is the tokens one request really gets on the running model, the question and its answer together (%d to %d), never the number on the model's card. `answer` is the most of one answer (at most %d, and half the window). %s `add` and `selftest` try it with a long text. Where to read the number, and how to keep a server from cutting a text: [MCP-INTERFACE.md](../MCP-INTERFACE.md).\n\n", spec.LeastWindow, spec.MostWindow, spec.MostAnswer, more)
 	}
 	if means := spec.LanguagesMean(d.Kind); means != "" {
 		named := "Batiyao sends you no request that names another. One that names none can still come: answer `UNSUPPORTED` if you don't know its language"

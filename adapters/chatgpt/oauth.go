@@ -472,6 +472,16 @@ func ListModels(ctx context.Context, token string) ([]Model, error) {
 	return parseModels(resp)
 }
 
+// afterThinking is what a window leaves for the question and its answer:
+// these models think first, and that counts too. 25,000 tokens are kept for
+// it, or a quarter of a small window.
+func afterThinking(window int) int {
+	if window <= 0 {
+		return 0
+	}
+	return window - min(25000, window/4)
+}
+
 func parseModels(resp *http.Response) ([]Model, error) {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode != 200 {
@@ -482,6 +492,9 @@ func parseModels(resp *http.Response) ([]Model, error) {
 			Slug        string `json:"slug"`
 			DisplayName string `json:"display_name"`
 			Visibility  string `json:"visibility"`
+			Window      int    `json:"context_window"`
+			MaxWindow   int    `json:"max_context_window"`
+			Usable      *int   `json:"effective_context_window_percent"`
 		} `json:"models"`
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
@@ -490,7 +503,14 @@ func parseModels(resp *http.Response) ([]Model, error) {
 	var out []Model
 	for _, m := range r.Models {
 		if m.Visibility == "list" && m.Slug != "" {
-			out = append(out, Model{Slug: m.Slug, DisplayName: m.DisplayName})
+			window, percent := m.Window, 95 // as OpenAI's own client takes it
+			if window <= 0 {
+				window = m.MaxWindow
+			}
+			if m.Usable != nil && *m.Usable > 0 && *m.Usable <= 100 {
+				percent = *m.Usable
+			}
+			out = append(out, Model{Slug: m.Slug, DisplayName: m.DisplayName, Window: afterThinking(window / 100 * percent)})
 		}
 	}
 	if len(out) == 0 {

@@ -74,6 +74,9 @@ type EnrolledTool struct {
 	// written (Tool Spec 1.19): Batiyao says when one can't be read.
 	Time     json.RawMessage `json:"time,omitempty"`
 	LongestS json.RawMessage `json:"longest_s,omitempty"`
+	// Context is its _meta batiyao/context, as written (Tool Spec 1.23); none
+	// when add found that the model reads less than it says.
+	Context json.RawMessage `json:"context,omitempty"`
 }
 
 // ID is how Batiyao names the tool in a task.
@@ -182,7 +185,7 @@ func Open(home string) (*Engine, error) {
 	}
 	for _, t := range cfg.Tools {
 		e.byID[t.ID()] = t
-		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages, Host: t.Host, Template: t.Template, Time: t.Time, LongestS: t.LongestS})
+		e.tools = append(e.tools, protocol.Tool{Kind: t.Kind, Model: t.Model, Name: t.ID(), InputSchema: t.InputSchema, Languages: t.Languages, Host: t.Host, Template: t.Template, Time: t.Time, LongestS: t.LongestS, Context: t.Context})
 	}
 	e.slots = make(chan struct{}, e.Capacity())
 	host := strings.TrimPrefix(strings.Split(strings.TrimPrefix(cfg.Server, "https://"), "/")[0], "")

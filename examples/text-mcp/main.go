@@ -6,19 +6,23 @@
 //	  batiyao-engine add -- text-mcp
 //
 // Env: TEXT_URL (the server), TEXT_MODEL (its model name, also the
-// batiyao/model tag), TEXT_KEY (optional bearer key).
+// batiyao/model tag), TEXT_KEY (optional bearer key), TEXT_WINDOW (optional:
+// the tokens one request may use, question and answer together; with Ollama
+// a larger one takes more memory).
+//
+// It says how much the model reads at once (batiyao/context, Tool Spec
+// 1.23), from TEXT_WINDOW or from the server itself: see window.go. A text
+// that is too long is refused, never cut.
 package main
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/batiyao-app/AI-Engine/spec"
 )
@@ -35,15 +39,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	model := os.Getenv("TEXT_MODEL")
-	var tools []map[string]any
-	for _, kind := range []string{"text.generate", "text.transform"} {
-		d, _ := s.MCPKind(kind)
-		tools = append(tools, map[string]any{
-			"name": strings.ReplaceAll(kind, ".", "_"), "description": d.Description,
-			"inputSchema": json.RawMessage(d.InputSchema),
-			"_meta":       map[string]any{"batiyao/kind": kind, "batiyao/model": model},
-		})
+	model := &model{Name: os.Getenv("TEXT_MODEL"), URL: strings.TrimSuffix(os.Getenv("TEXT_URL"), "/"), Key: os.Getenv("TEXT_KEY")}
+	if w := os.Getenv("TEXT_WINDOW"); w != "" {
+		n, err := strconv.Atoi(w)
+		if err != nil || n < spec.LeastWindow || n > spec.MostWindow {
+			fmt.Fprintf(os.Stderr, "TEXT_WINDOW is %q; give the tokens, a whole number of %d to %d\n", w, spec.LeastWindow, spec.MostWindow)
+			os.Exit(1)
+		}
+		model.Window = n
 	}
 	out := json.NewEncoder(os.Stdout)
 	sc := bufio.NewScanner(os.Stdin)
@@ -59,7 +62,7 @@ func main() {
 			result = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}},
 				"serverInfo": map[string]any{"name": "text-mcp", "version": "1"}}
 		case "tools/list":
-			result = map[string]any{"tools": tools}
+			result = map[string]any{"tools": tools(s, model)}
 		case "tools/call":
 			result = call(m.Params, model)
 		default:
@@ -70,7 +73,40 @@ func main() {
 	}
 }
 
-func call(params json.RawMessage, model string) any {
+// tools lists the two tools, with how much the model reads at once when
+// that is known.
+func tools(s *spec.Spec, m *model) []map[string]any {
+	m.look()
+	var out []map[string]any
+	for _, kind := range []string{"text.generate", "text.transform"} {
+		d, _ := s.MCPKind(kind)
+		meta := map[string]any{"batiyao/kind": kind, "batiyao/model": m.Name}
+		schema := json.RawMessage(d.InputSchema)
+		if c := m.context(); c != nil {
+			meta[spec.ContextMeta] = c
+			schema = withLength(schema, map[string]string{"text.generate": "prompt", "text.transform": "text"}[kind], 4*(c.Window-c.Answer))
+		}
+		out = append(out, map[string]any{"name": strings.ReplaceAll(kind, ".", "_"), "description": d.Description, "inputSchema": schema, "_meta": meta})
+	}
+	return out
+}
+
+// withLength gives an input the characters the model reads in English,
+// about 4 to a token, as its maxLength: Batiyao never sends more. Your
+// price covers every length up to it, so give a smaller one if it doesn't.
+func withLength(schema json.RawMessage, input string, n int) json.RawMessage {
+	var all map[string]any
+	_ = json.Unmarshal(schema, &all)
+	p := all["properties"].(map[string]any)[input].(map[string]any)
+	if most, ok := p[spec.Longest].(float64); ok {
+		n = min(n, int(most))
+	}
+	p["maxLength"] = n
+	b, _ := json.Marshal(all)
+	return b
+}
+
+func call(params json.RawMessage, m *model) any {
 	var p struct {
 		Name      string `json:"name"`
 		Arguments struct {
@@ -92,33 +128,21 @@ func call(params json.RawMessage, model string) any {
 		user = a.Instruction + "\n\n" + a.Text
 	}
 	if a.MaxTokens == 0 {
-		a.MaxTokens = 800
+		a.MaxTokens = 1024
 	}
-	body, _ := json.Marshal(map[string]any{"model": model, "max_tokens": a.MaxTokens,
-		"messages":             []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": user}},
-		"chat_template_kwargs": map[string]any{"enable_thinking": false}})
-	req, _ := http.NewRequest(http.MethodPost, strings.TrimSuffix(os.Getenv("TEXT_URL"), "/")+"/v1/chat/completions", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	if k := os.Getenv("TEXT_KEY"); k != "" {
-		req.Header.Set("Authorization", "Bearer "+k)
+	m.look()
+	if c := m.context(); c != nil {
+		a.MaxTokens = min(a.MaxTokens, c.Answer)
 	}
-	resp, err := (&http.Client{Timeout: 10 * time.Minute}).Do(req)
-	if err != nil {
-		return fail("INTERNAL", "the text server could not be reached")
+	text, err := m.ask(system, user, a.MaxTokens)
+	var long tooLong
+	switch {
+	case errors.As(err, &long):
+		return fail("INVALID_INPUT", long.Error())
+	case err != nil:
+		return fail("INTERNAL", err.Error())
 	}
-	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	var r struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if resp.StatusCode != 200 || json.Unmarshal(data, &r) != nil || len(r.Choices) == 0 || strings.TrimSpace(r.Choices[0].Message.Content) == "" {
-		return fail("INTERNAL", fmt.Sprintf("the text server answered %d", resp.StatusCode))
-	}
-	return map[string]any{"content": []any{map[string]any{"type": "text", "text": strings.TrimSpace(r.Choices[0].Message.Content)}}}
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
 }
 
 func fail(code, message string) any {

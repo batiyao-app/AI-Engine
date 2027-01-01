@@ -68,6 +68,7 @@ In the tool's `_meta`:
 | `batiyao/time` | how many seconds it usually takes, such as `{"fixed_s": 4, "per": {"count": 9}}`: 4, and 9 more for each picture. The kind's page says which inputs `per` may name. A unit is one second of `duration_s` or of a sound or video, 1,000 characters of a text, or one item. Guess now and measure when it works (section 6). A job is stopped 5 minutes after this time, or after 15 minutes if you leave it out |
 | `batiyao/languages` | only for words spoken, heard, answered or sung: the languages in the model's own documentation, such as `["hi", "en"]`. Leave it out if the documentation doesn't say |
 | `batiyao/longest_s` | the longest sound or video it takes in seconds, such as `{"audio": 30}`, if there is a limit |
+| `batiyao/context` | only for `text.generate` and `text.transform`: the tokens one request really gets on the running model, question and answer together, and the most one answer takes, such as `{"window": 32768, "answer": 4096}`. Never the number on the model's card: read it from the server, or send it with each request (Ollama's `/api/chat`: `num_ctx` in `options`, and beside `options` `"truncate": false` and `"shift": false`, or it drops the beginning of a long text without a word). `answer` is at most 8192, and half the window. A text too long for the model is `INVALID_INPUT`. Then give `prompt` a `maxLength` of about 4 characters for each token of `window` less `answer`, at most 400000. Leave it out if you don't know it |
 
 ## 4. Write the server
 

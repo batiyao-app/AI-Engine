@@ -534,6 +534,72 @@ they ask:
 - One that can't be read is left out and your tool is offered without it;
   `add`, `selftest` and Batiyao's notes say why (`META_NOT_READ`).
 
+**How much a text model reads at once** (Tool Spec 1.23, engine 0.33.0 and
+later). For `text.generate` and `text.transform`, say in the tool's `_meta`
+how many tokens one request gets, and Batiyao's apps put as much of the
+person's conversation in a question as fits. Without it they send at most
+the usual 20,000 characters:
+
+```json
+"_meta": { "batiyao/kind": "text.generate", "batiyao/model": "gemma4:e4b",
+  "batiyao/context": { "window": 32768, "answer": 4096 } }
+```
+
+- `window` (2048 to 2000000) is the question and its answer together.
+  `answer` (1 to 8192, and at most half the window) is the most one answer
+  takes. Both are needed, as whole numbers.
+- **State what the running model really gets, never the number on its
+  card.** Gemma 4's card says 131,072, but Ollama gives it 4,096 on a
+  graphics card under 24 GB unless told otherwise. Where to read it:
+
+  | Server | One request gets |
+  | --- | --- |
+  | llama.cpp | `default_generation_settings.n_ctx` in `GET /props`: already one slot's share |
+  | vLLM | `max_model_len` in `GET /v1/models` |
+  | Ollama | the `num_ctx` your tool sends in `options` with each request to `/api/chat`. Its OpenAI address (`/v1`) takes none |
+
+- A model that thinks before it answers counts its thinking too: turn it off
+  (Ollama: `"think": false`, beside `options`), or state the window less
+  what the thinking takes.
+- **Raise `maxLength` with it.** Batiyao never sends more characters than
+  the `maxLength` of your `prompt`, and that stays at 20,000 if you state
+  none: about 5,000 tokens in English. About 4 characters for each token of
+  `window` less `answer` fit, at most 400,000. The tool above takes
+  (32768 - 4096) x 4 = 114,688. Your one price covers all of them, so state
+  less if it doesn't. The `text` of text.transform is at most 100,000.
+- **Never let the server cut a text.** Some drop its beginning without a
+  word when it is too long: with Ollama, send `"truncate": false` and
+  `"shift": false`, beside `options` and not in it, where they do nothing.
+  Answer `INVALID_INPUT` with about how much your tool takes; the app then
+  leaves out older parts of the conversation and asks once more. If your
+  server doesn't count tokens for you, count a third for each letter a to
+  z and A to Z, and 1 for every other character but the space: the apps
+  count like that too, and it is rarely too few.
+- Everything comes in `prompt` as plain text, the conversation too. Pass it
+  on as it is.
+- Write at most `answer` tokens, also when `max_tokens` says more. Without
+  `max_tokens`, the default is 1,024, or `answer` if that is less. The apps
+  leave room for the answer. One that stops at `max_tokens` is returned as
+  it is.
+- **It is tried:** `add` and `selftest` send a text that fills up to 85% of
+  the window (or your `maxLength`, when that is less), with a code word at
+  its very beginning and one in the middle, and ask for both. `add` offers
+  a tool whose answer lacks one without its window, and says why; in
+  `selftest` it is a failed case. `add` doesn't try an external model,
+  because each long text costs you there; `selftest` does. **What the text
+  doesn't fill isn't tried:** 114,688 characters are about 28,000 tokens, so
+  a window of 131,072 passes even if the model gets 32,768. `selftest` says
+  how many tokens it sent. People who write in other scripts would find out,
+  because the same length can be three times as many tokens there, or more.
+- A long question takes longer: name `prompt` in `per` of `batiyao/time`,
+  the seconds for each 1,000 characters, such as
+  `{"fixed_s": 4, "per": {"prompt": 0.6}}`.
+- When you change the size, add the server again. One that can't be read is
+  left out like the two above, with the note.
+
+[`examples/text-mcp`](../examples/text-mcp/) does all this for the three
+servers in the table.
+
 **Templates** (Tool Spec 1.7). A template is one tool of kind `template`
 that makes a finished greeting, card or video from the person's photo,
 name and words, the whole pipeline on your machine, at the tool's one
@@ -686,8 +752,11 @@ After that, the call is cancelled.
   many as the engine's capacity (`max_concurrent`, at least 1, at most what
   the hardware allows), matched to answers by their JSON-RPC id.
 - Your process gets the running engine's environment (the service's, not
-  that of the shell `add` ran in), but with the PATH `add` had there. Its
-  stderr goes nowhere, so a log there is never kept.
+  that of the shell `add` ran in), but with the PATH `add` had there. What
+  your server needs in it goes with the command, such as
+  `add -- env OLLAMA_URL=http://127.0.0.1:11434 python3 server.py`, or, for
+  a key, as a line `NAME=value` in the file `env` beside the engine's
+  config.json. Its stderr goes nowhere, so a log there is never kept.
 - To stop it (on `remove`, `add`, an update, or the engine stopping), the
   engine closes its stdin and, if it hasn't exited 3 seconds later, stops
   it. Exit when stdin closes.
@@ -772,7 +841,7 @@ Set `"isError": true` and say why, with a code in `structuredContent`:
 | `INVALID_INPUT` | The request can't be done as asked | no |
 | `UNSUPPORTED` | Your tool doesn't do this part (a voice, a language, a mask) | no |
 | `REFUSED_CONTENT` | Against your or Batiyao's content rules | no |
-| `TOO_LARGE` | The files, or the call as a whole, are too big for your tool (never the length of a text: that is `INVALID_INPUT`) | no |
+| `TOO_LARGE` | The files, or the call as a whole, are too big for your tool (never the length of a text in `prompt`, `text` or another input: that is `INVALID_INPUT`) | no |
 | `TIMEOUT` | It took too long | yes |
 | `INTERNAL` | Anything else went wrong | yes |
 
@@ -857,7 +926,7 @@ batiyao-engine list                                      # your tools, and where
 ```
 
 **Run selftest before you add** (engine 0.21.0 and later).
-`batiyao-engine selftest <url>` (or `selftest -- <command>`) shows exactly
+`batiyao-engine selftest <url>` (or `selftest -- <command>`) tries
 what Batiyao will send. It checks a server the way `add` does, without
 enrolling it, then calls each tool with the capability's sample call, and
 once more for each of these it claims:
@@ -866,7 +935,8 @@ once more for each of these it claims:
   with all of them (not every pair). Optional here means marked `x-batiyao-optional`; an input
   that merely isn't required (a song's `bpm`, speech's `speed`, another
   voice or language) isn't tried, so try those yourself;
-- each list of files at one item and at its `maxItems`;
+- each list of files at one item and at its `maxItems` (not the `files` of
+  text.transform: try a picture and a document yourself);
 - every `frame` it takes (only `first` if it narrows `frame`);
 - each value it takes of `duration_s` and `aspect_ratio`, once (engine
   0.21.0 and later), so a tool that claims 15 seconds shows it makes them
@@ -877,6 +947,9 @@ once more for each of these it claims:
   Each call is stopped when Batiyao would stop it. A sound or video of the
   length in `batiyao/longest_s` isn't tried: the samples are 2 to 5 seconds
   long, so try a long one yourself;
+- a text that fills the window in its `batiyao/context`, or is as long as
+  its `maxLength` when that is less, with two code words to give back (Tool
+  Spec 1.23, engine 0.33.0 and later; section 2);
 - each text it says it takes more of than usual, once at exactly that
   length, in English words (Tool Spec 1.18, engine 0.29.0 and later). It must
   make the result, not refuse. A number at or under the usual one isn't

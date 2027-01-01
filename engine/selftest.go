@@ -81,6 +81,11 @@ func (e *Engine) SelfTestEach(ctx context.Context, srv *MCPServer, name string, 
 				continue
 			}
 			jobs = append(jobs, job{s, t, e.hostsOf(t.Server)})
+			if says, err := e.spec.ToolContext(t.Kind, t.Context); err == nil && says != nil {
+				if why := e.spec.WindowUnused(t.Kind, *says, t.InputSchema); why != "" { // inspect says it of a server not added
+					say(fmt.Sprintf("Note: %s (%s): %s.", t.Name, t.Kind, why))
+				}
+			}
 		}
 		if len(jobs) == 0 && len(reports) == 0 {
 			if name != "" {
@@ -120,6 +125,20 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 	}
 	for _, name := range e.spec.HiddenTexts(t.Kind, t.InputSchema) {
 		say(fmt.Sprintf("Note: %s (%s): the maxLength of %s isn't on the input itself (it is inside an anyOf or a $ref), so it isn't read: your tool gets up to %d characters.", t.Name, t.Kind, name, e.spec.UsualTexts(t.Kind)[name]))
+	}
+	if says, err := e.spec.ToolContext(t.Kind, t.Context); err == nil && says != nil {
+		// Also at a provider: the owner started this, and its size is said.
+		long, err := e.spec.ContextCase(t.Kind, *says, t.InputSchema)
+		if err != nil {
+			r := head
+			r.Case, r.Problem = fmt.Sprintf("its window of %d tokens", says.Window), err.Error()
+			return []CaseReport{r}
+		}
+		if long.Text != "" {
+			// It is as long as the tool says it takes: no second one.
+			cs = slices.DeleteFunc(cs, func(c spec.Case) bool { return c.Text == long.Text })
+		}
+		cs = append(cs, long)
 	}
 	var c *mcpClient
 	if !sessionPerCall(srv, hosts) {
@@ -191,6 +210,9 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 				if cs.Text != "" {
 					why = fmt.Sprintf("a tool must take as much text as it says, so give %s a maxLength it can take in English", cs.Text)
 				}
+				if len(cs.Words) > 0 {
+					why = "this text fits what it says it reads. " + spec.RealWindow
+				}
 				r.Problem = fmt.Sprintf("it answered %s (%s); %s", te.Code, te.Message, why)
 			} else {
 				r.Problem = err.Error()
@@ -203,6 +225,8 @@ func (e *Engine) runCases(ctx context.Context, srv MCPServer, t EnrolledTool, ho
 			r.Problem, r.Warning = checkRenderResult(ctx, e.spec, cs.Name, cs.Arguments, result, files)
 		} else if err := e.spec.CheckOutput(t.Kind, result, files, cs.Arguments); err != nil {
 			r.Problem = err.Error()
+		} else if p := cs.LostWords(answerText(result)); p != "" {
+			r.Problem = p
 		} else if r.Problem, r.Warning = pictureProblem(t.Kind, cs.Arguments, files); r.Problem != "" || r.Warning != "" {
 			// A picture: see-through pixels and shape (MCP-INTERFACE.md §4).
 		} else if r.Problem, r.Warning = videoProblem(ctx, t.Kind, cs.Arguments, files); r.Problem == "" && r.Warning == "" {

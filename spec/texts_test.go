@@ -52,6 +52,9 @@ func TestTextLimits(t *testing.T) {
 			if k.Family == "text" && name != "instruction" {
 				most = 100000
 			}
+			if k.Kind == "text.generate" { // since 1.23
+				most = 400000
+			}
 			if x.longest != most {
 				t.Errorf("%s %s: at most %d, want %d", k.Kind, name, x.longest, most)
 			}
@@ -155,7 +158,7 @@ func TestTextLimits(t *testing.T) {
 	for _, c := range []struct {
 		kind, name string
 		most       int
-	}{{"text.generate", "prompt", 100000}, {"text.transform", "instruction", 5000}, {"text.transform", "text", 100000}} {
+	}{{"text.generate", "prompt", 400000}, {"text.transform", "instruction", 5000}, {"text.transform", "text", 100000}} {
 		if err := text(c.kind, c.name, c.most); err != nil {
 			t.Error(err)
 		}

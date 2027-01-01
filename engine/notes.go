@@ -28,7 +28,7 @@ func (e *Engine) ListingNotes(with []EnrolledTool) []spec.ListingNote {
 		if replaced[t.Server] && !containsTool(with, t) {
 			continue
 		}
-		tools = append(tools, spec.ListedTool{Name: t.ID(), Kind: t.Kind, Model: t.Model, InputSchema: t.InputSchema, Template: t.Template, Time: t.Time, LongestS: t.LongestS})
+		tools = append(tools, spec.ListedTool{Name: t.ID(), Kind: t.Kind, Model: t.Model, InputSchema: t.InputSchema, Template: t.Template, Time: t.Time, LongestS: t.LongestS, Context: t.Context})
 	}
 	return e.spec.ListingNotes("", tools)
 }

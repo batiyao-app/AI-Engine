@@ -132,6 +132,8 @@ func (f *fakeOpenAI) apiHandler(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"slug": "gpt-test", "display_name": "GPT Test", "visibility": "list"},
 			map[string]any{"slug": "hidden", "visibility": "hide"},
 			map[string]any{"slug": "limit", "visibility": "list"},
+			map[string]any{"slug": "wide", "visibility": "list", "context_window": 272000, "max_context_window": 400000},
+			map[string]any{"slug": "small", "visibility": "list", "max_context_window": 40000, "effective_context_window_percent": 90},
 		}})
 	case "/responses":
 		var body map[string]any
@@ -142,6 +144,11 @@ func (f *fakeOpenAI) apiHandler(w http.ResponseWriter, r *http.Request) {
 		if body["model"] == "limit" {
 			w.WriteHeader(429)
 			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "subscription_sharing_usage_limit_exceeded", "message": "limit"}})
+			return
+		}
+		if b, _ := json.Marshal(body["input"]); strings.Contains(string(b), "too long") {
+			w.WriteHeader(400)
+			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "context_length_exceeded", "message": "Your input exceeds the context window of this model."}})
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -257,7 +264,7 @@ func TestConnectAndServeStateless(t *testing.T) {
 	f := newFake(t)
 	home := t.TempDir()
 	c := login(t, f, home)
-	if c.Subject != "user-1" || len(c.Models) != 2 || c.Models[0].Slug != "gpt-test" {
+	if c.Subject != "user-1" || len(c.Models) != 4 || c.Models[0].Slug != "gpt-test" {
 		t.Fatalf("credentials: %+v", c)
 	}
 	if err := Save(acct(home), c); err != nil {
@@ -282,8 +289,8 @@ func TestConnectAndServeStateless(t *testing.T) {
 
 	// Tools: one per kind and model, labelled external:openai.
 	tl := r[0]["result"].(map[string]any)["tools"].([]any)
-	if len(tl) != 4 {
-		t.Fatalf("%d tools, want 4 (hidden model left out)", len(tl))
+	if len(tl) != 8 {
+		t.Fatalf("%d tools, want 8 (hidden model left out)", len(tl))
 	}
 	for _, x := range tl {
 		meta := x.(map[string]any)["_meta"].(map[string]any)
@@ -339,6 +346,65 @@ func TestConnectAndServeStateless(t *testing.T) {
 	for _, e := range ents {
 		if e.Name() != DefaultName+".json" && e.Name() != hostIDFile {
 			t.Errorf("left on disk: %s", e.Name())
+		}
+	}
+}
+
+// Tool Spec 1.23: the window goes on where OpenAI's list has one, less what
+// the model's thinking takes, and a prompt may be as long as it reads. A
+// text that is too long is INVALID_INPUT, never TOO_LARGE: that is for
+// files.
+func TestWindow(t *testing.T) {
+	f := newFake(t)
+	home := t.TempDir()
+	if err := Save(acct(home), login(t, f, home)); err != nil {
+		t.Fatal(err)
+	}
+	pdf := base64.StdEncoding.EncodeToString([]byte("%PDF-1.7 fake"))
+	r := mcp(t, home,
+		map[string]any{"name": "generate_gpt-test", "arguments": map[string]any{"prompt": "too long"}},
+		map[string]any{"name": "generate_small", "arguments": map[string]any{"prompt": "too long " + strings.Repeat("\u092c", 100000)}},
+		map[string]any{"name": "transform_small", "arguments": map[string]any{"instruction": "Shorten", "text": "too long"}},
+		map[string]any{"name": "transform_small", "arguments": map[string]any{"instruction": "too long", "files": []any{map[string]any{"data": pdf, "mime_type": "application/pdf", "name": "b.pdf"}}}},
+	)
+	s, err := spec.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type says struct{ window, answer, prompt int }
+	// 272000 x 95% - 25000; 40000 x 90%, less a quarter.
+	want := map[string]says{"gpt-test": {0, 0, 20000}, "limit": {0, 0, 20000}, "wide": {233400, 8192, 400000}, "small": {27000, 6750, 81000}}
+	for _, x := range r[0]["result"].(map[string]any)["tools"].([]any) {
+		b, _ := json.Marshal(x)
+		var tl struct {
+			InputSchema json.RawMessage
+			Meta        map[string]json.RawMessage `json:"_meta"`
+		}
+		_ = json.Unmarshal(b, &tl)
+		var kind, model string
+		_ = json.Unmarshal(tl.Meta["batiyao/kind"], &kind)
+		_ = json.Unmarshal(tl.Meta["batiyao/model"], &model)
+		w, got := want[strings.TrimPrefix(model, "openai/")], says{}
+		c, err := s.ToolContext(kind, tl.Meta[spec.ContextMeta])
+		if err != nil {
+			t.Errorf("%s: %v", model, err)
+		}
+		if c != nil {
+			got.window, got.answer = c.Window, c.Answer
+		}
+		if err := s.CheckToolSchema(kind, tl.InputSchema); err != nil {
+			t.Errorf("%s: %v", model, err)
+		}
+		if got.prompt = s.TextLimits(kind, tl.InputSchema)["prompt"]; kind == "text.transform" {
+			got.prompt = w.prompt
+		}
+		if got != w {
+			t.Errorf("%s %s: %+v, want %+v", kind, model, got, w)
+		}
+	}
+	for i, w := range []struct{ code, says string }{{"INVALID_INPUT", "gpt-test reads at once"}, {"INVALID_INPUT", "about 20200 characters"}, {"INVALID_INPUT", "small reads at once"}, {"TOO_LARGE", "too large"}} {
+		if text, code := result(r[i+1]); code != w.code || !strings.Contains(text, w.says) {
+			t.Errorf("call %d: %s %q, want %s", i+1, code, text, w.code)
 		}
 	}
 }

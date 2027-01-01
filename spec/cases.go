@@ -15,7 +15,8 @@ import (
 type Case struct {
 	Name      string
 	Arguments json.RawMessage
-	Text      string // the input sent at the length the tool states for it (1.18)
+	Text      string   // the input sent at the length the tool states for it (1.18)
+	Words     []string // what the answer must have in it (ContextCase, 1.23)
 }
 
 // Cases are the calls a self-test makes to a tool: the kind's sample with

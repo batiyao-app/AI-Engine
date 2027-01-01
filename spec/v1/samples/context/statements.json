@@ -1,0 +1,155 @@
+{
+  "about": "What a text tool says of how much its model reads at once (Tool Spec 1.23, _meta batiyao/context). read: taken as written. not_read: left out, with a META_NOT_READ note; the tool is offered all the same.",
+  "read": [
+    {
+      "name": "usual",
+      "kind": "text.generate",
+      "value": {
+        "window": 32768,
+        "answer": 4096
+      }
+    },
+    {
+      "name": "the other text kind",
+      "kind": "text.transform",
+      "value": {
+        "window": 8192,
+        "answer": 2048
+      }
+    },
+    {
+      "name": "the smallest",
+      "kind": "text.generate",
+      "value": {
+        "window": 2048,
+        "answer": 1
+      }
+    },
+    {
+      "name": "the largest",
+      "kind": "text.generate",
+      "value": {
+        "window": 2000000,
+        "answer": 8192
+      }
+    },
+    {
+      "name": "an answer of exactly half",
+      "kind": "text.generate",
+      "value": {
+        "window": 4096,
+        "answer": 2048
+      }
+    },
+    {
+      "name": "whole numbers with a point",
+      "kind": "text.generate",
+      "value": {
+        "window": 32768.0,
+        "answer": 4096.0
+      }
+    },
+    {
+      "name": "with a field of a later version",
+      "kind": "text.generate",
+      "value": {
+        "window": 32768,
+        "answer": 4096,
+        "later": true
+      }
+    }
+  ],
+  "not_read": [
+    {
+      "name": "a number alone",
+      "kind": "text.generate",
+      "value": 32768
+    },
+    {
+      "name": "text",
+      "kind": "text.generate",
+      "value": {
+        "window": "32768",
+        "answer": 4096
+      }
+    },
+    {
+      "name": "without an answer",
+      "kind": "text.generate",
+      "value": {
+        "window": 32768
+      }
+    },
+    {
+      "name": "without a window",
+      "kind": "text.generate",
+      "value": {
+        "answer": 4096
+      }
+    },
+    {
+      "name": "an empty one",
+      "kind": "text.generate",
+      "value": {
+        "window": null,
+        "answer": 4096
+      }
+    },
+    {
+      "name": "a window too small",
+      "kind": "text.generate",
+      "value": {
+        "window": 2047,
+        "answer": 512
+      }
+    },
+    {
+      "name": "a window too large",
+      "kind": "text.generate",
+      "value": {
+        "window": 2000001,
+        "answer": 4096
+      }
+    },
+    {
+      "name": "no answer at all",
+      "kind": "text.generate",
+      "value": {
+        "window": 32768,
+        "answer": 0
+      }
+    },
+    {
+      "name": "an answer too long",
+      "kind": "text.generate",
+      "value": {
+        "window": 32768,
+        "answer": 8193
+      }
+    },
+    {
+      "name": "an answer over half the window",
+      "kind": "text.generate",
+      "value": {
+        "window": 4096,
+        "answer": 2049
+      }
+    },
+    {
+      "name": "not a whole number",
+      "kind": "text.generate",
+      "value": {
+        "window": 32768.5,
+        "answer": 4096
+      }
+    },
+    {
+      "name": "another kind",
+      "kind": "image.generate",
+      "value": {
+        "window": 32768,
+        "answer": 4096
+      }
+    }
+  ]
+}

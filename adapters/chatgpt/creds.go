@@ -50,6 +50,10 @@ const (
 type Model struct {
 	Slug        string `json:"slug"`
 	DisplayName string `json:"display_name,omitempty"`
+	// Window is the tokens one request may use, where OpenAI's list says:
+	// what is left for the question and its answer after the model's
+	// thinking. 0 where it doesn't.
+	Window int `json:"window,omitempty"`
 }
 
 // Credentials are the supplier's sign-in: the only thing the adapter keeps.

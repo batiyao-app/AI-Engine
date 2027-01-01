@@ -107,6 +107,24 @@ func TestMarks(t *testing.T) {
 	if strings.Contains(string(m.Tool("write").offer()), "batiyao/time") {
 		t.Error("a time nobody stated is offered")
 	}
+	// How much its model reads at once too (1.23), with a prompt as long.
+	for _, says := range []string{`{"answer":4096,"window":32768}`, `{"window":"big"}`} {
+		x := tool("write", "text.generate", `{"prompt":{"type":"string","maxLength":114688}}`)
+		x["_meta"].(map[string]any)[spec.ContextMeta] = js(says)
+		p, err := ParseManifest(withTools(x), "")
+		if err != nil {
+			t.Fatal(says, err)
+		}
+		if got := string(p.Tool("write").offer()); !strings.Contains(got, `"batiyao/context":`+says) {
+			t.Errorf("offered as %s", got)
+		}
+		if n := s.TextLimits("text.generate", p.Tool("write").serves)["prompt"]; n != 114688 {
+			t.Errorf("a prompt of %d", n)
+		}
+	}
+	if strings.Contains(string(m.Tool("write").offer()), spec.ContextMeta) {
+		t.Error("a window nobody stated is offered")
+	}
 	if strings.Contains(string(m.Tool("write").offer()), "session_id") {
 		t.Error("the tool's own inputs are offered")
 	}

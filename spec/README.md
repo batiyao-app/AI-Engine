@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.22, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.23, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -16,7 +16,7 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 
 **Other names** (since 1.15). Next to an optional input, `x-batiyao-other-names` lists names tools often give the same thing (`end_image`: `last_image`, `last_frame`, `image_tail`, …; `reference_images`: `references`, `ref_images`, …). Batiyao never treats another name as the input: whether a model really ends on that picture is something only its provider knows. It only tells the provider, as a note (below).
 
-**Listing notes** (since 1.15). `ListingNotes` works out what Batiyao tells a provider about how a machine's tools are listed (PLATFORM_REQUIREMENTS §161, part A), from the tools in its hello, in order, and the Tool Spec version its hello says: `TOOL_NOT_LISTED` (act: the tool doesn't fit its kind, with why, or is a supplier's look, not offered yet), `SAME_MODEL_TWICE` (act: a later tool with an earlier one's kind and model; only the first is listed), `META_NOT_READ` (since 1.19; advice: a listed tool's `batiyao/time` or `batiyao/longest_s` can't be read, with why; the tool is offered without it), `INPUT_INCOMPLETE` (since 1.22; advice: a listed tool lists an optional input without one it always comes with, so it is sent neither), `INPUT_OTHER_NAME` (advice: no tool of a kind takes an optional input, and one has it under another name), `INPUT_NOT_TAKEN` (info: no tool of a kind takes an optional input, one note per kind and input, and only one, about the first, for inputs that come together; fine if the model can't do it) and `ENGINE_BEHIND` (advice: the engine reads an older Tool Spec; `batiyao-engine update`). Notes are advice only: they never change how a tool is listed or chosen. Batiyao and the engine's `add` and `selftest` run the same function, and [`samples/notes`](v1/samples/notes/) holds machines with the notes each must get.
+**Listing notes** (since 1.15). `ListingNotes` works out what Batiyao tells a provider about how a machine's tools are listed (PLATFORM_REQUIREMENTS §161, part A), from the tools in its hello, in order, and the Tool Spec version its hello says: `TOOL_NOT_LISTED` (act: the tool doesn't fit its kind, with why, or is a supplier's look, not offered yet), `SAME_MODEL_TWICE` (act: a later tool with an earlier one's kind and model; only the first is listed), `META_NOT_READ` (since 1.19; advice: a listed tool's `batiyao/time`, `batiyao/longest_s` or (since 1.23) `batiyao/context` can't be read, with why; the tool is offered without it), `INPUT_INCOMPLETE` (since 1.22; advice: a listed tool lists an optional input without one it always comes with, so it is sent neither), `INPUT_OTHER_NAME` (advice: no tool of a kind takes an optional input, and one has it under another name), `INPUT_NOT_TAKEN` (info: no tool of a kind takes an optional input, one note per kind and input, and only one, about the first, for inputs that come together; fine if the model can't do it) and `ENGINE_BEHIND` (advice: the engine reads an older Tool Spec; `batiyao-engine update`). Notes are advice only: they never change how a tool is listed or chosen. Batiyao and the engine's `add` and `selftest` run the same function, and [`samples/notes`](v1/samples/notes/) holds machines with the notes each must get.
 
 - **Which tools count:** the `INPUT_*` notes look only at listed tools (ones that fit their kind, without the second of a same-model pair), and not at `template` tools. A kind with no listed tool gets none.
 - **Another name** matches an input of the tool's own inputSchema that isn't one of the kind's, ignoring case, `_` and `-` (`lastFrame` is `last_frame`). For a kind and input, `INPUT_OTHER_NAME` (one per tool that has another name) comes instead of `INPUT_NOT_TAKEN`, never both. An input that an `INPUT_INCOMPLETE` says is missing gets neither.
@@ -41,7 +41,7 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 | `prompt` | every image, video and music capability that has one | 2,000 | 5,000 |
 | `lyrics` | the music capabilities that have them | 3,000 | 5,000 |
 | `text` | `audio.speech`, `audio.voice` | 1,200 | 5,000 |
-| `prompt` | `text.generate` | 20,000 | 100,000 |
+| `prompt` | `text.generate` | 20,000 | 400,000 (100,000 before 1.23) |
 | `instruction` | `text.transform` | 4,000 | 5,000 |
 | `text` | `text.transform` | 100,000 | 100,000 |
 
@@ -82,6 +82,24 @@ Versions only add: a new input or kind is a minor version (1.1); a breaking chan
 - **Versions:** both reach Batiyao from engine 0.29.0 on. An older engine doesn't pass them on, so its tools keep the 15 minutes.
 
 `ToolTime` and `ToolLongest` read the two, `Expected` works out a request's time, `LimitSeconds` when it is stopped, `TooLong` names a file that is too long, and `TimeInputs` and `LengthInputs` list what may be named. [`samples/time`](v1/samples/time/) holds requests with the numbers every app must get, and statements that can't be read.
+
+**Context window** (since 1.23). A `text.generate` or `text.transform` tool says how much its model reads at once, in its `_meta`, and the apps put as much of the person's conversation in a question as fits:
+
+```json
+"batiyao/context": {"window": 32768, "answer": 4096}
+```
+
+- **`window`** is the tokens one request gets on the running model, the question and its answer together: 2,048 to 2,000,000. **`answer`** is the most tokens of one answer: 1 to 8,192, and at most half the window. Both are needed, as whole numbers.
+- **What one request really gets, never the number on the model's card.** A card may say 131,072 while the server runs the model with 4,096. A server with several slots shares its size among them. A model that thinks first counts its thinking too: state the window less what the thinking takes.
+- **`maxLength` of `prompt` still says how much the tool is sent**, because its price covers that. A tool with a window and the usual 20,000 characters gains nothing; `add` and `selftest` say so. About 4 characters for each token of `window` less `answer` fit in English.
+- **Too long for the model** is `INVALID_INPUT` with about how much it takes, as for every text. Batiyao's apps then leave out the older half of the conversation and ask once more. Never let the server cut it: the beginning goes first, without a word.
+- **`max_tokens`** is never above `answer` from Batiyao's apps. A tool that gets more writes at most `answer`, and one that gets none writes at most 1,024, or `answer` when that is less.
+- **It is tried.** `add` and `selftest` send a text of up to 85% of the window (or of the tool's `maxLength`, when that is less), in short English words, with one code word at its very beginning and one in the middle, and ask for both. In `selftest` an answer without them is a failed case. A window larger than that text fills isn't proven: `selftest` says how many tokens it sent. `add` enrols the tool without its window and says why; it doesn't try an external model, where each long text costs its owner.
+- **Without it** nothing changes: Batiyao's apps send at most the usual 20,000 characters, or the tool's own number when that is less.
+- **A statement that can't be read** is left out, with a `META_NOT_READ` note. It never takes the tool off.
+- **Versions:** it reaches Batiyao from engine 0.33.0 on. To an engine that reads an older Tool Spec, Batiyao never sends a `prompt` over 100,000 characters.
+
+`ToolContext` reads it, `ContextCase` makes the long text and `LostWords` checks the answer, and `WindowUnused` says when a window brings nothing. `EstimateTokens` counts a text's tokens about as every app does, without the model's word list: a third for each of the letters a to z and A to Z, and 1 for every other character but the space. [`samples/context`](v1/samples/context/) holds statements that can and can't be read, and texts with the number every app must get.
 
 **Languages** (`"*"` and the table since 1.20). A tool may say in its `_meta` which languages it knows: `"batiyao/languages": ["hi", "my"]` is only these, `["*"]` is any language, and without it the tool hasn't said, which means neither all nor none. Codes are ISO 639-1, or ISO 639-3 for a language without a two-letter code; Mandarin is `zh` and Filipino is `tl`; no regions or scripts. A request that says `cmn` or `fil` counts as those, and the engine gives the tool the code it lists. It is one list, the languages a person may pick for the tool:
 

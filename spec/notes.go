@@ -41,6 +41,8 @@ type ListedTool struct {
 	// as written (1.19).
 	Time     json.RawMessage `json:"time,omitempty"`
 	LongestS json.RawMessage `json:"longest_s,omitempty"`
+	// Context is its _meta batiyao/context, as written (1.23).
+	Context json.RawMessage `json:"context,omitempty"`
 }
 
 // ListingNote is one note about a machine's listing, in the shape of a
@@ -64,8 +66,8 @@ type ListingNote struct {
 //   - TOOL_NOT_LISTED: a tool that doesn't fit its kind, with why.
 //   - SAME_MODEL_TWICE: a later tool with the kind and model of an earlier
 //     one; only the first is listed.
-//   - META_NOT_READ: a listed tool's batiyao/time or batiyao/longest_s
-//     can't be read, with why; the tool is offered without it.
+//   - META_NOT_READ: a listed tool's batiyao/time, batiyao/longest_s or
+//     batiyao/context can't be read, with why; the tool is offered without it.
 //   - INPUT_INCOMPLETE: a listed tool lists an optional input without one
 //     it always comes with (music.accompany's reference without
 //     reference_use), so it is sent neither. One note per such input.
@@ -104,10 +106,11 @@ func (s *Spec) ListingNotes(engineSpec string, tools []ListedTool) []ListingNote
 		byKind[t.Kind] = append(byKind[t.Kind], t)
 		_, terr := s.ToolTime(t.Kind, t.Time)
 		_, lerr := s.ToolLongest(t.Kind, t.LongestS)
+		_, cerr := s.ToolContext(t.Kind, t.Context)
 		for _, m := range []struct {
 			name, without string
 			err           error
-		}{{TimeMeta, "how long it takes", terr}, {LongestMeta, "the longest sound or video it takes", lerr}} {
+		}{{TimeMeta, "how long it takes", terr}, {LongestMeta, "the longest sound or video it takes", lerr}, {ContextMeta, "how much its model reads at once, so Batiyao's apps send it no more than usual", cerr}} {
 			if m.err != nil {
 				out = append(out, ListingNote{Code: NoteMetaNotRead, Level: LevelAdvice, Kind: t.Kind, Model: t.Model, Tool: t.Name,
 					About: map[string]string{"meta": m.name, "problem": m.err.Error()},

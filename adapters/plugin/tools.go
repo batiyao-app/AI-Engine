@@ -38,7 +38,7 @@ type Tool struct {
 	description string
 	props       map[string]prop
 	serves      json.RawMessage            // the inputSchema it is offered with
-	says        map[string]json.RawMessage // its _meta batiyao/time and batiyao/longest_s, as written
+	says        map[string]json.RawMessage // its _meta batiyao/time, longest_s and context, as written
 	kind        *capability
 }
 
@@ -343,9 +343,10 @@ func (m *Manifest) mark(t *Tool, meta map[string]json.RawMessage, required []str
 	if err != nil {
 		return err
 	}
-	// How long it takes and the longest sound or video it takes (Tool Spec
-	// 1.19) go on as written: Batiyao says when one can't be read.
-	for _, name := range []string{spec.TimeMeta, spec.LongestMeta} {
+	// How long it takes, the longest sound or video it takes (Tool Spec
+	// 1.19) and how much its model reads at once (1.23) go on as written:
+	// Batiyao says when one can't be read.
+	for _, name := range []string{spec.TimeMeta, spec.LongestMeta, spec.ContextMeta} {
 		if raw := meta[name]; len(raw) > 0 && len(raw) <= 1000 {
 			if t.says == nil {
 				t.says = map[string]json.RawMessage{}

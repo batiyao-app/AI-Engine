@@ -51,8 +51,10 @@ import (
 // attached, with an optional sample_text, the words spoken in it; 1.22
 // lets music.accompany take a second sound for the band to use, reference,
 // with what it is for, reference_use: two optional inputs that always come
-// together (dependentRequired: Partners).
-const Version = "1.22"
+// together (dependentRequired: Partners); 1.23 lets a text tool say how
+// many tokens its model reads at once (batiyao/context: ToolContext) and
+// take a prompt of up to 400,000 characters.
+const Version = "1.23"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.

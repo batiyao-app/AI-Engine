@@ -35,6 +35,17 @@ var (
 // tool is one tool the adapter offers: a kind with one model.
 type tool struct {
 	Name, Kind, Slug string
+	Window           int // of a text tool's model (Model.Window)
+}
+
+// context is what a text tool says of its model (Tool Spec 1.23); nil when
+// OpenAI's list didn't say.
+func (t tool) context() *spec.Context {
+	if t.Window < spec.LeastWindow {
+		return nil
+	}
+	w := min(t.Window, spec.MostWindow)
+	return &spec.Context{Window: w, Answer: min(spec.MostAnswer, w/4)}
 }
 
 // ImageModel is the picture model a --device-code sign-in offers (Sign in
@@ -50,8 +61,8 @@ func tools(c *Credentials) []tool {
 		}
 		safe := toolSafe.ReplaceAllString(m.Slug, "_")
 		out = append(out,
-			tool{Name: "generate_" + safe, Kind: "text.generate", Slug: m.Slug},
-			tool{Name: "transform_" + safe, Kind: "text.transform", Slug: m.Slug})
+			tool{Name: "generate_" + safe, Kind: "text.generate", Slug: m.Slug, Window: m.Window},
+			tool{Name: "transform_" + safe, Kind: "text.transform", Slug: m.Slug, Window: m.Window})
 	}
 	if c.Route == RouteDevice && len(out) > 0 {
 		out = append(out,
@@ -81,10 +92,16 @@ func Serve(ctx context.Context, a Account, in io.Reader, out io.Writer) error {
 			return err
 		}
 		byName[t.Name] = t
+		meta, schema := map[string]any{"batiyao/kind": t.Kind, "batiyao/model": "openai/" + t.Slug, "batiyao/host": Host}, json.RawMessage(k.InputSchema)
+		if c := t.context(); c != nil {
+			meta[spec.ContextMeta] = c
+			if t.Kind == "text.generate" {
+				schema = withPrompt(schema, 4*(c.Window-c.Answer))
+			}
+		}
 		list = append(list, map[string]any{
 			"name": t.Name, "description": k.Description + " (ChatGPT, " + t.Slug + ")",
-			"inputSchema": json.RawMessage(k.InputSchema),
-			"_meta":       map[string]any{"batiyao/kind": t.Kind, "batiyao/model": "openai/" + t.Slug, "batiyao/host": Host},
+			"inputSchema": schema, "_meta": meta,
 		})
 	}
 	enc := json.NewEncoder(out)
@@ -125,6 +142,29 @@ func Serve(ctx context.Context, a Account, in io.Reader, out io.Writer) error {
 		_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
 	}
 	return sc.Err()
+}
+
+// withPrompt lets a prompt be as long as the model reads in English, about
+// 4 characters to a token: without it, it would stay at the usual length
+// and the window would bring nothing.
+func withPrompt(schema json.RawMessage, n int) json.RawMessage {
+	var all map[string]any
+	if json.Unmarshal(schema, &all) != nil {
+		return schema
+	}
+	props, _ := all["properties"].(map[string]any)
+	p, _ := props["prompt"].(map[string]any)
+	most, _ := p[spec.Longest].(float64)
+	usual, _ := p["maxLength"].(float64)
+	if n = min(n, int(most)); n <= int(usual) {
+		return schema
+	}
+	p["maxLength"] = n
+	b, err := json.Marshal(all)
+	if err != nil {
+		return schema
+	}
+	return b
 }
 
 func fail(code, message string) any {
@@ -364,6 +404,9 @@ func call(ctx context.Context, acct Account, t tool, raw json.RawMessage, models
 	if a.MaxTokens <= 0 {
 		a.MaxTokens = 1024
 	}
+	if c := t.context(); c != nil {
+		a.MaxTokens = min(a.MaxTokens, c.Answer)
+	}
 	c, err := Refresh(ctx, acct)
 	if errors.Is(err, ErrSignedOut) {
 		return fail("UNSUPPORTED", "the supplier's ChatGPT sign-in has expired")
@@ -377,10 +420,28 @@ func call(ctx context.Context, acct Account, t tool, raw json.RawMessage, models
 	}
 	b, _ := json.Marshal(body)
 	text, _, perr := send(ctx, acct, &c, b, a.MaxTokens, false)
+	var pe *providerError
+	if errors.As(perr, &pe) && pe.batiyaoCode() == "TOO_LARGE" && len(a.Files) == 0 {
+		// The length of a text is never TOO_LARGE: the person can shorten it.
+		return fail("INVALID_INPUT", t.tooLong(a))
+	}
 	if perr != nil {
 		return failure(perr)
 	}
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
+}
+
+// tooLong tells the person that their text is longer than the model reads,
+// with about how much of it would fit when that is known.
+func (t tool) tooLong(a args) string {
+	c, text := t.context(), a.Prompt+a.Instruction+a.Text
+	if c == nil {
+		return "This is longer than " + t.Slug + " reads at once. Shorten it and try again."
+	}
+	// Counted carefully, so what it names does fit.
+	n := utf8.RuneCountInString(text)
+	fits := min(n*9/10, int(float64(n)*float64(c.Window-c.Answer)/float64(max(1, spec.EstimateTokens(text)))))
+	return fmt.Sprintf("This is longer than %s reads at once. It takes about %d characters of such a text.", t.Slug, fits/100*100)
 }
 
 // send runs one request, renewing a turned-down token once.

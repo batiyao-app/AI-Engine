@@ -686,6 +686,9 @@ func printReports(reports []engine.ToolReport) int {
 		if r.Problem != "" {
 			fmt.Println("    " + plugin.Clean(r.Problem))
 		}
+		if r.Warning != "" {
+			fmt.Println("    " + plugin.Clean(r.Warning))
+		}
 	}
 	fmt.Printf("\n%d of %d tool(s) passed.\n", ok, len(reports))
 	return ok
@@ -790,6 +793,9 @@ func addChatGPT(ctx context.Context, e *engine.Engine, args []string, say func(s
 		who = " as " + c.Email
 	}
 	fmt.Fprintf(out, "Signed in to ChatGPT%s (%s). Your plan offers %d model(s).\n", who, name, len(c.Models))
+	if slices.ContainsFunc(c.Models, func(m chatgpt.Model) bool { return m.Window > 0 }) {
+		fmt.Fprintln(out, "A question can be as long as the model reads, and a long one uses more of your plan.")
+	}
 	return e.AddChatGPT(ctx, name, c, live, say)
 }
 

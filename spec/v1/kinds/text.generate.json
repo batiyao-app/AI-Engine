@@ -39,7 +39,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 20000,
-          "x-batiyao-longest": 100000
+          "x-batiyao-longest": 400000
         },
         "language": {
           "$ref": "../common.json#/$defs/Language"

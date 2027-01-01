@@ -50,6 +50,9 @@ type Tool struct {
 	// be read is left out, with a note (spec.ListingNotes).
 	Time     json.RawMessage `json:"time,omitempty"`
 	LongestS json.RawMessage `json:"longest_s,omitempty"`
+	// Context (Tool Spec 1.23) is how many tokens a text tool says its model
+	// reads at once: its _meta batiyao/context, as written, like Time.
+	Context json.RawMessage `json:"context,omitempty"`
 }
 
 // EnrolStart is POST /api/v1/engine/enrol: an instance asks to be named.

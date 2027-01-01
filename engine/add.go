@@ -32,6 +32,10 @@ type ToolReport struct {
 	Seconds float64 `json:"seconds,omitempty"`
 	// Language is the language it was tried in, when its kind has one.
 	Language string `json:"language,omitempty"`
+	// Warning is said of a tool that was enrolled all the same: its model
+	// reads less at once than it says, so it is offered without that
+	// (batiyao/context, Tool Spec 1.23).
+	Warning string `json:"warning,omitempty"`
 }
 
 // Add connects to a supplier's MCP server, checks every tool tagged with a
@@ -213,7 +217,26 @@ func (e *Engine) inspect(ctx context.Context, srv MCPServer, live bool, say func
 		}
 		r.OK = r.Problem == ""
 		if r.OK {
-			enrolled = append(enrolled, EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs, Host: host, Template: card, Time: t.Meta[spec.TimeMeta], LongestS: t.Meta[spec.LongestMeta]})
+			et := EnrolledTool{Server: srv.Name, Name: t.Name, Kind: kind, Model: model, InputSchema: t.InputSchema, Languages: langs, Host: host, Template: card, Time: t.Meta[spec.TimeMeta], LongestS: t.Meta[spec.LongestMeta], Context: t.Meta[spec.ContextMeta]}
+			if says, err := e.spec.ToolContext(kind, et.Context); err == nil && says != nil {
+				if why := e.spec.WindowUnused(kind, *says, t.InputSchema); why != "" {
+					say(fmt.Sprintf("Note: %s (%s): %s.", t.Name, kind, why))
+				}
+				// A provider's model isn't tried: a long text costs the owner.
+				if live && class != protocol.HostingExternal {
+					say(fmt.Sprintf("Trying %s (%s with %s) with a text that fills its window of %d tokens. This can take a while...", t.Name, kind, model, says.Window))
+					switch why := e.tryContext(ctx, c, srv, et, *says); {
+					case ctx.Err() != nil: // stopped, which says nothing about the tool
+						r.OK, r.Problem = false, "stopped while it read a long text"
+					case why != "":
+						et.Context = nil
+						r.Warning = fmt.Sprintf("offered without its window of %d tokens (batiyao/context), because %s. Then add it again", says.Window, why)
+					}
+				}
+			}
+			if r.OK {
+				enrolled = append(enrolled, et)
+			}
 		}
 		reports = append(reports, r)
 	}
@@ -337,6 +360,46 @@ func (e *Engine) tryTool(ctx context.Context, c *mcpClient, srv MCPServer, t Enr
 		return secs, p
 	}
 	return secs, ""
+}
+
+// tryContext asks a tool for the two code words of a text that fills the
+// window it states (spec.ContextCase), and says what was wrong; empty when
+// it read it all.
+func (e *Engine) tryContext(ctx context.Context, c *mcpClient, srv MCPServer, t EnrolledTool, says spec.Context) string {
+	cs, err := e.spec.ContextCase(t.Kind, says, t.InputSchema)
+	if err != nil {
+		return err.Error()
+	}
+	args, _ := e.fitPlugin(srv, t.Name, cs.Arguments)
+	_, limit := e.expects(t, args)
+	tctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	var raw json.RawMessage
+	if c != nil {
+		raw, err = c.callTool(tctx, t.Name, args)
+	} else {
+		raw, err = callOnce(tctx, srv, t.Name, args)
+	}
+	if err != nil {
+		return "the call with a long text failed: " + err.Error()
+	}
+	result, _, err := spec.FromMCP(t.Kind, t.Model, raw)
+	var te *spec.ToolError
+	if errors.As(err, &te) {
+		return fmt.Sprintf("it answered a text that fits its window with %s (%s). %s", te.Code, te.Message, spec.RealWindow)
+	} else if err != nil {
+		return "its answer to a long text can't be used: " + err.Error()
+	}
+	return cs.LostWords(answerText(result))
+}
+
+// answerText is the text of a text tool's result.
+func answerText(result json.RawMessage) string {
+	var r struct {
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(result, &r)
+	return r.Text
 }
 
 // Remove forgets a server and its tools.
