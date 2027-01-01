@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -61,35 +62,54 @@ func (e *Engine) watch(ctx context.Context, stop context.CancelFunc, why chan<- 
 	c0, n0, x0 := stampOf(cfg), stampOf(cert), stampOf(exe)
 	t := time.NewTicker(WatchEvery)
 	defer t.Stop()
+	offers, told := false, false
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-held:
 			held, _ = offerChange()
-			if e.holdsOffers() {
-				// Finish what is running, then say hello again with the
-				// tools as they are now.
-				why <- &Reload{Offers: true}
-				stop()
-				return
-			}
-			continue
+			offers = offers || e.holdsOffers()
 		case <-t.C:
 		}
-		var r *Reload
-		switch {
-		case exe != "" && stampOf(exe) != x0 && stampOf(exe).ok:
-			r = &Reload{Program: true}
-		case stampOf(cfg) != c0, stampOf(cert) != n0:
-			r = &Reload{}
+		x := stampOf(exe)
+		program := exe != "" && x != x0 && x.ok
+		changed := stampOf(cfg) != c0 || stampOf(cert) != n0
+		r, later := reloadNow(program, changed, offers, e.keeping())
+		if later && !told {
+			told = true
+			log.Printf("the engine or its tools changed: it starts again once the connection is back and what it keeps has gone out")
 		}
 		if r != nil {
-			why <- r
+			why <- r // finish what is running, then say hello again
 			stop()
 			return
 		}
 	}
+}
+
+// reloadNow says what to restart for, if anything, and whether something
+// waits. keeping: the connection is broken and what was being made is kept
+// for its return; a restart would throw it away. So a new program, or what an
+// app opened or closed, waits for that (BreakWait at most), and only what the
+// person changed themself, or an enrolment, counts at once.
+func reloadNow(program, changed, offers, keeping bool) (r *Reload, later bool) {
+	switch {
+	case program && (changed || !keeping):
+		return &Reload{Program: true}, false
+	case changed:
+		return &Reload{}, false
+	case offers && !keeping:
+		return &Reload{Offers: true}, false
+	}
+	return nil, program || offers
+}
+
+// keeping says whether tasks are kept from a connection that broke.
+func (e *Engine) keeping() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.breakEnds != nil && len(e.inflight) > 0
 }
 
 // IsReload reports whether err asks for the engine to be restarted.

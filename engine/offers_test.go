@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/batiyao-app/AI-Engine/spec"
+
+	"github.com/batiyao-app/AI-Engine/protocol"
 )
 
 // appMCP is an app's MCP server on 127.0.0.1 listing tools; redirect makes
@@ -285,6 +287,43 @@ func TestWatchReloadsOnOffers(t *testing.T) {
 		}
 		cancel()
 		<-done
+	}
+}
+
+// During a break, what an app opens waits until nothing is kept any more.
+func TestWatchKeepsWhatABreakKeeps(t *testing.T) {
+	resetOffers(t)
+	old := WatchEvery
+	WatchEvery = 20 * time.Millisecond
+	t.Cleanup(func() { WatchEvery = old })
+	e := openWith(t, `{"servers":[{"name":"app","url":"http://127.0.0.1:9/mcp","while_held":true}]}`)
+	e.mu.Lock()
+	e.inflight["t1"] = func() {}
+	e.mu.Unlock()
+	e.disconnected(false)
+	ctx, cancel := context.WithCancel(context.Background())
+	why := make(chan *Reload, 1)
+	done := make(chan struct{})
+	held, _ := offerChange()
+	go func() { e.watch(ctx, cancel, why, held); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	time.Sleep(50 * time.Millisecond)
+	offers.Lock()
+	offersChanged()
+	offers.Unlock()
+	select {
+	case r := <-why:
+		t.Fatalf("restarted for %q while a task was kept", r)
+	case <-time.After(200 * time.Millisecond):
+	}
+	e.connected(func(protocol.Frame) error { return nil })
+	select {
+	case r := <-why:
+		if !r.Offers {
+			t.Errorf("restarted for %q", r)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("never restarted after the break")
 	}
 }
 

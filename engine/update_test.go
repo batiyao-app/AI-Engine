@@ -134,6 +134,42 @@ func TestRefusedUnsigned(t *testing.T) {
 	}
 }
 
+// While what was being made is kept for the line's return, an update or what
+// an app opened waits; what the person changes doesn't.
+func TestReloadWaitsForWhatIsKept(t *testing.T) {
+	for _, c := range []struct {
+		program, changed, offers, keeping bool
+		want                              string
+		later                             bool
+	}{
+		{},
+		{keeping: true},
+		{program: true, want: "program"},
+		{program: true, keeping: true, later: true},
+		{program: true, changed: true, keeping: true, want: "program"}, // the new program reads the change too
+		{changed: true, want: "change"},
+		{changed: true, offers: true, keeping: true, want: "change"},
+		{offers: true, want: "offers"},
+		{offers: true, keeping: true, later: true},
+		{program: true, offers: true, want: "program"},
+	} {
+		r, later := reloadNow(c.program, c.changed, c.offers, c.keeping)
+		got := ""
+		switch {
+		case r == nil:
+		case r.Program:
+			got = "program"
+		case r.Offers:
+			got = "offers"
+		default:
+			got = "change"
+		}
+		if got != c.want || later != c.later {
+			t.Errorf("%+v: %q, later %v", c, got, later)
+		}
+	}
+}
+
 // add/remove (config) and enrol (certificate) stop the running engine
 // with a Reload.
 func TestWatchReloads(t *testing.T) {
