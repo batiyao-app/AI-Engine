@@ -118,8 +118,8 @@ func TestSilentConnectionEnds(t *testing.T) {
 }
 
 // A long answer goes out for longer than the connection may stand still, and
-// the engine goes on receiving meanwhile: here a task, and pings, which get
-// one answer after it.
+// the engine goes on receiving meanwhile: here a task, and pings, each of
+// which gets its own pong after it (Batiyao counts them).
 func TestLongAnswerOnASlowLine(t *testing.T) {
 	tool := newSlowTool(t)
 	standStill(t, time.Minute, time.Second)
@@ -153,17 +153,55 @@ func TestLongAnswerOnASlowLine(t *testing.T) {
 	if f := b.next(t, "the long answer"); f.ID != "long" || len(f.Data) != len(long) {
 		t.Fatalf("got %s %s with %d bytes", f.Type, f.ID, len(f.Data))
 	}
-	if f := b.next(t, "the pong"); f.Type != protocol.FramePong {
-		t.Fatalf("got %s, want the pong", f.Type)
+	for i := range 5 {
+		if f := b.next(t, "a pong for each ping"); f.Type != protocol.FramePong {
+			t.Fatalf("got %s, want pong %d of 5", f.Type, i+1)
+		}
+	}
+	b.send(protocol.Frame{Type: protocol.FramePing})
+	if f := b.next(t, "the pong for a later ping"); f.Type != protocol.FramePong {
+		t.Fatalf("got %s, want one more pong", f.Type)
 	}
 	tool.release <- struct{}{}
 	if f := b.next(t, "the task's result"); f.Type != protocol.FrameResult {
-		t.Fatalf("got %s, want one pong and then the result", f.Type)
+		t.Fatalf("got %s, want five pongs, one more, and then the result", f.Type)
 	}
 	slow.Store(false)
 	b.send(protocol.Frame{Type: protocol.FrameAck, TaskID: "t1"})
 	if f := b.next(t, "the purge"); f.Type != protocol.FramePurged {
 		t.Fatalf("got %s, want the purge", f.Type)
+	}
+}
+
+// A request the engine has counts as its own once it was read, so one that
+// comes again, on this connection or the next, is run once.
+func TestATaskThatComesAgainRunsOnce(t *testing.T) {
+	tool := newSlowTool(t)
+	_, conns, _ := startEngine(t, tool)
+	b := nextConn(t, conns, "the first")
+	b.task("t1", 60)
+	b.task("t1", 60)
+	b.send(protocol.Frame{Type: protocol.FramePing})
+	if f := b.next(t, "the pong"); f.Type != protocol.FramePong {
+		t.Fatalf("got %s, want the pong", f.Type)
+	}
+	_ = b.c.Close() // the pong said that both were read
+	b = nextConn(t, conns, "the one after the break")
+	if len(b.hello.Running) != 1 || b.hello.Running[0] != "t1" {
+		t.Errorf("the hello names %q, want t1", b.hello.Running)
+	}
+	b.task("t1", 60)
+	got(t, tool.started, "the call")
+	tool.release <- struct{}{}
+	if f := b.next(t, "its result"); f.Type != protocol.FrameResult || f.TaskID != "t1" {
+		t.Fatalf("got %s %s, want t1's result", f.Type, f.TaskID)
+	}
+	b.send(protocol.Frame{Type: protocol.FrameAck, TaskID: "t1"})
+	if f := b.next(t, "the purge"); f.Type != protocol.FramePurged {
+		t.Fatalf("got %s, want the purge", f.Type)
+	}
+	if len(tool.started) > 0 {
+		t.Error("the tool was called more than once")
 	}
 }
 

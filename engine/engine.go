@@ -571,7 +571,7 @@ func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollRepl
 	}()
 	// What this loop answers itself goes out beside it: a long answer being
 	// sent (minutes, on a slow line) mustn't keep the engine from receiving.
-	var ponging atomic.Bool
+	var pings atomic.Int64 // read and not answered yet
 	for {
 		var f protocol.Frame
 		if err := readFrame(conn, &f); err != nil {
@@ -586,15 +586,21 @@ func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollRepl
 		}
 		switch f.Type {
 		case protocol.FramePing:
-			if ponging.CompareAndSwap(false, true) { // one waiting is enough
+			// Each gets its own pong, however late: by counting them Batiyao
+			// knows which requests have been read.
+			if pings.Add(1) == 1 {
 				go func() {
-					defer ponging.Store(false)
-					_ = send(protocol.Frame{Type: protocol.FramePong, Time: time.Now().Unix()})
+					for send(protocol.Frame{Type: protocol.FramePong, Time: time.Now().Unix()}) == nil && pings.Add(-1) > 0 {
+					}
 				}()
 			}
 			e.unfinished() // forgets a result whose ack was lost, its content too
 		case protocol.FrameTask:
-			go e.task(work, f)
+			if tctx, done, isNew := e.take(work, f.TaskID); isNew {
+				go e.task(tctx, done, f)
+			} else {
+				log.Printf("task %s came again: it is here already, and runs once", f.TaskID)
+			}
 		case protocol.FrameFile:
 			go e.file(sctx, f, send)
 		case protocol.FrameAck:
@@ -1191,19 +1197,28 @@ func taskLimit(seconds int) time.Duration {
 	return time.Duration(seconds) * time.Second
 }
 
-// task passes one call to the supplier's MCP tool and signs its answer. The
-// content lives only in memory here, and is dropped on the ack. The call
-// goes on when the connection breaks (answer).
-func (e *Engine) task(ctx context.Context, f protocol.Frame) {
+// take counts a task as this engine's own from the moment it was read: a
+// hello names it from then on (running). One it already has isn't new.
+func (e *Engine) take(ctx context.Context, id string) (_ context.Context, done context.CancelFunc, isNew bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, have := e.inflight[id]; have {
+		return nil, nil, false
+	}
+	ctx, done = context.WithCancel(ctx)
+	e.inflight[id] = done
+	return ctx, done, true
+}
+
+// task passes one call, taken before, to the supplier's MCP tool and signs
+// its answer. The content lives only in memory here, and is dropped on the
+// ack. The call goes on when the connection breaks (answer).
+func (e *Engine) task(ctx context.Context, done context.CancelFunc, f protocol.Frame) {
+	defer done()
 	fail := func(code, msg string) {
 		b, _ := json.Marshal(map[string]string{"code": code, "message": msg})
 		e.answer(protocol.Frame{Type: protocol.FrameFailed, TaskID: f.TaskID, Error: b})
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	e.mu.Lock()
-	e.inflight[f.TaskID] = cancel
-	e.mu.Unlock()
 	var call struct {
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`

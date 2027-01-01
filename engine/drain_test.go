@@ -221,7 +221,8 @@ func TestProofTaskRunsAndSaysSo(t *testing.T) {
 	defer log.SetOutput(os.Stderr)
 	var sent []protocol.Frame
 	e.connected(func(f protocol.Frame) error { sent = append(sent, f); return nil })
-	e.task(context.Background(), frame)
+	ctx, done, _ := e.take(context.Background(), frame.TaskID)
+	e.task(ctx, done, frame)
 	if len(sent) != 1 || sent[0].Type != protocol.FrameResult {
 		t.Fatalf("sent %+v", sent)
 	}
