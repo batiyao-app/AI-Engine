@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/batiyao-app/AI-Engine/protocol"
 	"github.com/gorilla/websocket"
@@ -105,6 +106,34 @@ func TestTaskArrivesSlowly(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the task never reached the tool")
 	}
+}
+
+// The longest text Batiyao sends (text.generate's prompt), in a script whose
+// letters are three bytes each, is 1.2 MB: no limit on a call may cut it.
+func TestLongestTextArrivesWhole(t *testing.T) {
+	tool := newSlowTool(t)
+	_, conns, _ := startEngine(t, tool)
+	b := nextConn(t, conns, "the first")
+	const most = 400000
+	words := strings.Repeat("မြန်မာစာ", most/8)
+	if n := utf8.RuneCountInString(words); n != most || len(words) != 3*n {
+		t.Fatalf("%d characters in %d bytes", n, len(words))
+	}
+	req, _ := json.Marshal(map[string]any{"name": "s/slow", "arguments": map[string]any{"prompt": words}})
+	b.send(protocol.Frame{Type: protocol.FrameTask, TaskID: "t1", Request: req})
+	select {
+	case asked := <-tool.asked:
+		if !strings.Contains(asked, words) {
+			t.Errorf("the tool got %d bytes, not all that was sent", len(asked))
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the task never reached the tool")
+	}
+	tool.release <- struct{}{}
+	if f := b.next(t, "its result"); f.Type != protocol.FrameResult || f.TaskID != "t1" {
+		t.Fatalf("got %s %s, want t1's result", f.Type, f.TaskID)
+	}
+	b.send(protocol.Frame{Type: protocol.FrameAck, TaskID: "t1"})
 }
 
 // A connection on which nothing comes at all is still given up, before and
