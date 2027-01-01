@@ -39,10 +39,29 @@ func AssetName() string {
 	return n
 }
 
-var updateClient = &http.Client{Timeout: 5 * time.Minute}
+var updateClient = &http.Client{}
+
+// quietWait is how long a download may bring nothing before it is given up.
+// There is no limit for the whole of it: a slow line gets there too.
+var quietWait = time.Minute
 
 func get(ctx context.Context, u string, max int64) ([]byte, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	quiet := time.AfterFunc(quietWait, func() { stop(fmt.Errorf("%s: nothing came for %s", u, quietWait)) })
+	defer quiet.Stop()
+	b, err := fetch(ctx, u, max, quiet)
+	if err != nil && ctx.Err() != nil {
+		err = context.Cause(ctx)
+	}
+	return b, err
+}
+
+func fetch(ctx context.Context, u string, max int64, quiet *time.Timer) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Set("User-Agent", "batiyao-engine/"+Version)
 	resp, err := updateClient.Do(req)
 	if err != nil {
@@ -52,11 +71,25 @@ func get(ctx context.Context, u string, max int64) ([]byte, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("%s: HTTP %d", u, resp.StatusCode)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
+	b, err := io.ReadAll(io.LimitReader(movingReader{resp.Body, quiet}, max+1))
 	if int64(len(b)) > max {
 		return nil, fmt.Errorf("%s: too large", u)
 	}
 	return b, err
+}
+
+// movingReader starts quiet again whenever something came.
+type movingReader struct {
+	r     io.Reader
+	quiet *time.Timer
+}
+
+func (m movingReader) Read(b []byte) (int, error) {
+	n, err := m.r.Read(b)
+	if n > 0 {
+		m.quiet.Reset(quietWait)
+	}
+	return n, err
 }
 
 // newer reports whether version a is after b (X.Y.Z; a -suffix is older).

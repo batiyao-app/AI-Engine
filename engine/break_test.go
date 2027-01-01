@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -107,6 +108,12 @@ func (b *batiyaoConn) task(id string, limit int) {
 // connections come out of the channel.
 func startEngine(t *testing.T, tool *slowTool) (*Engine, chan *batiyaoConn, func()) {
 	t.Helper()
+	return startEngineOn(t, tool, func(l net.Listener) net.Listener { return l })
+}
+
+// startEngineOn is startEngine over a line that line makes.
+func startEngineOn(t *testing.T, tool *slowTool, line func(net.Listener) net.Listener) (*Engine, chan *batiyaoConn, func()) {
+	t.Helper()
 	conns := make(chan *batiyaoConn, 9)
 	up := websocket.Upgrader{}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +138,7 @@ func startEngine(t *testing.T, tool *slowTool) (*Engine, chan *batiyaoConn, func
 		}
 	}))
 	srv.TLS = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
+	srv.Listener = line(srv.Listener)
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	pool := x509.NewCertPool()

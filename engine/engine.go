@@ -489,11 +489,10 @@ func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollRepl
 	send := func(f protocol.Frame) error {
 		wmu.Lock()
 		defer wmu.Unlock()
-		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Minute))
-		return conn.WriteJSON(f)
+		return writeFrame(conn, f)
 	}
 	var ch protocol.Frame
-	if err := conn.ReadJSON(&ch); err != nil || ch.Type != protocol.FrameChallenge || ch.Nonce == "" {
+	if err := readFrame(conn, &ch); err != nil || ch.Type != protocol.FrameChallenge || ch.Nonce == "" {
 		return fmt.Errorf("no challenge: %v", err)
 	}
 	sig, err := e.signer.Sign(protocol.PurposeHello, []byte(ch.Nonce))
@@ -505,7 +504,7 @@ func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollRepl
 		return err
 	}
 	var welcome protocol.Frame
-	if err := conn.ReadJSON(&welcome); err != nil {
+	if err := readFrame(conn, &welcome); err != nil {
 		return fmt.Errorf("not welcomed: %v", err)
 	}
 	if welcome.Type != protocol.FrameWelcome {
@@ -570,10 +569,12 @@ func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollRepl
 		}
 		_ = conn.Close()
 	}()
+	// What this loop answers itself goes out beside it: a long answer being
+	// sent (minutes, on a slow line) mustn't keep the engine from receiving.
+	var ponging atomic.Bool
 	for {
-		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 		var f protocol.Frame
-		if err := conn.ReadJSON(&f); err != nil {
+		if err := readFrame(conn, &f); err != nil {
 			select {
 			case <-paused:
 				drained = true
@@ -585,7 +586,12 @@ func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollRepl
 		}
 		switch f.Type {
 		case protocol.FramePing:
-			_ = send(protocol.Frame{Type: protocol.FramePong, Time: time.Now().Unix()})
+			if ponging.CompareAndSwap(false, true) { // one waiting is enough
+				go func() {
+					defer ponging.Store(false)
+					_ = send(protocol.Frame{Type: protocol.FramePong, Time: time.Now().Unix()})
+				}()
+			}
 			e.unfinished() // forgets a result whose ack was lost, its content too
 		case protocol.FrameTask:
 			go e.task(work, f)
@@ -601,7 +607,7 @@ func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollRepl
 			case sent:
 				log.Printf("task %s: delivered (Batiyao acknowledged it %.1f s after it was sent)", f.TaskID, time.Since(at).Seconds())
 			}
-			e.purge(f.TaskID, send)
+			e.purge(f.TaskID, func(p protocol.Frame) error { go send(p); return nil })
 		case protocol.FrameNotes:
 			e.receiveNotes(f.Notes)
 		case protocol.FrameCancel:
@@ -710,14 +716,14 @@ func (e *Engine) drainLimit() time.Time {
 func (e *Engine) inFlight() int { return len(e.slots) }
 
 // unfinished is how many tasks this connection still has: running, or
-// their result sent and not yet acknowledged by Batiyao. A result sent more
-// than AckWait ago that was never acknowledged is forgotten here: its ack
-// was lost, and waiting for it would hold up every later stop or update.
+// their result sent and not yet acknowledged by Batiyao. A result that was
+// never acknowledged is forgotten here after its ackWait: its ack was lost,
+// and waiting for it would hold up every later stop or update.
 func (e *Engine) unfinished() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for id, at := range e.sentAt {
-		if time.Since(at) > AckWait {
+		if time.Since(at) > ackWait(e.answers[id]) {
 			log.Printf("task %s: Batiyao never acknowledged its result; forgotten", id)
 			if cancel, ok := e.inflight[id]; ok {
 				cancel()
@@ -730,29 +736,20 @@ func (e *Engine) unfinished() int {
 	return len(e.inflight)
 }
 
-// AckWait is how long a stopping engine waits, once nothing is running,
-// for Batiyao to acknowledge the results it already sent, and how long a
-// sent result waits for its ack before it is forgotten.
+// AckWait is how long a result that has gone out waits for its ack before
+// it is forgotten (ackWait adds the time a long one may need to go out). A
+// stopping engine waits for it too.
 var AckWait = time.Minute
 
-// finishWork waits for the running calls to end and their answers to go
-// out (up to drainLimit), then for Batiyao to acknowledge the results already
-// sent (up to AckWait): closing the connection while a result is still
+// finishWork waits for the running calls to end, their answers to go out,
+// and Batiyao to acknowledge them (up to drainLimit; unfinished forgets one
+// whose ack never comes): closing the connection while a result is still
 // arriving loses it, and Batiyao fails the task (DH0K23YKPM, 2026-12-24: a
 // finished 10 s video was lost to a self-update's restart). It returns
 // false if done closed first.
 func (e *Engine) finishWork(done <-chan struct{}) bool {
-	deadline := e.drainLimit()
-	var ackBy time.Time
-	for time.Now().Before(deadline) {
-		if e.inFlight() > 0 {
-			ackBy = time.Time{}
-		} else if n := e.unfinished(); n == 0 {
-			return true
-		} else if ackBy.IsZero() {
-			ackBy = time.Now().Add(AckWait)
-		} else if time.Now().After(ackBy) {
-			log.Printf("%d result(s) sent but not acknowledged by Batiyao; closing anyway", n)
+	for deadline := e.drainLimit(); time.Now().Before(deadline); {
+		if e.inFlight() == 0 && e.unfinished() == 0 {
 			return true
 		}
 		select {
