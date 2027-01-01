@@ -670,10 +670,11 @@ A call may take as long as the work takes, up to its limit: 5 minutes after
 the time your tool states for it (`batiyao/time`, section 2), or 15 minutes
 when it states none. Engines before 0.29.0 always stop at 15 minutes.
 
-**A short break in the connection to Batiyao** (engine 0.29.0 and later)
-doesn't end a call: your tool works on, and the engine delivers the answer
-once it is connected again, within 2 minutes. After that, the call is
-cancelled.
+**A break in the connection to Batiyao** (engine 0.29.0 and later) doesn't
+end a call: your tool works on, and the engine delivers the answer once it is
+connected again. The break may last as long as the call had been running when
+it began, at least 2 minutes and at most 15 (always 2 before engine 0.32.0).
+After that, the call is cancelled.
 
 **How the engine runs your server.**
 - **Streamable HTTP:** every call is its own MCP session (since engine

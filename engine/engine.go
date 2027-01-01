@@ -451,8 +451,8 @@ func (e *Engine) run(ctx context.Context) error {
 		var rf *Refused
 		if errors.As(err, &rf) && rf.Code == CodeUnsignedBuild {
 			wait = UnsignedRetry // until `update` replaces the program (the watch restarts it at once)
-		} else if wait > breakRetry && e.unfinished() > 0 {
-			wait = breakRetry // what is being made is kept for BreakWait only
+		} else if e.unfinished() > 0 {
+			wait = soonAgain(wait, time.Since(start))
 		}
 		select {
 		case <-ctx.Done():
@@ -500,7 +500,7 @@ func (e *Engine) session(ctx, work context.Context, cert *protocol.EnrolPollRepl
 		return err
 	}
 	gen := OfferGen() // before the tools are read: a later change reconnects
-	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash(), MaxCallBytes: maxCall, Notes: json.RawMessage("1"), Running: e.running()}); err != nil {
+	if err := send(protocol.Frame{Type: protocol.FrameHello, Certificate: cert.Certificate, Signature: &sig, Tools: e.offered(), Time: time.Now().Unix(), Spec: spec.Version, Capacity: cap(e.slots), Protocol: "mcp", ReleaseHash: ReleaseHash(), MaxCallBytes: maxCall, Notes: json.RawMessage("1"), Running: e.running(), KeepsS: int(BreakWait.Seconds())}); err != nil {
 		return err
 	}
 	var welcome protocol.Frame
@@ -768,13 +768,22 @@ func (e *Engine) finishWork(done <-chan struct{}) bool {
 }
 
 // BreakWait is how long tasks go on, and their answers are kept, after the
-// connection breaks (Tool Spec 1.19): as long as Batiyao keeps them for the
-// engine's return.
-var BreakWait = 2 * time.Minute
+// connection breaks (Tool Spec 1.19; §151.35). The hello says it (keeps_s).
+// Batiyao may wait for a task less long: then it cancels it on the engine's
+// return. It was 2 minutes until a line that was dead for longer cost a
+// video that had taken 8 (DH0K23YKPM, 2027-01-01).
+var BreakWait = 15 * time.Minute
 
-// breakRetry is the longest wait between two tries to reconnect while
-// tasks from before a break are kept.
+// breakRetry is how often a broken connection is tried again while tasks
+// from before the break are kept.
 const breakRetry = 10 * time.Second
+
+// soonAgain is the wait before the next try when tasks are kept: wait, but no
+// longer than makes breakRetry from the beginning of the last one. On a dead
+// line a try alone takes up to 20 s before it gives up.
+func soonAgain(wait, took time.Duration) time.Duration {
+	return min(wait, max(time.Second, breakRetry-took))
+}
 
 // forgetTasks stops every task and drops what is left of them (Batiyao
 // fails and refunds those it still has).

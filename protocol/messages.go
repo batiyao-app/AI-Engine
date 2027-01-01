@@ -174,6 +174,12 @@ type Frame struct {
 	// cancel for each it doesn't; the engine sends the finished ones again.
 	// They hold their places in Capacity from the start.
 	Running []string `json:"running,omitempty"`
+	// KeepsS is, on hello, for how many seconds this engine goes on with its
+	// tasks after the connection broke, and keeps their answers. Batiyao
+	// waits for a task as long as it had been running by then, at least 2
+	// minutes and at most this (900 counts for anything higher). Absent, or
+	// less than 120: 2 minutes, as before.
+	KeepsS int `json:"keeps_s,omitempty"`
 	// ID, Tool, Data, MimeType and SHA256 are a file frame's: the
 	// request's id, the tool's id on this instance, the file's bytes, its
 	// type and its SHA-256 (lower-case hex). Name is the file's name.

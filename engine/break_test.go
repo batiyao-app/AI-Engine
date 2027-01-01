@@ -336,6 +336,31 @@ func TestTaskNotTakenBackIsStopped(t *testing.T) {
 	eventually(t, "the finished one forgotten", func() bool { return e.unfinished() == 0 })
 }
 
+// While something is kept, the tries begin 10 s apart, whether one is refused
+// at once or runs into its time limit on a dead line.
+func TestTriesAgainSoon(t *testing.T) {
+	for _, c := range []struct{ wait, took, want time.Duration }{
+		{time.Second, 0, time.Second},
+		{4 * time.Second, 20 * time.Second, time.Second},
+		{32 * time.Second, 300 * time.Millisecond, 9700 * time.Millisecond},
+		{time.Minute, 4 * time.Second, 6 * time.Second},
+		{time.Minute, 20 * time.Second, time.Second},
+		{time.Second, time.Hour, time.Second},
+	} {
+		if got := soonAgain(c.wait, c.took); got != c.want {
+			t.Errorf("after a try of %v, %v to wait: %v, want %v", c.took, c.wait, got, c.want)
+		}
+	}
+}
+
+// The hello says how long a break may last: 15 minutes, the most there is.
+func TestHelloSaysHowLongJobsAreKept(t *testing.T) {
+	_, conns, _ := startEngine(t, newSlowTool(t))
+	if s := nextConn(t, conns, "the first").hello.KeepsS; s != 900 {
+		t.Errorf("keeps_s is %d, want 900", s)
+	}
+}
+
 // A break that lasts too long ends the jobs, as every break did before.
 func TestLongBreakDropsTheJobs(t *testing.T) {
 	old := BreakWait
