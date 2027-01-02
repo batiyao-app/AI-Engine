@@ -1,0 +1,92 @@
+{
+  "title": {
+    "en": "A picture that moves"
+  },
+  "description": {
+    "en": "Describe a scene. It is painted twice, and the first picture comes to life with music."
+  },
+  "language": "en",
+  "slots": {
+    "type": "object",
+    "required": [
+      "scene"
+    ],
+    "properties": {
+      "scene": {
+        "type": "string",
+        "maxLength": 500,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "The scene"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "base",
+      "title": {
+        "en": "First pictures"
+      },
+      "kind": "image.generate",
+      "inputs": {
+        "prompt": {
+          "text": "{scene}"
+        },
+        "aspect_ratio": "9:16",
+        "count": 2
+      }
+    },
+    {
+      "id": "scene_2",
+      "title": {
+        "en": "Picture"
+      },
+      "kind": "image.edit",
+      "inputs": {
+        "images": {
+          "step": "base"
+        },
+        "prompt": "Put everything together in one painting."
+      }
+    },
+    {
+      "id": "clip",
+      "title": {
+        "en": "Video"
+      },
+      "kind": "video.animate",
+      "inputs": {
+        "image": {
+          "step": "scene_2"
+        },
+        "prompt": {
+          "text": "The scene comes to life: {scene}"
+        },
+        "duration_s": 5
+      }
+    },
+    {
+      "id": "music",
+      "title": {
+        "en": "Music"
+      },
+      "kind": "music.generate",
+      "inputs": {
+        "prompt": {
+          "text": "Quiet music for this scene: {scene}"
+        },
+        "duration_s": 30,
+        "instrumental": true
+      }
+    }
+  ],
+  "plan": {
+    "results": [
+      "clip",
+      "music"
+    ]
+  }
+}

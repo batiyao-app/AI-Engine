@@ -53,8 +53,10 @@ import (
 // with what it is for, reference_use: two optional inputs that always come
 // together (dependentRequired: Partners); 1.23 lets a text tool say how
 // many tokens its model reads at once (batiyao/context: ToolContext) and
-// take a prompt of up to 400,000 characters.
-const Version = "1.23"
+// take a prompt of up to 400,000 characters; 1.24 adds plans (plan.json),
+// the AI Templates with several steps: CheckPlan, PlanRequest. Nothing
+// changes for a tool.
+const Version = "1.24"
 
 // Optional marks an input a tool may leave out of its inputSchema. A tool
 // that lists it takes it; Batiyao sends it only to tools that list it.
@@ -98,6 +100,7 @@ type Spec struct {
 	offer    *jsonschema.Schema
 	errSch   *jsonschema.Schema
 	template *jsonschema.Schema
+	plan     *jsonschema.Schema
 	layout   *jsonschema.Schema
 	font     *jsonschema.Schema
 }
@@ -164,7 +167,7 @@ func Load() (*Spec, error) {
 			return nil, fmt.Errorf("%s: %w", k.Kind, err)
 		}
 	}
-	for name, dst := range map[string]**jsonschema.Schema{"result.json": &s.result, "offer.json": &s.offer, "error.json": &s.errSch, "template.json": &s.template, "layout.json": &s.layout, "font.json": &s.font} {
+	for name, dst := range map[string]**jsonschema.Schema{"result.json": &s.result, "offer.json": &s.offer, "error.json": &s.errSch, "template.json": &s.template, "plan.json": &s.plan, "layout.json": &s.layout, "font.json": &s.font} {
 		if *dst, err = c.Compile(Base + name); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}

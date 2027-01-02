@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // Looks (since 1.15, PLATFORM_REQUIREMENTS §162). A look is a template
@@ -172,7 +174,8 @@ func checkChoiceSlot(key string, d slotDef) error {
 		ids[i] = ch.ID
 	}
 	if !slices.Equal(d.Enum, ids) {
-		return fmt.Errorf("slot %s is a Choice, so its enum is its choices' ids in order: %v", key, ids)
+		list, _ := json.Marshal(ids)
+		return fmt.Errorf("slot %s is a Choice, so its enum is its choices' ids in order: %s", key, list)
 	}
 	if len(d.Slot.Default) > 0 && !seen[d.defaultChoice()] {
 		return fmt.Errorf("slot %s: its default is one of its choices' ids", key)
@@ -555,34 +558,13 @@ func (s *Spec) checkMadeFromRequest(c *card) error {
 }
 
 func (s *Spec) lookRequest(c *card, slots json.RawMessage, words string) (json.RawMessage, error) {
-	var given map[string]json.RawMessage
-	if len(slots) > 0 {
-		if err := json.Unmarshal(slots, &given); err != nil {
-			return nil, fmt.Errorf("slots aren't a JSON object: %v", err)
-		}
-	}
-	for k := range given {
-		if _, ok := c.Slots.Properties[k]; !ok {
-			return nil, &SlotError{k, "isn't one of the look's slots"}
-		}
-	}
 	sch, err := s.inputsSchema(c, c.raw, []string{})
 	if err != nil {
 		return nil, err
 	}
-	for _, k := range sortedSlotKeys(c) {
-		raw, ok := given[k]
-		if !ok || string(raw) == "null" {
-			d := c.Slots.Properties[k]
-			if slices.Contains(c.Slots.Required, k) && d.Slot.Type != "Choice" && !d.hasWordsDefault() {
-				return nil, &SlotError{k, "is required"}
-			}
-			continue
-		}
-		one, _ := json.Marshal(map[string]json.RawMessage{k: raw})
-		if err := validate(sch, one); err != nil {
-			return nil, &SlotError{k, err.Error()}
-		}
+	given, err := givenSlots(c, sch, slots, "look")
+	if err != nil {
+		return nil, err
 	}
 	st := c.Steps[0]
 	src := filler{c: c, given: given}
@@ -613,6 +595,38 @@ func (s *Spec) lookRequest(c *card, slots json.RawMessage, words string) (json.R
 		return nil, fmt.Errorf("the request: %v", err)
 	}
 	return req, nil
+}
+
+// givenSlots reads what the person filled in and checks each slot of it
+// against the card (sch: inputsSchema with nothing required). what is the
+// card's name in the errors: a look, or a plan (1.24).
+func givenSlots(c *card, sch *jsonschema.Schema, slots json.RawMessage, what string) (map[string]json.RawMessage, error) {
+	var given map[string]json.RawMessage
+	if len(slots) > 0 {
+		if err := json.Unmarshal(slots, &given); err != nil {
+			return nil, fmt.Errorf("slots aren't a JSON object: %v", err)
+		}
+	}
+	for _, k := range sortedKeys(given) {
+		if _, ok := c.Slots.Properties[k]; !ok {
+			return nil, &SlotError{k, "isn't one of the " + what + "'s slots"}
+		}
+	}
+	for _, k := range sortedSlotKeys(c) {
+		raw, ok := given[k]
+		if !ok || string(raw) == "null" {
+			d := c.Slots.Properties[k]
+			if slices.Contains(c.Slots.Required, k) && d.Slot.Type != "Choice" && !d.hasWordsDefault() {
+				return nil, &SlotError{k, "is required"}
+			}
+			continue
+		}
+		one, _ := json.Marshal(map[string]json.RawMessage{k: raw})
+		if err := validate(sch, one); err != nil {
+			return nil, &SlotError{k, err.Error()}
+		}
+	}
+	return given, nil
 }
 
 // parseLook reads a card that is a look with a step, checked.
@@ -703,5 +717,5 @@ func (f filler) words(key string, d slotDef) (string, error) {
 	if d.hasWordsDefault() {
 		return f.defaultWords(d), nil
 	}
-	return "", &SlotError{key, "is a blank in the look's words, so it is needed"}
+	return "", &SlotError{key, "is a blank in the words, so it is needed"}
 }

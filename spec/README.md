@@ -1,6 +1,6 @@
 # Batiyao AI Engine Tool Spec v1
 
-Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.23, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
+Every instance speaks the same tool kinds, with the same inputs and outputs, so Batiyao's apps behave the same whoever runs the work. The JSON schemas in [`v1/`](v1/) are the spec (version 1.24, in [`index.json`](v1/index.json)); this page describes them, and a test checks that it lists every kind and every input.
 
 ## Requests
 
@@ -552,6 +552,52 @@ Since 1.15 (PLATFORM_REQUIREMENTS §162). A look is a template card with one sen
 The `spec` package checks a look in `CheckTemplate` and `CheckLayout`. `LookRequest` turns a look, the person's filled-in slots and their changed words (if any) into its step's request: Batiyao uses it for making, for what can be made now and for its test runs, so there is one copy of that logic. Changed words replace the filled-in prompt and nothing else, as the person wrote them. A slot that doesn't fit is a `SlotError` naming it. `LookPrompt` gives the step's prompt with its blanks, for "See or change the full words".
 
 A supplier's look (later, §162.13; until then such a tool isn't listed, and its listing note says why) is its `template` tool with a `sentence` and `Choice` slots: the tool gets each choice's id in its own `enum`, and names each choice's `cover` and `preview` as files it serves; `selftest` runs each choice once.
+
+## Plans
+
+Since 1.24 (PLATFORM_REQUIREMENTS §170). A plan is an AI Template with several steps: 1 to 3 blanks to fill in, and 2 to 8 steps, each one request of one kind. A provider writes it ([`plan.json`](v1/plan.json)), and Batiyao makes its steps one after the other, each with a maker the person agreed to. A plan names kinds and, as advice, models. **It has no field for a machine or a provider**: for each step, every tool that takes its request is on offer.
+
+**Nothing changes for a tool.** To a machine a step is a request like any other: the same call, priced and timed as always, with nothing that says it belongs to a plan. Opening for people: later; until then a plan can be written and checked.
+
+```json
+{"title": {"en": "Your photo says it"},
+ "description": {"en": "Tell it what about. Your photo says it in a short video."},
+ "language": "en",
+ "slots": {"type": "object", "required": ["photo", "topic"], "properties": {
+  "topic": {"type": "string", "maxLength": 300, "x-batiyao-slot": {"type": "Prompt", "label": {"en": "What about?"}}},
+  "photo": {"type": "object", "x-batiyao-slot": {"type": "ImageRef", "label": {"en": "A photo of one person"}, "default": "profile_photo"}}}},
+ "steps": [
+  {"id": "script", "title": {"en": "Words"}, "kind": "text.generate", "most": {"chars": 400}, "suggests": ["qwen4-35b"],
+   "inputs": {"prompt": {"text": "Write what one person says to the camera about: {topic}. At most 60 words. Only the spoken words."}, "language": "en"}},
+  {"id": "voice", "title": {"en": "Voice"}, "kind": "audio.speech", "most": {"seconds": 30},
+   "inputs": {"text": {"step": "script"}, "voice": "female-1", "language": "en"}},
+  {"id": "talking", "title": {"en": "Video"}, "kind": "video.speak",
+   "inputs": {"image": {"slot": "photo"}, "audio": {"step": "voice"}, "prompt": "A person talks to the camera, calm and friendly."}}],
+ "plan": {"results": ["talking"], "look_first": "script"}}
+```
+
+- **Words people read:** `title` (at most 30 characters, without a model's name), `description` (at most 500), the blanks' labels (at most 80) and each step's `title` (at most 30, what comes out: "Words", "Voice", "Video"). Each is there in the plan's own `language`, and in any others; what is missing in a person's language is shown in the plan's own.
+- **`slots`:** the blanks, written like a [look's](#looks): `Prompt`, `ImageRef`, `AudioRef`, `VideoRef`, and `Choice` (its choices have no cover or preview). Each is used by a step. For a file `{"type": "object", …}` is enough, as above. A `Choice` is never empty (left out, it is its default, else its first), so it needn't be required; it has one `value`, the same whether an input reads it directly or it stands in words. [`song-from-an-idea.json`](v1/samples/plans/valid/song-from-an-idea.json) has one.
+- **A blank that may be left empty** (not in `required`, without a default) can only be read directly: by an input its kind doesn't require, which is then left out, or in a list, which is then shorter. In words every `Prompt` is required or has a default ([`picture-that-moves.json`](v1/samples/plans/valid/picture-that-moves.json)).
+- **A step's inputs:** every input its kind requires, each one of
+  - `{"slot": "photo"}`: what the person filled in. An input the kind requires can't read a blank that may be left empty;
+  - `{"step": "voice"}`: an earlier step's result, its text or its file. Of several files it is the first, or `{"step": "x", "file": 1}`, counted from 0. A part of a song (`audio.separate`) always goes by its name when more than one was asked for, `{"step": "x", "stem": "vocals"}`: their order is the machine's own;
+  - `{"text": "… {topic} …"}`: words with blanks, at most 2,000 characters before they are filled in. Each is a `Prompt`, a `Choice` of words, or an earlier step's text: `{script}` is the text of step `script`, so a step and a slot never have the same name. They are filled in in one pass, so braces in a person's words or in a result stay as they are;
+  - a fixed value: words, a number, `true` or `false`.
+
+  An input that is a list takes a list of these: `"images": [{"step": "base", "file": 1}, {"slot": "extra"}]`. A setting (a number, a language, a voice, a shape) is fixed or comes from a `Choice`, never from a text. An optional input (`reference_images`, `end_image`) may be used, but only tools that list it can then make the step.
+- **`most`:** the longest result that later steps are chosen and priced for. It is needed when a later step reads what `text.generate`, `text.transform` or `audio.transcribe` (`chars`) or `audio.speech` (`seconds`) makes, and refused anywhere else: how long other results are follows from their inputs. A model doesn't know `most`, so say the length in the prompt too. Batiyao asks for `max_tokens` to match, one for each character and at most 8,192, and offers only tools whose `answer` is that large. A text that no later step reads keeps the kind's usual `max_tokens`, unless the step gives one. A tool that doesn't say its `answer` is offered too.
+  - **How much to allow:** what the step that reads it takes. 1,200 characters for a voice and 2,000 for a picture's or a video's prompt suit every tool; more leaves out the tools that don't say they take more. Ask the model for a little less than that.
+  - **A result may still come out longer**, as may the words of a long recording. Nothing is cut: it goes on as it is, and only if the next maker can't take it does another one make the step, or the person shortens the words or picks another maker.
+- **Shape:** only the kinds with `aspect_ratio` can be asked for one (`image.generate`, `video.generate`, `video.motion`, `video.speak`). `image.edit` and `video.animate` go by the picture they are given, so choose the shape in the step that makes that picture.
+- **`suggests`:** up to 5 models the author tried. Advice only.
+- **`plan.results`:** the steps whose results are the point of it, the most important first, each with all its files. A later step may read them too. Every step that isn't one is read by a later one. **`plan.look_first`:** at most one step, never the last, whose result the person may look at before the rest is made.
+- **Not steps:** `template`, `template.render`, `audio.voice` and `video.recast`. No loops, no conditions, nothing that runs code.
+- **What Batiyao adds:** `id`, `version`, `author`, `audience`, the cover and the example.
+
+`CheckPlan` checks the schema and all of this, and tries every step's request: with the blanks that may be empty left so, with each choice, and with every blank and text at its longest. It gives all the problems at once, each a sentence for the author with the step it is in. On an author's computer `batiyao-engine plan check <file>` says the same and sends nothing. A checked `Plan` says what each step reads (`Steps`, with `From` by input), and which steps are old once one is made again (`Later`).
+
+`PlanRequest` turns a plan, what the person filled in and the results so far into the next step's request, with the lengths of its sounds and videos as far as they are known. It also works before the earlier steps are made, for choosing and pricing makers: a text then counts as `most.chars` long, a sound as `most.seconds`, and files are placeholders. `Assumed` names those steps, and such a request is never sent. A text that is longer than any tool of the kind takes is a `PlanTooLong`; nothing is ever cut. `PlanAdvice` says what leaves fewer tools for a step without being wrong: optional inputs, and more characters than every tool takes. Samples, good and bad, are in [`v1/samples/plans/`](v1/samples/plans/).
 
 ## Voices
 

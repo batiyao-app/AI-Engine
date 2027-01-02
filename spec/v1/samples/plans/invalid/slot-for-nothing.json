@@ -1,0 +1,109 @@
+{
+  "title": {
+    "en": "Your photo says it",
+    "hi": "आपकी फ़ोटो बोलेगी"
+  },
+  "description": {
+    "en": "Tell it what about. Your photo says it in a short video."
+  },
+  "language": "en",
+  "slots": {
+    "type": "object",
+    "required": [
+      "photo",
+      "topic"
+    ],
+    "properties": {
+      "topic": {
+        "type": "string",
+        "maxLength": 300,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "What about?"
+          }
+        }
+      },
+      "photo": {
+        "type": "object",
+        "x-batiyao-slot": {
+          "type": "ImageRef",
+          "label": {
+            "en": "A photo of one person"
+          },
+          "default": "profile_photo"
+        }
+      },
+      "mood": {
+        "type": "string",
+        "maxLength": 300,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "What about?"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "script",
+      "title": {
+        "en": "Words"
+      },
+      "kind": "text.generate",
+      "most": {
+        "chars": 400
+      },
+      "suggests": [
+        "qwen4-35b"
+      ],
+      "inputs": {
+        "prompt": {
+          "text": "Write what one person says to the camera about: {topic}. At most 60 words. Only the spoken words."
+        },
+        "language": "en"
+      }
+    },
+    {
+      "id": "voice",
+      "title": {
+        "en": "Voice"
+      },
+      "kind": "audio.speech",
+      "most": {
+        "seconds": 30
+      },
+      "inputs": {
+        "text": {
+          "step": "script"
+        },
+        "voice": "female-1",
+        "language": "en"
+      }
+    },
+    {
+      "id": "talking",
+      "title": {
+        "en": "Video"
+      },
+      "kind": "video.speak",
+      "inputs": {
+        "image": {
+          "slot": "photo"
+        },
+        "audio": {
+          "step": "voice"
+        },
+        "prompt": "A person talks to the camera, calm and friendly."
+      }
+    }
+  ],
+  "plan": {
+    "results": [
+      "talking"
+    ],
+    "look_first": "script"
+  }
+}

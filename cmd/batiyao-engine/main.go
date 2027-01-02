@@ -79,6 +79,8 @@ const usage = `usage:
                                         (each optional input with and without, each list at 1 and at
                                         its limit, every frame), checked as Batiyao checks results;
                                         run it before you add: a server not added yet isn't enrolled
+  batiyao-engine plan check <file>      check an AI Template's plan (several AI steps, one price) as Batiyao
+                                        does; nothing is sent (0.34.0)
   batiyao-engine list                   the servers and tools enrolled
   batiyao-engine notes [--json]         what Batiyao told this machine about its tools, as last sent (0.26.0)
   batiyao-engine notes dismiss <id>     dismiss one (open it again on Batiyao)
@@ -117,6 +119,13 @@ func main() {
 	}
 	if os.Args[1] == "licences" || os.Args[1] == "licenses" {
 		fmt.Print(thirdParty)
+		return
+	}
+	if os.Args[1] == "plan" {
+		if err := planCommand(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		return
 	}
 	if os.Args[1] == "adapter" {

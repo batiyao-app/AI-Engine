@@ -1,0 +1,62 @@
+{
+  "title": {
+    "en": "Your recording, retold"
+  },
+  "description": {
+    "en": "Record a story. You get it back written down, told again shorter, and read aloud."
+  },
+  "language": "en",
+  "slots": {
+    "type": "object",
+    "properties": {
+      "story": {
+        "type": "string",
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "Your story"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "shorter",
+      "title": {
+        "en": "Shorter"
+      },
+      "kind": "text.transform",
+      "most": {
+        "chars": 900
+      },
+      "inputs": {
+        "instruction": "Tell this story again in at most 130 words, in its own language. Only the story.",
+        "text": {
+          "slot": "story"
+        }
+      }
+    },
+    {
+      "id": "read",
+      "title": {
+        "en": "Read aloud"
+      },
+      "kind": "audio.speech",
+      "inputs": {
+        "text": {
+          "step": "shorter"
+        },
+        "voice": "male-2",
+        "language": "en"
+      }
+    }
+  ],
+  "plan": {
+    "results": [
+      "read",
+      "shorter"
+    ],
+    "look_first": "shorter"
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "title": {
+    "en": "Your recording, retold"
+  },
+  "description": {
+    "en": "Record a story. You get it back written down, told again shorter, and read aloud."
+  },
+  "language": "en",
+  "slots": {
+    "type": "object",
+    "required": [
+      "story"
+    ],
+    "properties": {
+      "story": {
+        "type": "object",
+        "x-batiyao-slot": {
+          "type": "AudioRef",
+          "label": {
+            "en": "Your recording"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "written",
+      "title": {
+        "en": "Written down"
+      },
+      "kind": "audio.transcribe",
+      "most": {
+        "chars": 9000
+      },
+      "inputs": {
+        "audio": {
+          "slot": "story"
+        }
+      }
+    },
+    {
+      "id": "shorter",
+      "title": {
+        "en": "Shorter"
+      },
+      "kind": "text.transform",
+      "most": {
+        "chars": 900
+      },
+      "inputs": {
+        "instruction": "Tell this story again in at most 130 words, in its own language. Only the story.",
+        "text": {
+          "step": "written"
+        }
+      }
+    },
+    {
+      "id": "read",
+      "title": {
+        "en": "Read aloud"
+      },
+      "kind": "audio.speech",
+      "inputs": {
+        "text": {
+          "step": "shorter"
+        },
+        "voice": "male-2",
+        "language": "en"
+      },
+      "most": {
+        "seconds": 60
+      }
+    },
+    {
+      "id": "band",
+      "title": {
+        "en": "Band"
+      },
+      "kind": "music.accompany",
+      "inputs": {
+        "track": {
+          "step": "read"
+        },
+        "reference": {
+          "slot": "story"
+        },
+        "prompt": "A small band",
+        "instruments": [
+          "drums"
+        ]
+      }
+    }
+  ],
+  "plan": {
+    "results": [
+      "read",
+      "shorter",
+      "written",
+      "band"
+    ],
+    "look_first": "shorter"
+  }
+}

@@ -637,6 +637,20 @@ slots and words with blanks, is in the spec's README (Looks). A supplier's
 look (a template tool whose card has a `sentence`) comes later: until then
 it isn't listed, and its listing note says why.
 
+**Plans** (Tool Spec 1.24). A plan is an AI Template with several steps, such
+as words, then a voice, then a talking video. Batiyao makes its steps one
+after the other, each with a tool the person agreed to, and the tools may be
+different people's. Your tool needs nothing new and isn't told: a step is a
+request like any other, priced and timed as always. It gets its own step's
+inputs and nothing else, which can be what another tool has just made. What
+keeps a tool in the plans it can make, and out of those it can't, is what it
+says of itself: `batiyao/longest_s`, `batiyao/time`, `batiyao/context`, its
+texts' `maxLength` and its languages. Give a refusal in clear words, in the
+request's language: the person reads them. Anybody with an approved engine will be
+able to publish plans; they can be written and checked now with
+`batiyao-engine plan check <file>` (engine 0.34.0), which sends nothing. The
+format is in [the spec's README (Plans)](../spec/README.md#plans).
+
 **Rendering templates** (Tool Spec 1.13). A tool of kind `template.render`
 draws any batiyao-layout/1 template for a person who asks Batiyao to make it
 for them ("Make it for me") rather than their phone: Batiyao's own templates

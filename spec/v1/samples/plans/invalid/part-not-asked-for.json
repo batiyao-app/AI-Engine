@@ -1,0 +1,128 @@
+{
+  "title": {
+    "en": "A song from your idea"
+  },
+  "description": {
+    "en": "Say what it is about and pick a mood. You get the song, its words, and the singing by itself."
+  },
+  "language": "en",
+  "slots": {
+    "type": "object",
+    "required": [
+      "idea",
+      "mood"
+    ],
+    "properties": {
+      "idea": {
+        "type": "string",
+        "maxLength": 300,
+        "x-batiyao-slot": {
+          "type": "Prompt",
+          "label": {
+            "en": "What is it about?"
+          }
+        }
+      },
+      "mood": {
+        "type": "string",
+        "enum": [
+          "slow",
+          "dance"
+        ],
+        "x-batiyao-slot": {
+          "type": "Choice",
+          "label": {
+            "en": "The mood"
+          },
+          "default": "slow",
+          "choices": [
+            {
+              "id": "slow",
+              "label": {
+                "en": "Slow"
+              },
+              "value": "slow and warm, piano and strings"
+            },
+            {
+              "id": "dance",
+              "label": {
+                "en": "Dance"
+              },
+              "value": "fast dance pop, drums and bass"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "lyrics",
+      "title": {
+        "en": "Words"
+      },
+      "kind": "text.generate",
+      "most": {
+        "chars": 1200
+      },
+      "inputs": {
+        "prompt": {
+          "text": "Write the words of a song about: {idea}. Two verses and a chorus, each marked [verse] or [chorus], at most 150 words. Only the words."
+        }
+      }
+    },
+    {
+      "id": "song",
+      "title": {
+        "en": "Song"
+      },
+      "kind": "music.generate",
+      "inputs": {
+        "prompt": {
+          "text": "{mood}, one clear voice"
+        },
+        "lyrics": {
+          "step": "lyrics"
+        },
+        "duration_s": 120
+      }
+    },
+    {
+      "id": "parts",
+      "title": {
+        "en": "Singing alone"
+      },
+      "kind": "audio.separate",
+      "inputs": {
+        "audio": {
+          "step": "song"
+        },
+        "stems": [
+          "vocals"
+        ]
+      }
+    },
+    {
+      "id": "clip",
+      "title": {
+        "en": "Written down"
+      },
+      "kind": "audio.transcribe",
+      "inputs": {
+        "audio": {
+          "step": "parts",
+          "stem": "drums"
+        }
+      }
+    }
+  ],
+  "plan": {
+    "results": [
+      "song",
+      "parts",
+      "lyrics",
+      "clip"
+    ],
+    "look_first": "lyrics"
+  }
+}
